@@ -86,14 +86,19 @@ export function InteriorSidebar() {
 
   const bridges: UnifiedSidebarBridge[] = [
     {
-      label: "Kho Vàng · Bán nhận nhà",
-      accentClass: "text-amber-300",
-      onClick: () => switchSubApp("GOLD", { goldTab: "SIMULATOR" }),
+      label: "Thu Chi & Ngân Sách",
+      dotClass: "bg-blue-400",
+      onClick: () => switchSubApp("FINANCE", { financeTab: "overview" }),
     },
     {
       label: "Khoản vay BIDV SKYONE",
-      accentClass: "text-indigo-300",
+      dotClass: "bg-indigo-400",
       onClick: () => switchSubApp("SKYONE", { skyoneTab: "OVERVIEW" }),
+    },
+    {
+      label: "Kho Vàng · Bán nhận nhà",
+      dotClass: "bg-amber-400",
+      onClick: () => switchSubApp("GOLD", { goldTab: "SIMULATOR" }),
     },
   ];
 
@@ -129,8 +134,6 @@ export function InteriorSidebar() {
       liveMetricCard={liveMetricCard}
       groups={groups}
       bridges={bridges}
-      bridgesTitle="Liên thông nguồn tiền"
-      showQuickSettingsShortcut
       navAriaLabel="Điều hướng SKYONE STUDIO"
     />
   );

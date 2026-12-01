@@ -22,8 +22,10 @@ import {
 } from "@/components/common/SubAppIcons";
 
 interface AppSwitcherWaffleProps {
-  variant?: "default" | "compact";
+  variant?: "default" | "compact" | "sidebar" | "sidebar-collapsed";
   align?: "left" | "right";
+  placement?: "bottom" | "top";
+  triggerClassName?: string;
 }
 
 const APP_ICON_MAP: Record<
@@ -60,6 +62,8 @@ function NineDotsWaffleSvg({ className }: { className?: string }) {
 export function AppSwitcherWaffle({
   variant = "default",
   align = "left",
+  placement = "bottom",
+  triggerClassName,
 }: AppSwitcherWaffleProps) {
   const {
     activeApp,
@@ -171,9 +175,31 @@ export function AppSwitcherWaffle({
   };
 
   const isCompact = variant === "compact";
+  const isSidebarExpanded = variant === "sidebar";
+  const isSidebarCollapsed = variant === "sidebar-collapsed";
+  const isSidebarVariant = isSidebarExpanded || isSidebarCollapsed;
+
+  const buttonClass = isSidebarExpanded
+    ? `relative w-full h-9 px-3 rounded-lg flex items-center justify-center gap-2 text-xs font-bold border transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+        triggerClassName || "bg-white/10 hover:bg-white/20 text-white border-white/10"
+      }`
+    : isSidebarCollapsed
+      ? `relative w-9 h-9 rounded-lg flex items-center justify-center border transition-colors duration-150 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+          triggerClassName || "bg-white/10 hover:bg-white/20 text-white border-white/10"
+        }`
+      : `relative flex items-center justify-center rounded-lg border transition-colors duration-150 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+          isCompact ? "w-8 h-8" : "w-9 h-9"
+        } ${
+          isOpen
+            ? "bg-blue-50 dark:bg-slate-800 border-blue-400 dark:border-indigo-500 text-blue-700 dark:text-indigo-300"
+            : "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border-[#DCE4EE] dark:border-slate-700 text-slate-700 dark:text-slate-200"
+        }`;
 
   return (
-    <div ref={containerRef} className="relative shrink-0">
+    <div
+      ref={containerRef}
+      className={isSidebarExpanded ? "relative flex-1 min-w-0" : "relative shrink-0"}
+    >
       <button
         ref={triggerRef}
         type="button"
@@ -183,15 +209,14 @@ export function AppSwitcherWaffle({
         aria-haspopup="menu"
         data-testid="waffle-menu-trigger"
         title="Chuyển phân hệ / Về App Launcher (Alt+M · Alt+1..4)"
-        className={`relative flex items-center justify-center rounded-lg border transition-colors duration-150 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-          isCompact ? "w-8 h-8" : "w-9 h-9"
-        } ${
-          isOpen
-            ? "bg-blue-50 dark:bg-slate-800 border-blue-400 dark:border-indigo-500 text-blue-700 dark:text-indigo-300"
-            : "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border-[#DCE4EE] dark:border-slate-700 text-slate-700 dark:text-slate-200"
-        }`}
+        className={buttonClass}
       >
-        <NineDotsWaffleSvg className={isCompact ? "w-4 h-4" : "w-[18px] h-[18px]"} />
+        <NineDotsWaffleSvg
+          className={isCompact || isSidebarVariant ? "w-4 h-4 shrink-0" : "w-[18px] h-[18px]"}
+        />
+        {isSidebarExpanded && (
+          <span className="truncate whitespace-nowrap">Chuyển ứng dụng</span>
+        )}
         {otherAppAlert && (
           <span
             title={otherAppAlert.label}
@@ -208,9 +233,9 @@ export function AppSwitcherWaffle({
           role="menu"
           aria-label="Chuyển đổi phân hệ ứng dụng"
           data-testid="waffle-menu-popover"
-          className={`absolute top-full mt-2 w-72 sm:w-80 bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-700 shadow-xl z-50 overflow-hidden animate-in fade-in duration-150 ${
-            align === "right" ? "right-0" : "left-0"
-          }`}
+          className={`absolute w-72 sm:w-80 bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-700 shadow-xl z-50 overflow-hidden animate-in fade-in duration-150 ${
+            placement === "top" ? "bottom-full mb-2" : "top-full mt-2"
+          } ${align === "right" ? "right-0" : "left-0"}`}
         >
           {/* Header */}
           <div className="px-4 py-3 border-b border-[#E9EEF5] dark:border-slate-800 flex items-center justify-between gap-2">

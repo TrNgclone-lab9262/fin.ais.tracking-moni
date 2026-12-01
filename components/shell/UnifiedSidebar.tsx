@@ -4,8 +4,6 @@ import React, { useEffect, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
-  LayoutGrid,
-  Lock,
   Settings,
   ArrowUpRight,
 } from "lucide-react";
@@ -13,6 +11,7 @@ import { EcosystemAppId } from "@/lib/appRegistry";
 import { useFinance } from "@/context/FinanceContext";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { APP_VERSION } from "@/constants/appVersion";
+import { AppSwitcherWaffle } from "@/components/common/AppSwitcherWaffle";
 import { SUB_APP_THEMES } from "./subAppTheme";
 
 export interface UnifiedSidebarNavItem {
@@ -35,7 +34,7 @@ export interface UnifiedSidebarGroup {
 
 export interface UnifiedSidebarBridge {
   label: string;
-  accentClass: string;
+  dotClass: string;
   onClick: () => void;
 }
 
@@ -46,10 +45,7 @@ interface UnifiedSidebarProps {
   liveMetricCard?: React.ReactNode;
   groups: UnifiedSidebarGroup[];
   bridges?: UnifiedSidebarBridge[];
-  bridgesTitle?: string;
-  showQuickSettingsShortcut?: boolean;
   navAriaLabel?: string;
-  footerExtra?: React.ReactNode;
 }
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = "HOME_MONI_SIDEBAR_COLLAPSED";
@@ -61,12 +57,9 @@ export function UnifiedSidebar({
   liveMetricCard,
   groups,
   bridges,
-  bridgesTitle = "Liên thông hệ sinh thái",
-  showQuickSettingsShortcut = false,
   navAriaLabel,
-  footerExtra,
 }: UnifiedSidebarProps) {
-  const { openAppLauncher, switchSubApp, lockApp } = useFinance();
+  const { switchSubApp, setActiveTab, setSkyoneTab } = useFinance();
   const { isCompact } = useResponsive();
   const theme = SUB_APP_THEMES[appId];
   const BrandIconSvg = theme.IconSvg;
@@ -93,6 +86,16 @@ export function UnifiedSidebar({
       localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(nextState));
     } catch {
       // ignore storage quota errors
+    }
+  };
+
+  const handleOpenSettings = () => {
+    if (appId === "SKYONE") {
+      setSkyoneTab("SETTINGS");
+    } else if (appId === "FINANCE") {
+      setActiveTab("settings");
+    } else {
+      switchSubApp("FINANCE", { financeTab: "settings" });
     }
   };
 
@@ -234,104 +237,78 @@ export function UnifiedSidebar({
           ))}
         </nav>
 
-        {/* 4. Optional Cross-App Quick Bridges (Expanded Only) */}
+        {/* 4. Ecosystem Cross-App Bridges (3 Bridges on All 4 Sub-Apps, Expanded Only) */}
         {!isCollapsed && bridges && bridges.length > 0 && (
           <div className="px-3.5 pb-3.5 space-y-1.5 shrink-0">
             <p
               className={`text-[10px] font-bold uppercase tracking-wider px-1 ${theme.sidebarSectionLabel}`}
             >
-              {bridgesTitle}
+              Liên thông hệ sinh thái
             </p>
             {bridges.map((bridge, idx) => (
               <button
                 key={idx}
                 type="button"
                 onClick={bridge.onClick}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${theme.sidebarFooterBtn} ${bridge.accentClass}`}
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${theme.focusRing} ${theme.sidebarBridgeBtn}`}
               >
-                <span className="truncate">{bridge.label}</span>
-                <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${bridge.dotClass}`} />
+                  <span className="truncate">{bridge.label}</span>
+                </span>
+                <ArrowUpRight className="w-3.5 h-3.5 shrink-0 opacity-75" />
               </button>
             ))}
           </div>
         )}
       </div>
 
-      {/* 5. Unified Footer */}
+      {/* 5. Unified 2-Tier Footer: [9-dot App Switcher + Settings Icon] + [Brand & Version] */}
       {!isCollapsed ? (
-        <div className={`p-3 space-y-1.5 shrink-0 text-[11px] ${theme.sidebarFooterBg}`}>
-          {showQuickSettingsShortcut && (
+        <div className={`p-3 space-y-2 shrink-0 text-[11px] ${theme.sidebarFooterBg}`}>
+          <div className="flex items-center gap-2">
+            <AppSwitcherWaffle
+              variant="sidebar"
+              placement="top"
+              align="left"
+              triggerClassName={theme.sidebarFooterBtn}
+            />
             <button
               type="button"
-              onClick={() => switchSubApp("FINANCE", { financeTab: "settings" })}
-              className={`w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${theme.sidebarFooterBtn}`}
+              onClick={handleOpenSettings}
+              title="Cài đặt & Quản trị"
+              aria-label="Cài đặt & Quản trị"
+              className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-colors cursor-pointer ${theme.focusRing} ${theme.sidebarFooterBtn}`}
             >
-              <Settings className="w-3.5 h-3.5" />
-              <span>Cài đặt &amp; Quản trị</span>
+              <Settings className="w-4 h-4" />
             </button>
-          )}
+          </div>
 
-          <button
-            type="button"
-            onClick={openAppLauncher}
-            className={`w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${theme.sidebarFooterBtn}`}
+          <div
+            className={`flex items-center justify-between text-[10px] px-1 ${theme.sidebarFooterMuted}`}
           >
-            <LayoutGrid className="w-3.5 h-3.5" />
-            <span>Về App Launcher</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={lockApp}
-            className={`w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${theme.sidebarFooterBtn}`}
-          >
-            <Lock className="w-3.5 h-3.5" />
-            <span>Khóa màn hình</span>
-          </button>
-
-          {footerExtra ? (
-            <div className="pt-1">{footerExtra}</div>
-          ) : (
-            <div
-              className={`flex items-center justify-between text-[10px] pt-1 px-1 ${theme.sidebarFooterMuted}`}
-            >
-              <span>{brandTitle || theme.brandTitle}</span>
-              <span className="tabular-nums">v{APP_VERSION}</span>
-            </div>
-          )}
+            <span>{brandTitle || theme.brandTitle}</span>
+            <span className="tabular-nums">v{APP_VERSION}</span>
+          </div>
         </div>
       ) : (
         <div
           className={`p-3 flex flex-col items-center gap-2 shrink-0 ${theme.sidebarFooterBg}`}
         >
-          {showQuickSettingsShortcut && (
-            <button
-              type="button"
-              onClick={() => switchSubApp("FINANCE", { financeTab: "settings" })}
-              title="Cài đặt & Quản trị"
-              aria-label="Cài đặt & Quản trị"
-              className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${theme.sidebarFooterBtn}`}
-            >
-              <Settings className="w-4 h-4" />
-            </button>
-          )}
+          <AppSwitcherWaffle
+            variant="sidebar-collapsed"
+            placement="top"
+            align="left"
+            triggerClassName={theme.sidebarFooterBtn}
+          />
           <button
             type="button"
-            onClick={openAppLauncher}
-            title="Về App Launcher"
-            aria-label="Về App Launcher"
-            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${theme.sidebarFooterBtn}`}
+            onClick={handleOpenSettings}
+            title="Cài đặt & Quản trị"
+            aria-label="Cài đặt & Quản trị"
+            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${theme.focusRing} ${theme.sidebarFooterBtn}`}
           >
-            <LayoutGrid className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={lockApp}
-            title="Khóa màn hình"
-            aria-label="Khóa màn hình"
-            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${theme.sidebarFooterBtn}`}
-          >
-            <Lock className="w-4 h-4" />
+            <Settings className="w-4 h-4" />
           </button>
         </div>
       )}

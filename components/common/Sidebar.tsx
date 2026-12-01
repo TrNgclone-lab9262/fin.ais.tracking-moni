@@ -10,13 +10,15 @@ import {
   Database,
   HelpCircle,
   Settings,
-  Heart,
 } from "lucide-react";
-import { useFinance, NavTab } from "@/context/FinanceContext";
+import { useFinance } from "@/context/FinanceContext";
 import { usePWAUpdate } from "@/context/PWAUpdateContext";
-import { APP_VERSION } from "@/constants/appVersion";
 import { formatShortVNDMasked } from "@/lib/formatters";
-import { UnifiedSidebar, UnifiedSidebarGroup } from "@/components/shell/UnifiedSidebar";
+import {
+  UnifiedSidebar,
+  UnifiedSidebarBridge,
+  UnifiedSidebarGroup,
+} from "@/components/shell/UnifiedSidebar";
 
 export function Sidebar() {
   const {
@@ -24,12 +26,11 @@ export function Sidebar() {
     setActiveTab,
     summary,
     isPrivacyMode,
-    isCloudConnected,
     husbandCreditCard,
     wifeCreditCard,
     budgetSummary,
     debts,
-    settings,
+    switchSubApp,
   } = useFinance();
 
   const { hasUpdate } = usePWAUpdate();
@@ -119,6 +120,24 @@ export function Sidebar() {
     },
   ];
 
+  const bridges: UnifiedSidebarBridge[] = [
+    {
+      label: "Khoản vay BIDV SKYONE",
+      dotClass: "bg-indigo-400",
+      onClick: () => switchSubApp("SKYONE", { skyoneTab: "OVERVIEW" }),
+    },
+    {
+      label: "Kho Vàng Tích Sản",
+      dotClass: "bg-amber-400",
+      onClick: () => switchSubApp("GOLD", { goldTab: "OVERVIEW" }),
+    },
+    {
+      label: "Nội thất & Nhận nhà Q3/2027",
+      dotClass: "bg-teal-400",
+      onClick: () => switchSubApp("INTERIOR", { interiorTab: "READINESS" }),
+    },
+  ];
+
   const liveMetricCard = (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between text-[11px] text-blue-200 dark:text-slate-400 font-semibold">
@@ -137,25 +156,6 @@ export function Sidebar() {
     </div>
   );
 
-  const footerExtra = (
-    <div className="space-y-1 px-1">
-      <div className="flex items-center justify-between">
-        <span className="font-bold text-white flex items-center gap-1.5 truncate">
-          <span>{settings.husbandName}</span>
-          <Heart className="w-3 h-3 text-rose-400 fill-rose-400 inline shrink-0" />
-          <span>{settings.wifeName}</span>
-        </span>
-        <span className="text-[10px] text-emerald-300 font-semibold shrink-0">
-          {isCloudConnected ? "Cloud Sync" : "Local-First"}
-        </span>
-      </div>
-      <div className="flex items-center justify-between text-[10px] text-blue-200/75 dark:text-slate-400">
-        <span>HOME MONI</span>
-        <span className="tabular-nums">v{APP_VERSION}</span>
-      </div>
-    </div>
-  );
-
   return (
     <UnifiedSidebar
       appId="FINANCE"
@@ -163,8 +163,8 @@ export function Sidebar() {
       brandSubtitle="Thu Chi & Ngân Sách Tổ Ấm"
       liveMetricCard={liveMetricCard}
       groups={groups}
+      bridges={bridges}
       navAriaLabel="Điều hướng HOME MONI"
-      footerExtra={footerExtra}
     />
   );
 }

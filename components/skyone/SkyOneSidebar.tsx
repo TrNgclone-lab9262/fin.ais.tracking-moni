@@ -102,7 +102,7 @@ export function SkyOneSidebar() {
       ],
     },
     {
-      title: "Hệ thống & Liên kết",
+      title: "Hệ thống & Quản trị",
       items: [
         {
           id: "DATA_ADMIN",
@@ -114,7 +114,7 @@ export function SkyOneSidebar() {
         },
         {
           id: "SETTINGS",
-          label: "Cài đặt chung",
+          label: "Cài đặt & Tùy biến",
           icon: Settings,
           isActive: skyoneTab === "SETTINGS",
           onClick: () => setSkyoneTab("SETTINGS"),
@@ -127,13 +127,18 @@ export function SkyOneSidebar() {
 
   const bridges: UnifiedSidebarBridge[] = [
     {
+      label: "Thu Chi & Ngân Sách",
+      dotClass: "bg-blue-400",
+      onClick: () => switchSubApp("FINANCE", { financeTab: "overview" }),
+    },
+    {
       label: "Kho Vàng · Tất toán 08/2028",
-      accentClass: "text-amber-300",
+      dotClass: "bg-amber-400",
       onClick: () => switchSubApp("GOLD", { goldTab: "SIMULATOR" }),
     },
     {
       label: "Nội thất & Nhận nhà Q3/2027",
-      accentClass: "text-teal-300",
+      dotClass: "bg-teal-400",
       onClick: () => switchSubApp("INTERIOR", { interiorTab: "READINESS" }),
     },
   ];

@@ -81,14 +81,19 @@ export function GoldSidebar() {
 
   const bridges: UnifiedSidebarBridge[] = [
     {
-      label: "Dự toán Nội thất Q3/2027",
-      accentClass: "text-teal-300",
-      onClick: () => switchSubApp("INTERIOR", { interiorTab: "READINESS" }),
+      label: "Thu Chi & Ngân Sách",
+      dotClass: "bg-blue-400",
+      onClick: () => switchSubApp("FINANCE", { financeTab: "overview" }),
     },
     {
       label: "Cố vấn Vay SKYONE 08/2028",
-      accentClass: "text-indigo-300",
+      dotClass: "bg-indigo-400",
       onClick: () => switchSubApp("SKYONE", { skyoneTab: "ADVISOR" }),
+    },
+    {
+      label: "Dự toán Nội thất Q3/2027",
+      dotClass: "bg-teal-400",
+      onClick: () => switchSubApp("INTERIOR", { interiorTab: "READINESS" }),
     },
   ];
 
@@ -127,7 +132,6 @@ export function GoldSidebar() {
       liveMetricCard={liveMetricCard}
       groups={groups}
       bridges={bridges}
-      showQuickSettingsShortcut
       navAriaLabel="Điều hướng GOLD VAULT"
     />
   );

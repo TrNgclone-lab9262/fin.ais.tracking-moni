@@ -12,7 +12,6 @@ import {
   HelpCircle,
   Settings,
   Heart,
-  Lock,
   TrendingDown,
   Calendar,
   Calculator,
@@ -59,7 +58,6 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     settings,
     openAppLauncher,
     switchSubApp,
-    lockApp,
   } = useFinance();
 
   const { hasUpdate } = usePWAUpdate();
@@ -126,7 +124,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     { id: "PREPAYMENT", label: "Trả gốc trước hạn", icon: Calculator },
     { id: "CONTRACT", label: "Hợp đồng & Lãi suất", icon: SlidersHorizontal },
     { id: "DATA_ADMIN", label: "Quản trị Dữ liệu", icon: Database },
-    { id: "SETTINGS", label: "Cài đặt chung", icon: Settings },
+    { id: "SETTINGS", label: "Cài đặt & Tùy biến", icon: Settings },
   ];
 
   const goldNavItems: {
@@ -199,7 +197,17 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
               },
             }));
 
-  const showQuickSettingsShortcut = resolvedAppId === "GOLD" || resolvedAppId === "INTERIOR";
+  const handleOpenSettings = () => {
+    haptic.light();
+    onClose();
+    if (resolvedAppId === "SKYONE") {
+      setSkyoneTab("SETTINGS");
+    } else if (resolvedAppId === "FINANCE") {
+      setActiveTab("settings");
+    } else {
+      switchSubApp("FINANCE", { financeTab: "settings" });
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex md:hidden animate-in fade-in duration-200">
@@ -323,24 +331,9 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
           </nav>
         </div>
 
-        {/* Unified Footer */}
+        {/* Unified 2-Tier Footer */}
         <div className={`p-3.5 text-[11px] space-y-2 shrink-0 ${theme.sidebarFooterBg}`}>
-          {showQuickSettingsShortcut && (
-            <button
-              type="button"
-              onClick={() => {
-                haptic.light();
-                onClose();
-                switchSubApp("FINANCE", { financeTab: "settings" });
-              }}
-              className={`w-full min-h-[40px] py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${theme.sidebarFooterBtn}`}
-            >
-              <Settings className="w-3.5 h-3.5" />
-              <span>Cài đặt &amp; Quản trị</span>
-            </button>
-          )}
-
-          <div className="grid grid-cols-2 gap-2">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -348,22 +341,19 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
                 onClose();
                 openAppLauncher();
               }}
-              className={`min-h-[40px] py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${theme.sidebarFooterBtn}`}
+              className={`flex-1 min-h-[40px] py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${theme.sidebarFooterBtn}`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
               <span>App Launcher</span>
             </button>
             <button
               type="button"
-              onClick={() => {
-                haptic.medium();
-                onClose();
-                lockApp();
-              }}
-              className={`min-h-[40px] py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${theme.sidebarFooterBtn}`}
+              onClick={handleOpenSettings}
+              title="Cài đặt & Quản trị"
+              aria-label="Cài đặt & Quản trị"
+              className={`w-10 min-h-[40px] rounded-lg flex items-center justify-center shrink-0 transition-colors cursor-pointer ${theme.sidebarFooterBtn}`}
             >
-              <Lock className="w-3.5 h-3.5" />
-              <span>Khóa app</span>
+              <Settings className="w-4 h-4" />
             </button>
           </div>
 

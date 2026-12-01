@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { EcosystemAppId } from "@/lib/appRegistry";
-import { AppSwitcherWaffle } from "@/components/common/AppSwitcherWaffle";
 import { CloudAuthModal } from "@/components/auth/CloudAuthModal";
 import { SUB_APP_THEMES } from "./subAppTheme";
 
@@ -74,10 +73,8 @@ export function UnifiedTopBar({
     <header className="sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-[var(--border-subtle)] pt-safe shadow-xs transition-colors">
       <div className="px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-18 sm:h-20 gap-3">
-          {/* Zone 1 (Left): Far-left AppSwitcherWaffle + Title + Cloud Sync Status + Clean Subtitle */}
+          {/* Zone 1 (Left): Title + Cloud Sync Status + Clean Subtitle */}
           <div className="flex items-center gap-3 min-w-0 flex-1">
-            <AppSwitcherWaffle align="left" />
-
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2.5 min-w-0">
                 <h1 className="font-display text-base sm:text-lg xl:text-xl font-extrabold text-[var(--heading)] tracking-tight truncate">
