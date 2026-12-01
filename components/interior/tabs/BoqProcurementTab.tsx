@@ -251,7 +251,7 @@ export function BoqProcurementTab({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {payNotice && (
         <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-bold flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -279,26 +279,26 @@ export function BoqProcurementTab({
             <div
               key={sc.id}
               onClick={() => setActiveInteriorScenario(sc.id)}
-              className={`p-4 rounded-xl border transition-colors cursor-pointer ${
+              className={`p-4 sm:p-5 rounded-xl border shadow-xs transition-colors cursor-pointer ${
                 isActive
                   ? "bg-teal-50/60 dark:bg-teal-950/30 border-teal-500"
-                  : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-teal-300"
+                  : "bg-[var(--surface)] border-[var(--border-subtle)] hover:border-teal-400"
               }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-xs font-black text-slate-900 dark:text-white">{sc.name}</p>
+                  <p className="font-display text-xs font-black text-[var(--heading)]">{sc.name}</p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                     Dự phòng {sc.contingencyPercent}% · Đã chi{" "}
                     {formatShortVNDMasked(boq.paidOrDepositedVnd, isPrivacyMode)} · Còn{" "}
                     {formatShortVNDMasked(boq.remainingToPayVnd, isPrivacyMode)}
                   </p>
                 </div>
-                <p className="text-lg font-black text-teal-700 dark:text-teal-300 tabular-nums">
+                <p className="font-display text-lg font-black text-teal-700 dark:text-teal-300 tabular-nums">
                   {formatShortVNDMasked(boq.grandTotalWithContingency, isPrivacyMode)}
                 </p>
               </div>
-              <div className="mt-3 pt-2.5 border-t border-slate-200/70 dark:border-slate-800 grid grid-cols-3 gap-2 text-[11px] tabular-nums">
+              <div className="mt-3 pt-2.5 border-t border-[var(--border-hairline)] grid grid-cols-3 gap-2 text-[11px] tabular-nums">
                 <div>
                   <span className="text-slate-500 block">Nội thất gỗ</span>
                   <span className="font-bold text-slate-800 dark:text-slate-200">
@@ -331,12 +331,12 @@ export function BoqProcurementTab({
       </div>
 
       {/* Value Engineering Split Strip (Phase 1 Move-In vs Phase 2 Upgrade) */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+      <div className="bg-[var(--surface)] border border-[var(--border-subtle)] shadow-xs rounded-xl p-4 sm:p-5 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Value Engineering · GĐ 1 Nhận nhà ở ngay
           </p>
-          <p className="text-lg font-black text-teal-700 dark:text-teal-300 tabular-nums mt-0.5">
+          <p className="font-display text-lg font-black text-teal-700 dark:text-teal-300 tabular-nums mt-0.5">
             {formatShortVNDMasked(activeBoq.phase1GrandTotalWithContingency, isPrivacyMode)}
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
@@ -385,7 +385,7 @@ export function BoqProcurementTab({
       </div>
 
       {/* Action Bar & BOQ Table */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-4">
+      <div className="bg-[var(--surface)] border border-[var(--border-subtle)] shadow-xs rounded-xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {(

@@ -15,8 +15,53 @@ import {
 
 export const OUTBOX_STORAGE_KEY = "HOME_MONI_OUTBOX_V1";
 export const MAX_OUTBOX_RETRIES = 3;
+export const MAX_OUTBOX_ENTRIES = 500;
 
 export type OutboxEntryStatus = "PENDING" | "FAILED";
+
+export interface OutboxCapacityInfo {
+  total: number;
+  pending: number;
+  failed: number;
+  maxEntries: number;
+  overflowed: boolean;
+  overflowCount: number;
+  warningMessage: string | null;
+}
+
+export function isProtectedJsonbOutboxKey(key: string): boolean {
+  return (
+    key.startsWith("skyone:") ||
+    key.startsWith("gold:") ||
+    key.startsWith("interior:") ||
+    key.startsWith("settings:")
+  );
+}
+
+export function getOutboxCapacityInfo(
+  entries: OutboxEntry[],
+  maxEntries: number = MAX_OUTBOX_ENTRIES
+): OutboxCapacityInfo {
+  let pending = 0;
+  let failed = 0;
+  for (const item of entries) {
+    if (item.status === "FAILED") failed += 1;
+    else pending += 1;
+  }
+  const overflowCount = Math.max(0, entries.length - maxEntries);
+  const overflowed = overflowCount > 0;
+  return {
+    total: entries.length,
+    pending,
+    failed,
+    maxEntries,
+    overflowed,
+    overflowCount,
+    warningMessage: overflowed
+      ? `Hàng đợi đồng bộ ngoại tuyến đang vượt ngưỡng ${maxEntries} mục (${pending} mục PENDING được giữ nguyên an toàn, không xóa dữ liệu). Hãy kết nối mạng để xả đồng bộ lên Cloud.`
+      : null,
+  };
+}
 
 export type CloudMutation =
   | { type: "UPSERT_CATEGORY"; payload: Category }
@@ -202,19 +247,29 @@ export function describeOutboxMutation(mutation: CloudMutation): string {
   }
 }
 
+export interface CoalesceOutboxOptions {
+  maxEntries?: number;
+  onOverflow?: (info: OutboxCapacityInfo) => void;
+}
+
 /**
- * Thêm một mutation vào hàng đợi ngoại tuyến với cơ chế gộp (coalesce):
- * nếu cùng một thực thể bị sửa nhiều lần khi mất mạng, chỉ giữ bản cập nhật cuối cùng
- * và đưa trạng thái về PENDING với retryCount = 0.
+ * Thêm một mutation vào hàng đợi ngoại tuyến với cơ chế gộp đè (coalesce) và trần 500 mục an toàn:
+ * 1. Luôn gộp đè các mục trùng khóa (đặc biệt 3 bảng JSONB lớn skyone/gold/interior) để tiết kiệm localStorage.
+ * 2. Nếu vượt trần maxEntries (mặc định 500): ưu tiên dọn các mục FAILED (Dead-Letter) cũ nhất trước
+ *    (vẫn ưu tiên bảo toàn khóa JSONB khi còn mục FAILED thường khác để dọn).
+ * 3. ĐIỂM BIÊN #4: Nếu sau khi gộp đè và dọn hết FAILED vẫn vượt 500 mục PENDING:
+ *    TUYỆT ĐỐI KHÔNG cắt xóa im lặng dữ liệu mới hay 3 bảng JSONB — giữ nguyên toàn bộ PENDING và phát cảnh báo overflow rõ ràng.
  */
 export function coalesceOutboxEntries(
   current: OutboxEntry[],
   mutation: CloudMutation,
-  nowIso: string = new Date().toISOString()
+  nowIso: string = new Date().toISOString(),
+  options?: CoalesceOutboxOptions
 ): OutboxEntry[] {
+  const maxEntries = Math.max(1, options?.maxEntries ?? MAX_OUTBOX_ENTRIES);
   const key = getOutboxMutationKey(mutation);
   const filtered = current.filter((item) => item.key !== key);
-  return [
+  const next: OutboxEntry[] = [
     ...filtered,
     {
       key,
@@ -224,6 +279,41 @@ export function coalesceOutboxEntries(
       retryCount: 0,
     },
   ];
+
+  if (next.length > maxEntries) {
+    let excess = next.length - maxEntries;
+    // Bước 1: Dọn các mục FAILED không phải JSONB cũ nhất trước
+    for (let i = 0; i < next.length && excess > 0; ) {
+      const entry = next[i];
+      if (entry.status === "FAILED" && !isProtectedJsonbOutboxKey(entry.key)) {
+        next.splice(i, 1);
+        excess -= 1;
+      } else {
+        i += 1;
+      }
+    }
+    // Bước 2: Nếu vẫn vượt trần và còn mục FAILED thuộc JSONB cũ (khác khóa vừa gộp) -> dọn sau cùng
+    for (let i = 0; i < next.length && excess > 0; ) {
+      const entry = next[i];
+      if (entry.status === "FAILED" && entry.key !== key) {
+        next.splice(i, 1);
+        excess -= 1;
+      } else {
+        i += 1;
+      }
+    }
+  }
+
+  const capacity = getOutboxCapacityInfo(next, maxEntries);
+  if (capacity.overflowed) {
+    if (options?.onOverflow) {
+      options.onOverflow(capacity);
+    } else if (capacity.warningMessage) {
+      console.warn(`[Outbox Overflow] ${capacity.warningMessage}`);
+    }
+  }
+
+  return next;
 }
 
 /**

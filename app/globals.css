@@ -2,30 +2,46 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Plus Jakarta Sans", "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @layer base {
   :root {
     color-scheme: light;
     --background: #f6f8fb;
-    --foreground: #172b4d;
+    --foreground: #0f172a;
+    --heading: #0f172a;
+    --muted: #64748b;
     --surface: #ffffff;
     --surface-muted: #f8fafc;
     --border-subtle: #dce4ee;
+    --border-hairline: #e9eef5;
     --chart-grid: #e2e8f0;
     --chart-tick: #64748b;
+    --accent-finance: #1e3a8a;
+    --accent-skyone: #312e81;
+    --accent-gold: #b45309;
+    --accent-interior: #0f766e;
   }
 
   .dark {
     color-scheme: dark;
     --background: #0b1220;
     --foreground: #f1f5f9;
+    --heading: #f8fafc;
+    --muted: #94a3b8;
     --surface: #0f172a;
     --surface-muted: #1e293b;
     --border-subtle: #334155;
+    --border-hairline: #1e293b;
     --chart-grid: #334155;
     --chart-tick: #cbd5e1;
+    --accent-finance: #3b82f6;
+    --accent-skyone: #6366f1;
+    --accent-gold: #f59e0b;
+    --accent-interior: #14b8a6;
   }
 
   html {
@@ -35,12 +51,18 @@
   body {
     background-color: var(--background);
     color: var(--foreground);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--font-sans);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overscroll-behavior-y: contain;
     transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
   }
 
   button,
@@ -51,6 +73,14 @@
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
+}
+
+@utility font-display {
+  font-family: var(--font-display);
+}
+
+@utility font-tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 @utility pt-safe {

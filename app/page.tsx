@@ -205,10 +205,10 @@ export default function HomePage() {
 
   if (!isLoaded) {
     return (
-      <div className="min-h-screen bg-[#F6F8FB] dark:bg-[#0B1220] flex pt-safe pb-safe">
+      <div className="min-h-screen bg-[var(--background)] flex pt-safe pb-safe">
         <aside className="w-64 bg-[#1E3A8A] dark:bg-[#0F172A] dark:border-r dark:border-slate-800 hidden md:block pt-safe pb-safe animate-pulse" />
         <div className="flex-1 flex flex-col">
-          <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 pt-safe animate-pulse">
+          <header className="bg-[var(--surface)] border-b border-[var(--border-subtle)] pt-safe animate-pulse">
             <div className="h-16 md:h-20" />
           </header>
           <main className="p-4 sm:p-8 space-y-6">
@@ -423,7 +423,7 @@ export default function HomePage() {
         <AppLauncherView onOpenBackupModal={() => setIsBackupModalOpen(true)} />
       ) : !isMobileShell ? (
         /* 1. UNIFIED DESKTOP SHELL (>= 768px) */
-        <div className="flex min-h-screen bg-[#F6F8FB] dark:bg-[#0B1220] text-[#172B4D] dark:text-slate-100 font-sans antialiased transition-colors duration-200">
+        <div className="flex min-h-screen bg-[var(--background)] text-[var(--foreground)] font-sans antialiased transition-colors duration-200">
           {renderDesktopSidebar()}
           <div className="flex-1 flex flex-col min-w-0">
             {renderDesktopTopBar()}
@@ -435,10 +435,10 @@ export default function HomePage() {
         </div>
       ) : (
         /* 2. UNIFIED MOBILE SHELL (< 768px) */
-        <div className="min-h-screen bg-[#F6F8FB] dark:bg-[#0B1220] text-[#172B4D] dark:text-slate-100 font-sans antialiased pb-safe-main transition-colors duration-200">
+        <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] font-sans antialiased pb-safe-main transition-colors duration-200">
           {renderMobileHeader()}
 
-          <main className="p-3.5 space-y-3.5">
+          <main className="p-3.5 space-y-4">
             {activeApp === "FINANCE" && <RecurringReminderBanner />}
             {renderMainView(true)}
           </main>

@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, Calendar, CheckCircle2, Coins, Layers } from "lucide-react";
+import { ArrowUpRight, Calendar, CheckCircle2, Coins, Layers, ShieldCheck, Wallet } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { InteriorDesignScenario } from "@/types/finance";
+import { KpiHeroCard, KpiStatCard } from "@/components/shell/KpiCards";
 import {
   DEFAULT_HANDOVER_TARGET_DATE,
   ScenarioBoqSummary,
@@ -115,7 +116,70 @@ export function HandoverReadinessTab({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
+      {/* Unified 4-KPI Strip (Hero Teal #1 + Flat #2..#4) */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiHeroCard
+          appId="INTERIOR"
+          label="Tổng nguồn lực hợp nhất"
+          icon={ShieldCheck}
+          badge={`${readiness.readinessPctWithGold}% sẵn sàng`}
+          value={formatShortVNDMasked(readiness.totalResourcesWithGoldVnd, isPrivacyMode)}
+          footer={
+            <div className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
+              <div
+                className="h-full bg-white rounded-full transition-all"
+                style={{ width: `${Math.min(100, readiness.readinessPctWithGold)}%` }}
+              />
+            </div>
+          }
+          subtitle={`Còn ${monthsUntilHandover} tháng · Mốc ${formatDateVN(targetHandoverDate)}`}
+        />
+
+        <KpiStatCard
+          label="Tổng nhu cầu còn lại"
+          icon={Layers}
+          iconToneClass="bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300"
+          metaRight={activeScenario.shortLabel}
+          value={formatShortVNDMasked(readiness.totalHandoverNeedVnd, isPrivacyMode)}
+          subtitle={`BOQ ${formatShortVNDMasked(readiness.interiorBoqTotalVnd, isPrivacyMode)} + 2% bảo trì`}
+        />
+
+        <KpiStatCard
+          label="Sẵn sàng bằng Tiền mặt"
+          icon={Wallet}
+          iconToneClass="bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+          metaRight={`${readiness.readinessPctCashOnly}%`}
+          value={formatShortVNDMasked(
+            readiness.currentLiquidCashVnd + readiness.projectedCashSurplusVnd,
+            isPrivacyMode
+          )}
+          valueToneClass={
+            readiness.status === "READY_CASH_ONLY"
+              ? "text-emerald-700 dark:text-emerald-400"
+              : "text-[var(--heading)]"
+          }
+          subtitle={`Ví ${formatShortVNDMasked(readiness.currentLiquidCashVnd, isPrivacyMode)} + thặng dư ${monthsUntilHandover}T`}
+        />
+
+        <KpiStatCard
+          label="Kho Vàng đối ứng (Bid)"
+          icon={Coins}
+          iconToneClass="bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300"
+          metaRight={
+            readiness.suggestedGoldChiToSell > 0
+              ? `Cần ~${formatChiWeight(readiness.suggestedGoldChiToSell, isPrivacyMode)}`
+              : "Giữ 100%"
+          }
+          value={formatShortVNDMasked(readiness.goldLiquidationValueBidVnd, isPrivacyMode)}
+          subtitle={
+            readiness.status === "READY_CASH_ONLY"
+              ? "Không cần bán vàng khi nhận nhà"
+              : "Sẵn sàng bù thiếu khi cần"
+          }
+        />
+      </section>
+
       {/* Status Headline Banner */}
       <div
         className={`rounded-xl border p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 ${
@@ -130,7 +194,7 @@ export function HandoverReadinessTab({
           <p className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
             Cầu nối 4 Sub-App · Mốc Nhận Bàn Giao Căn A.12A.07 (Q3/2027)
           </p>
-          <h2 className="text-lg font-black text-slate-900 dark:text-white">
+          <h2 className="font-display text-lg font-black text-[var(--heading)]">
             {readiness.status === "READY_CASH_ONLY"
               ? "An toàn tuyệt đối bằng Tiền mặt — Giữ nguyên Kho Vàng cho mốc 08/2028"
               : readiness.status === "READY_WITH_GOLD"
@@ -176,8 +240,8 @@ export function HandoverReadinessTab({
       </div>
 
       {/* Interactive Controls + BOQ Scope Switch */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+      <div className="bg-[var(--surface)] border border-[var(--border-subtle)] rounded-xl p-4 sm:p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border-hairline)]">
           <div className="inline-flex items-center gap-2 text-xs">
             <Layers className="w-4 h-4 text-teal-600 dark:text-teal-400" />
             <span className="font-bold text-slate-700 dark:text-slate-200">
@@ -285,10 +349,10 @@ export function HandoverReadinessTab({
       </div>
 
       {/* 4-Milestone Construction Payment Schedule (30% / 40% / 20% / 10%) linked to Cashflow & Gold */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+      <div className="bg-[var(--surface)] border border-[var(--border-subtle)] shadow-xs rounded-xl p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm font-black text-slate-900 dark:text-white">
+            <h3 className="font-display text-sm font-bold text-[var(--heading)]">
               Lịch Giải Ngân Thi Công 4 Đợt (30% · 40% · 20% · 10%) Liên Thông Dòng Tiền & Kho Vàng
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
@@ -404,12 +468,12 @@ export function HandoverReadinessTab({
 
       {/* 2-Column Ledger: Needs vs Resources */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
-          <h3 className="text-sm font-black text-slate-900 dark:text-white">
+        <div className="bg-[var(--surface)] border border-[var(--border-subtle)] shadow-xs rounded-xl p-5 space-y-3">
+          <h3 className="font-display text-sm font-bold text-[var(--heading)]">
             Tổng Nhu Cầu Tiền Mặt Còn Lại Khi Nhận Nhà (Q3/2027)
           </h3>
           <div className="space-y-2.5 text-xs">
-            <div className="flex justify-between py-2 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex justify-between py-2 border-b border-[var(--border-hairline)]">
               <span className="text-slate-600 dark:text-slate-300">
                 Phí bảo trì 2% (SKYONE A.12A.07)
               </span>
@@ -417,7 +481,7 @@ export function HandoverReadinessTab({
                 {formatVNDMasked(readiness.maintenanceFee2PctVnd, isPrivacyMode)}
               </span>
             </div>
-            <div className="flex justify-between py-2 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex justify-between py-2 border-b border-[var(--border-hairline)]">
               <span className="text-slate-600 dark:text-slate-300">
                 Đợt cuối 5% Sổ hồng (tùy chọn gộp)
               </span>
@@ -427,7 +491,7 @@ export function HandoverReadinessTab({
             </div>
 
             {/* Zero double-counting breakdown for BOQ */}
-            <div className="py-2 border-b border-slate-100 dark:border-slate-800 space-y-1.5">
+            <div className="py-2 border-b border-[var(--border-hairline)] space-y-1.5">
               <div className="flex justify-between text-slate-500 dark:text-slate-400">
                 <span>
                   {boqScopeMode === "PHASE_1" ? "BOQ Giai đoạn 1" : "Tổng BOQ trọn gói"} (
@@ -453,7 +517,7 @@ export function HandoverReadinessTab({
               </div>
             </div>
 
-            <div className="flex justify-between pt-2 text-sm font-black">
+            <div className="flex justify-between pt-2 text-sm font-black text-[var(--heading)]">
               <span>TỔNG CẦN CHUẨN BỊ THÊM</span>
               <span className="tabular-nums">
                 {formatVNDMasked(readiness.totalHandoverNeedVnd, isPrivacyMode)}
@@ -462,12 +526,12 @@ export function HandoverReadinessTab({
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">
-          <h3 className="text-sm font-black text-slate-900 dark:text-white">
+        <div className="bg-[var(--surface)] border border-[var(--border-subtle)] shadow-xs rounded-xl p-5 space-y-3">
+          <h3 className="font-display text-sm font-bold text-[var(--heading)]">
             Tổng Nguồn Lực Liên Thông (FINANCE + GOLD)
           </h3>
           <div className="space-y-2.5 text-xs">
-            <div className="flex justify-between py-2 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex justify-between py-2 border-b border-[var(--border-hairline)]">
               <span className="text-slate-600 dark:text-slate-300">
                 Số dư ví thanh khoản hiện có (FINANCE)
               </span>
@@ -475,7 +539,7 @@ export function HandoverReadinessTab({
                 {formatVNDMasked(readiness.currentLiquidCashVnd, isPrivacyMode)}
               </span>
             </div>
-            <div className="flex justify-between py-2 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex justify-between py-2 border-b border-[var(--border-hairline)]">
               <span className="text-slate-600 dark:text-slate-300">
                 Thặng dư dự phóng ({readiness.monthsUntilHandover} tháng)
               </span>
@@ -483,7 +547,7 @@ export function HandoverReadinessTab({
                 +{formatVNDMasked(readiness.projectedCashSurplusVnd, isPrivacyMode)}
               </span>
             </div>
-            <div className="flex justify-between py-2 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex justify-between py-2 border-b border-[var(--border-hairline)]">
               <span className="text-slate-600 dark:text-slate-300">
                 Kho Vàng định giá thu mua thực Bid (GOLD)
               </span>
@@ -491,7 +555,7 @@ export function HandoverReadinessTab({
                 +{formatVNDMasked(readiness.goldLiquidationValueBidVnd, isPrivacyMode)}
               </span>
             </div>
-            <div className="flex justify-between pt-2 text-sm font-black">
+            <div className="flex justify-between pt-2 text-sm font-black text-[var(--heading)]">
               <span>TỔNG NGUỒN LỰC DỰ KIẾN</span>
               <span className="text-emerald-700 dark:text-emerald-300 tabular-nums">
                 {formatVNDMasked(readiness.totalResourcesWithGoldVnd, isPrivacyMode)}
@@ -502,7 +566,7 @@ export function HandoverReadinessTab({
       </div>
 
       {/* Progress Bars */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+      <div className="bg-[var(--surface)] border border-[var(--border-subtle)] shadow-xs rounded-xl p-5 space-y-4">
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs font-bold">
             <span>Độ sẵn sàng chỉ bằng Tiền mặt (giữ nguyên 100% Vàng)</span>

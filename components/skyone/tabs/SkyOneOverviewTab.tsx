@@ -2,9 +2,13 @@
 
 import React, { useMemo } from "react";
 import {
+  Activity,
   ArrowRight,
+  Building2,
+  CalendarClock,
   CheckCircle2,
   Compass,
+  Landmark,
   Percent,
   ShieldCheck,
   SlidersHorizontal,
@@ -21,6 +25,7 @@ import {
 } from "recharts";
 import { SkyOneAmortizationChart } from "@/components/dashboard/SkyOneAmortizationChart";
 import { SkyOneAiToolsPanel } from "@/components/skyone/SkyOneAiToolsPanel";
+import { KpiHeroCard, KpiStatCard } from "@/components/shell/KpiCards";
 import { computeResponsiveXAxisInterval } from "@/lib/viewport";
 import {
   formatDateVN,
@@ -93,124 +98,99 @@ export function SkyOneOverviewTab({
 
   return (
     <div className="space-y-6">
-      {/* EXECUTIVE 4-KPI STRIP */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
-        {/* KPI 1 */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 sm:p-5 space-y-2.5">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
-            <span>Dư nợ gốc còn lại</span>
-            <span className="tabular-nums font-bold text-blue-700 dark:text-blue-400">
-              Đã trả {principalProgressPct}%
-            </span>
-          </div>
-          <p className="text-xl sm:text-2xl font-black text-[#0F172A] dark:text-slate-100 tabular-nums">
-            {formatVNDMasked(schedule.remainingBalance, isPrivacyMode)}
-          </p>
-          <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-            <div
-              className="h-full bg-blue-600 rounded-full transition-all"
-              style={{ width: `${principalProgressPct}%` }}
-            />
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            Đợt 1: {formatShortVNDMasked(contract.loanAmount, isPrivacyMode)} · Dự kiến tất toán{" "}
-            {formatDateVN(schedule.estimatedPayoffDate)}
-          </p>
-        </div>
+      {/* EXECUTIVE 4-KPI STRIP (Hero Indigo #1 + Flat #2..#4) */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <KpiHeroCard
+          appId="SKYONE"
+          label="Dư nợ gốc còn lại"
+          icon={Landmark}
+          badge={`Đã trả ${principalProgressPct}%`}
+          value={formatVNDMasked(schedule.remainingBalance, isPrivacyMode)}
+          footer={
+            <div className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
+              <div
+                className="h-full bg-white rounded-full transition-all"
+                style={{ width: `${principalProgressPct}%` }}
+              />
+            </div>
+          }
+          subtitle={`Đợt 1: ${formatShortVNDMasked(contract.loanAmount, isPrivacyMode)} · Tất toán ${formatDateVN(schedule.estimatedPayoffDate)}`}
+        />
 
-        {/* KPI 2 */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 sm:p-5 space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
-            <span>Vốn chủ sở hữu (Equity)</span>
-            <span className="tabular-nums font-bold text-emerald-700 dark:text-emerald-400">
-              LTV {realEstateMetrics.ltvPct}%
+        <KpiStatCard
+          label="Vốn chủ sở hữu (Equity)"
+          icon={Building2}
+          iconToneClass="bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+          metaRight={`LTV ${realEstateMetrics.ltvPct}%`}
+          value={
+            <span className="inline-flex items-baseline gap-2 flex-wrap">
+              <span>{realEstateMetrics.equityContractPct}%</span>
+              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                ({formatShortVNDMasked(realEstateMetrics.equityContractAmount, isPrivacyMode)})
+              </span>
             </span>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <p className="text-xl sm:text-2xl font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
-              {realEstateMetrics.equityContractPct}%
-            </p>
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 tabular-nums">
-              ({formatShortVNDMasked(realEstateMetrics.equityContractAmount, isPrivacyMode)})
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug tabular-nums">
-            Gồm {formatShortVNDMasked(contract.downPayment, isPrivacyMode)} tự có (5 đợt) +{" "}
-            {formatShortVNDMasked(
-              Math.max(0, contract.loanAmount - schedule.remainingBalance),
-              isPrivacyMode
-            )}{" "}
-            gốc đã trả
-          </p>
-        </div>
+          }
+          valueToneClass="text-emerald-700 dark:text-emerald-400"
+          subtitle={`Tự có ${formatShortVNDMasked(contract.downPayment, isPrivacyMode)} + ${formatShortVNDMasked(Math.max(0, contract.loanAmount - schedule.remainingBalance), isPrivacyMode)} gốc đã trả`}
+        />
 
-        {/* KPI 3 */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 sm:p-5 space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
-            <span>
-              {schedule.nextUnpaidInstallment
-                ? `Kỳ sắp tới #${schedule.nextUnpaidInstallment.period}`
-                : "Trạng thái hợp đồng"}
-            </span>
-            <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 tabular-nums">
-              {schedule.currentApplicableRate.toFixed(2)}%/năm
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xl sm:text-2xl font-black text-[#1E3A8A] dark:text-blue-300 tabular-nums">
-              {schedule.nextUnpaidInstallment
-                ? formatVNDMasked(schedule.nextUnpaidInstallment.totalPayment, isPrivacyMode)
-                : "Đã tất toán 100%"}
-            </p>
-            {schedule.nextUnpaidInstallment && (
+        <KpiStatCard
+          label={
+            schedule.nextUnpaidInstallment
+              ? `Kỳ sắp tới #${schedule.nextUnpaidInstallment.period}`
+              : "Trạng thái hợp đồng"
+          }
+          icon={CalendarClock}
+          iconToneClass="bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
+          metaRight={`${schedule.currentApplicableRate.toFixed(2)}%/năm`}
+          value={
+            schedule.nextUnpaidInstallment
+              ? formatVNDMasked(schedule.nextUnpaidInstallment.totalPayment, isPrivacyMode)
+              : "Đã tất toán 100%"
+          }
+          valueToneClass="text-[#312E81] dark:text-indigo-300"
+          action={
+            schedule.nextUnpaidInstallment ? (
               <button
                 type="button"
                 onClick={() => onConfirmNextPeriod(schedule.nextUnpaidInstallment!.period)}
-                className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors whitespace-nowrap cursor-pointer"
+                className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#312E81] hover:bg-indigo-900 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors whitespace-nowrap cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>Đóng kỳ #{schedule.nextUnpaidInstallment.period}</span>
               </button>
-            )}
-          </div>
-          {schedule.nextUnpaidInstallment ? (
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-              Hạn {formatDateVN(schedule.nextUnpaidInstallment.dueDate)} · Gốc{" "}
-              {formatShortVNDMasked(schedule.nextUnpaidInstallment.principal, isPrivacyMode)} + Lãi{" "}
-              {formatShortVNDMasked(schedule.nextUnpaidInstallment.interest, isPrivacyMode)}
-            </p>
-          ) : (
-            <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
-              Chúc mừng gia đình đã hoàn thành toàn bộ dư nợ!
-            </p>
-          )}
-        </div>
+            ) : undefined
+          }
+          subtitle={
+            schedule.nextUnpaidInstallment
+              ? `Hạn ${formatDateVN(schedule.nextUnpaidInstallment.dueDate)} · Gốc ${formatShortVNDMasked(schedule.nextUnpaidInstallment.principal, isPrivacyMode)} + Lãi ${formatShortVNDMasked(schedule.nextUnpaidInstallment.interest, isPrivacyMode)}`
+              : "Chúc mừng gia đình đã hoàn thành toàn bộ dư nợ!"
+          }
+        />
 
-        {/* KPI 4 */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 sm:p-5 space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
-            <span>Áp lực trả nợ / Thu nhập (DTI)</span>
-            <span className={`font-bold ${dtiColorClass}`}>{realEstateMetrics.dtiLabel}</span>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <p className={`text-xl sm:text-2xl font-black tabular-nums ${dtiColorClass}`}>
-              {realEstateMetrics.dtiPct}%
-            </p>
-            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-              / {formatShortVNDMasked(realEstateMetrics.monthlyFamilyIncome, isPrivacyMode)} thu nhập
+        <KpiStatCard
+          label="Áp lực trả nợ (DTI)"
+          icon={Activity}
+          iconToneClass="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+          metaRight={<span className={dtiColorClass}>{realEstateMetrics.dtiLabel}</span>}
+          value={
+            <span className="inline-flex items-baseline gap-1.5 flex-wrap">
+              <span>{realEstateMetrics.dtiPct}%</span>
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                / {formatShortVNDMasked(realEstateMetrics.monthlyFamilyIncome, isPrivacyMode)}
+              </span>
             </span>
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-            {realEstateMetrics.incomeSourceLabel}
-          </p>
-        </div>
+          }
+          valueToneClass={dtiColorClass}
+          subtitle={realEstateMetrics.incomeSourceLabel}
+        />
       </section>
 
-      {/* A.12A.07 FUNDING PROGRESS & STRATEGY BRIDGE (Replaces duplicate Term Reduction panel) */}
-      <section className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+      {/* A.12A.07 FUNDING PROGRESS & STRATEGY BRIDGE */}
+      <section className="bg-[var(--surface)] rounded-xl border border-[var(--border-subtle)] shadow-xs p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-[var(--border-hairline)]">
           <div className="min-w-0">
-            <h3 className="text-sm sm:text-base font-bold text-[#172B4D] dark:text-slate-100">
+            <h3 className="font-display text-sm sm:text-base font-bold text-[var(--heading)]">
               Tiến độ nguồn vốn Căn hộ {SKYONE_A12A07_VERIFIED_FACTS.property.unitCode} &amp; Lộ trình chiến lược
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
@@ -223,7 +203,7 @@ export function SkyOneOverviewTab({
             <button
               type="button"
               onClick={onOpenAdvisor}
-              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#312E81] hover:bg-indigo-900 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Compass className="w-3.5 h-3.5" />
               <span>Mở Cố vấn &amp; Rút ngắn kỳ hạn</span>
@@ -232,7 +212,7 @@ export function SkyOneOverviewTab({
             <button
               type="button"
               onClick={onOpenContract}
-              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[var(--surface-muted)] hover:bg-slate-200 dark:hover:bg-slate-700 border border-[var(--border-subtle)] text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>Hồ sơ HĐMB</span>
@@ -241,7 +221,7 @@ export function SkyOneOverviewTab({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs tabular-nums">
-          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 space-y-1">
+          <div className="p-3 rounded-lg bg-[var(--surface-muted)] border border-[var(--border-hairline)] space-y-1">
             <span className="text-slate-500 dark:text-slate-400 font-medium block">
               Vốn tự có 5 đợt (2024)
             </span>
@@ -253,7 +233,7 @@ export function SkyOneOverviewTab({
             </span>
           </div>
 
-          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 space-y-1">
+          <div className="p-3 rounded-lg bg-[var(--surface-muted)] border border-[var(--border-hairline)] space-y-1">
             <span className="text-slate-500 dark:text-slate-400 font-medium block">
               BIDV Đợt 1 đã giải ngân
             </span>
@@ -265,7 +245,7 @@ export function SkyOneOverviewTab({
             </span>
           </div>
 
-          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 space-y-1">
+          <div className="p-3 rounded-lg bg-[var(--surface-muted)] border border-[var(--border-hairline)] space-y-1">
             <span className="text-slate-500 dark:text-slate-400 font-medium block">
               Giải ngân dự kiến Q3/2027
             </span>
@@ -278,7 +258,7 @@ export function SkyOneOverviewTab({
             </span>
           </div>
 
-          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 space-y-1">
+          <div className="p-3 rounded-lg bg-[var(--surface-muted)] border border-[var(--border-hairline)] space-y-1">
             <span className="text-slate-500 dark:text-slate-400 font-medium block">
               Mốc 5% Sổ hồng ({formatShortVNDMasked(SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.pinkBook5PctAmount, isPrivacyMode)})
             </span>
@@ -306,9 +286,9 @@ export function SkyOneOverviewTab({
       />
 
       {/* Companion Chart: Balance Decline vs Equity Accumulation (VND) */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 sm:p-5 space-y-3">
+      <div className="bg-[var(--surface)] rounded-xl border border-[var(--border-subtle)] shadow-xs p-4 sm:p-5 space-y-3">
         <div>
-          <h3 className="text-sm sm:text-base font-bold text-[#172B4D] dark:text-slate-100">
+          <h3 className="font-display text-sm sm:text-base font-bold text-[var(--heading)]">
             Đường cong Dư nợ giảm dần &amp; Tích lũy Vốn chủ
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -343,7 +323,7 @@ export function SkyOneOverviewTab({
                 contentStyle={{
                   backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
                   borderColor: isDark ? "#334155" : "#DCE4EE",
-                  color: isDark ? "#F1F5F9" : "#172B4D",
+                  color: isDark ? "#F1F5F9" : "#0F172A",
                   borderRadius: "0.75rem",
                   fontSize: "12px",
                 }}
@@ -372,32 +352,32 @@ export function SkyOneOverviewTab({
 
       {/* Real Estate Equity Metrics & Cost Overview */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-5 space-y-3">
-          <h3 className="text-sm font-bold text-[#172B4D] dark:text-slate-100 flex items-center gap-2">
+        <div className="bg-[var(--surface)] rounded-xl border border-[var(--border-subtle)] shadow-xs p-5 space-y-3">
+          <h3 className="font-display text-sm font-bold text-[var(--heading)] flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
             <span>Sức khỏe tài sản căn hộ SKYONE</span>
           </h3>
           <dl className="space-y-2.5 text-xs">
-            <div className="flex justify-between gap-2 py-1 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex justify-between gap-2 py-1 border-b border-[var(--border-hairline)]">
               <dt className="text-slate-500 dark:text-slate-400">Giá hợp đồng mua (gồm VAT)</dt>
-              <dd className="font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+              <dd className="font-bold text-[var(--heading)] tabular-nums">
                 {formatVNDMasked(contract.propertyValue, isPrivacyMode)}
               </dd>
             </div>
-            <div className="flex justify-between gap-2 py-1 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex justify-between gap-2 py-1 border-b border-[var(--border-hairline)]">
               <dt className="text-slate-500 dark:text-slate-400">Định giá thị trường hiện tại</dt>
               <dd className="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
                 {formatVNDMasked(contract.currentMarketValue, isPrivacyMode)}
               </dd>
             </div>
-            <div className="flex justify-between gap-2 py-1 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex justify-between gap-2 py-1 border-b border-[var(--border-hairline)]">
               <dt className="text-slate-500 dark:text-slate-400">Vốn chủ theo thị trường (Equity)</dt>
               <dd className="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
                 {formatVNDMasked(realEstateMetrics.equityMarketAmount, isPrivacyMode)} (
                 {realEstateMetrics.equityMarketPct}%)
               </dd>
             </div>
-            <div className="flex justify-between gap-2 py-1 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex justify-between gap-2 py-1 border-b border-[var(--border-hairline)]">
               <dt className="text-slate-500 dark:text-slate-400">Tổng lãi đã trả thực tế</dt>
               <dd className="font-bold text-amber-700 dark:text-amber-300 tabular-nums">
                 {formatVNDMasked(schedule.totalInterestPaid, isPrivacyMode)}
@@ -413,10 +393,10 @@ export function SkyOneOverviewTab({
         </div>
 
         {/* Floating Rate Stress-Test Table */}
-        <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-5 space-y-3">
+        <div className="lg:col-span-2 bg-[var(--surface)] rounded-xl border border-[var(--border-subtle)] shadow-xs p-5 space-y-3">
           <div>
-            <h3 className="text-sm font-bold text-[#172B4D] dark:text-slate-100 flex items-center gap-2">
-              <Percent className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <h3 className="font-display text-sm font-bold text-[var(--heading)] flex items-center gap-2">
+              <Percent className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
               <span>Stress-Test biến động lãi thả nổi &amp; Chỉ số DTI</span>
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">

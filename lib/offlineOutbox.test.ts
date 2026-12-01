@@ -136,3 +136,84 @@ test("Manual recovery helpers reset single/all FAILED entries and discard by key
   assert.equal(afterRemove.length, 1);
   assert.equal(afterRemove[0].key, "tx:tx-b");
 });
+
+test("coalesceOutboxEntries evicts oldest FAILED entries first, coalesces JSONB singletons, and warns instead of silently dropping PENDING overflow (Edge Case #4)", async () => {
+  const { getOutboxCapacityInfo, MAX_OUTBOX_ENTRIES } = await import("./offlineOutbox");
+  assert.equal(MAX_OUTBOX_ENTRIES, 500);
+
+  // 1. Tạo hàng đợi nhỏ với maxEntries = 3 gồm 1 mục FAILED cũ + 1 JSONB gold PENDING + 1 tx PENDING
+  let entries = coalesceOutboxEntries(
+    [],
+    { type: "UPSERT_TRANSACTION", payload: makeTx("tx-failed-old", 10_000) },
+    "2026-11-22T01:00:00Z",
+    { maxEntries: 3 }
+  );
+  entries = entries.map((e) => ({ ...e, status: "FAILED" as const, retryCount: 3 }));
+  entries = coalesceOutboxEntries(
+    entries,
+    { type: "UPSERT_GOLD_PORTFOLIO", payload: { lots: [], referencePrices: {} } as never },
+    "2026-11-22T01:01:00Z",
+    { maxEntries: 3 }
+  );
+  entries = coalesceOutboxEntries(
+    entries,
+    { type: "UPSERT_TRANSACTION", payload: makeTx("tx-p1", 20_000) },
+    "2026-11-22T01:02:00Z",
+    { maxEntries: 3 }
+  );
+
+  // Thêm tx-p2 -> vượt trần 3 -> tự động dọn mục FAILED cũ nhất, giữ nguyên gold + tx-p1 + tx-p2
+  let overflowWarnings = 0;
+  entries = coalesceOutboxEntries(
+    entries,
+    { type: "UPSERT_TRANSACTION", payload: makeTx("tx-p2", 30_000) },
+    "2026-11-22T01:03:00Z",
+    {
+      maxEntries: 3,
+      onOverflow: () => {
+        overflowWarnings += 1;
+      },
+    }
+  );
+  assert.equal(entries.length, 3);
+  assert.equal(overflowWarnings, 0);
+  assert.equal(entries.some((e) => e.key === "tx:tx-failed-old"), false);
+  assert.equal(entries.some((e) => e.key === "gold:default"), true);
+
+  // Gộp đè thêm 1 lần cập nhật gold:default -> vẫn đúng 3 mục, không overflow!
+  entries = coalesceOutboxEntries(
+    entries,
+    { type: "UPSERT_GOLD_PORTFOLIO", payload: { lots: [{ id: "lot-1" }], referencePrices: {} } as never },
+    "2026-11-22T01:04:00Z",
+    {
+      maxEntries: 3,
+      onOverflow: () => {
+        overflowWarnings += 1;
+      },
+    }
+  );
+  assert.equal(entries.length, 3);
+  assert.equal(overflowWarnings, 0);
+
+  // Thêm tx-p3 khi CẢ 3 mục đều đang PENDING -> KHÔNG xóa ngầm dữ liệu mới hay JSONB, phát cảnh báo overflow!
+  let capturedOverflow: ReturnType<typeof getOutboxCapacityInfo> | null = null;
+  entries = coalesceOutboxEntries(
+    entries,
+    { type: "UPSERT_TRANSACTION", payload: makeTx("tx-p3", 40_000) },
+    "2026-11-22T01:05:00Z",
+    {
+      maxEntries: 3,
+      onOverflow: (info) => {
+        overflowWarnings += 1;
+        capturedOverflow = info;
+      },
+    }
+  );
+  assert.equal(entries.length, 4);
+  assert.equal(overflowWarnings, 1);
+  assert.equal(entries.some((e) => e.key === "gold:default"), true);
+  assert.equal(entries.some((e) => e.key === "tx:tx-p3"), true);
+  assert.ok(capturedOverflow);
+  assert.equal((capturedOverflow as ReturnType<typeof getOutboxCapacityInfo>).overflowed, true);
+  assert.equal((capturedOverflow as ReturnType<typeof getOutboxCapacityInfo>).overflowCount, 1);
+});

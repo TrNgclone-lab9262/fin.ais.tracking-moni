@@ -36,6 +36,9 @@ export type ApiErrorCode =
   | 'GEMINI_REQUEST_FAILED'
   | 'NO_TRANSACTIONS'
   | 'NO_FORECAST_DATA'
+  | 'PAYLOAD_TOO_LARGE'
+  | 'INVALID_JSON'
+  | 'NOT_FOUND'
   | 'INTERNAL_ERROR';
 
 export interface UnifiedApiError {
@@ -352,9 +355,12 @@ export type GoldReferenceQuery = z.infer<typeof GoldReferenceQuerySchema>;
 // ---------------------------------------------------------------------------
 // Sliding-Window In-Memory Rate Limiter (Pure, Node-Testable)
 // ---------------------------------------------------------------------------
+export const DEFAULT_RATE_LIMITER_MAX_KEYS = 2500;
+
 export interface RateLimitConfig {
   windowMs: number;
   maxRequests: number;
+  maxKeys?: number;
 }
 
 export interface RateLimitDecision {
@@ -367,10 +373,42 @@ export class SlidingWindowRateLimiter {
   private readonly buckets = new Map<string, number[]>();
   private readonly windowMs: number;
   private readonly maxRequests: number;
+  private readonly maxKeys: number;
 
   constructor(config: RateLimitConfig) {
     this.windowMs = Math.max(1000, config.windowMs);
     this.maxRequests = Math.max(1, config.maxRequests);
+    this.maxKeys = Math.max(10, config.maxKeys ?? DEFAULT_RATE_LIMITER_MAX_KEYS);
+  }
+
+  private touchKey(key: string, timestamps: number[]): void {
+    // Làm mới vị trí cuối Map để duy trì thứ tự LRU chuẩn O(1)
+    if (this.buckets.has(key)) {
+      this.buckets.delete(key);
+    }
+    this.buckets.set(key, timestamps);
+  }
+
+  private enforceCapacity(cutoff: number): void {
+    if (this.buckets.size <= this.maxKeys) return;
+
+    // 1. Ưu tiên dọn sạch các khóa đã hết cửa sổ thời gian trước
+    for (const [k, list] of this.buckets.entries()) {
+      if (list.length === 0 || list[list.length - 1] <= cutoff) {
+        this.buckets.delete(k);
+      }
+    }
+
+    // 2. Nếu vẫn vượt trần maxKeys dưới tải đột biến -> đẩy khóa ít dùng gần đây nhất (đầu Map)
+    while (this.buckets.size > this.maxKeys) {
+      const oldestKey = this.buckets.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.buckets.delete(oldestKey);
+    }
+  }
+
+  getKeyCount(): number {
+    return this.buckets.size;
   }
 
   check(key: string, nowMs: number = Date.now()): RateLimitDecision {
@@ -379,7 +417,8 @@ export class SlidingWindowRateLimiter {
     const active = prev.filter((ts) => ts > cutoff);
 
     if (active.length >= this.maxRequests) {
-      this.buckets.set(key, active);
+      this.touchKey(key, active);
+      this.enforceCapacity(cutoff);
       const oldest = active[0] ?? nowMs;
       const retryAfterSeconds = Math.max(1, Math.ceil((oldest + this.windowMs - nowMs) / 1000));
       return {
@@ -390,16 +429,8 @@ export class SlidingWindowRateLimiter {
     }
 
     active.push(nowMs);
-    this.buckets.set(key, active);
-
-    // Dọn rác định kỳ để tránh phình RAM khi chạy lâu
-    if (this.buckets.size > 2000) {
-      for (const [k, list] of this.buckets.entries()) {
-        if (list.length === 0 || list[list.length - 1] <= cutoff) {
-          this.buckets.delete(k);
-        }
-      }
-    }
+    this.touchKey(key, active);
+    this.enforceCapacity(cutoff);
 
     return {
       allowed: true,

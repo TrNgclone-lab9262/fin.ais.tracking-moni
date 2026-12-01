@@ -38,7 +38,7 @@ export function UnifiedNetWorthBanner({ compact = false }: UnifiedNetWorthBanner
   return (
     <section
       aria-label="Tổng Gia Sản Hợp Nhất 4 Sub-App"
-      className={`rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950 text-white shadow-sm ${
+      className={`rounded-xl border border-[var(--border-subtle)] bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950 text-white shadow-xs ${
         compact ? "p-4" : "p-5"
       }`}
     >
@@ -50,9 +50,9 @@ export function UnifiedNetWorthBanner({ compact = false }: UnifiedNetWorthBanner
           </div>
           <div className="flex items-baseline gap-2.5 flex-wrap">
             <p
-              className={`${
+              className={`font-display ${
                 compact ? "text-2xl" : "text-3xl"
-              } font-bold tracking-tight tabular-nums text-white`}
+              } font-extrabold tracking-tight tabular-nums text-white`}
             >
               {formatVNDMasked(displayTotal, isPrivacyMode)}
             </p>

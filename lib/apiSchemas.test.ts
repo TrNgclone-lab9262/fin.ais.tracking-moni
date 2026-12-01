@@ -139,3 +139,19 @@ test("buildApiError produces unified contract with backward-compatible error ali
   assert.equal(payload.error, "Quá thời gian phản hồi");
   assert.equal(payload.fallbackAvailable, true);
 });
+
+test("SlidingWindowRateLimiter enforces hard LRU maxKeys cap under burst traffic", () => {
+  const limiter = new SlidingWindowRateLimiter({
+    maxRequests: 5,
+    windowMs: 60_000,
+    maxKeys: 20,
+  });
+
+  // 35 unique IPs arriving inside the same active window -> key count stays <= 20
+  for (let i = 0; i < 35; i += 1) {
+    const decision = limiter.check(`burst-ip-${i}`, 10_000 + i * 10);
+    assert.equal(decision.allowed, true);
+    assert.ok(limiter.getKeyCount() <= 20);
+  }
+  assert.equal(limiter.getKeyCount(), 20);
+});

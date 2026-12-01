@@ -101,16 +101,16 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F8FB] dark:bg-[#0B1220] text-[#172B4D] dark:text-slate-100 flex flex-col transition-colors duration-200">
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] flex flex-col transition-colors duration-200">
       {/* Top Utility Header */}
-      <header className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-[#DCE4EE] dark:border-slate-800 sticky top-0 z-20 pt-safe">
+      <header className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-[var(--border-subtle)] sticky top-0 z-20 pt-safe">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-18 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-lg bg-[#0F172A] dark:bg-blue-600 text-white flex items-center justify-center shrink-0">
               <LayoutGrid className="w-4 h-4" />
             </div>
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-base sm:text-lg font-black tracking-tight text-[#0F172A] dark:text-slate-100 whitespace-nowrap shrink-0">
+              <span className="font-display text-base sm:text-lg font-black tracking-tight text-[var(--heading)] whitespace-nowrap shrink-0">
                 HOME MONI
               </span>
               <span
@@ -201,7 +201,7 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
       {/* Streamlined Centered App Launcher Hub */}
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16 flex flex-col justify-center">
         <div className="text-center space-y-2 mb-6">
-          <h1 className="text-2xl sm:text-3xl font-black text-[#0F172A] dark:text-slate-100 tracking-tight text-balance">
+          <h1 className="font-display text-2xl sm:text-3xl font-black text-[var(--heading)] tracking-tight text-balance">
             Chọn không gian làm việc
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
@@ -249,22 +249,22 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
                 type="button"
                 data-testid={`launcher-card-${app.testIdKey}`}
                 onClick={() => handleOpenSubApp(app.id)}
-                className={`relative group bg-white dark:bg-slate-900 rounded-2xl border border-[#DCE4EE] dark:border-slate-800 ${hoverBorderClass} p-6 sm:p-7 text-center flex flex-col items-center justify-between gap-5 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2`}
+                className={`relative group bg-[var(--surface)] rounded-2xl border border-[var(--border-subtle)] ${hoverBorderClass} p-6 sm:p-7 text-center flex flex-col items-center justify-between gap-5 shadow-xs transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2`}
               >
                 <kbd
                   aria-label={`Phím tắt ${app.shortcutLabel}`}
-                  className="hidden sm:inline-block absolute top-3.5 right-3.5 px-1.5 py-0.5 text-[10px] font-mono font-bold text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-800/80 border border-[#E9EEF5] dark:border-slate-700/80 rounded"
+                  className="hidden sm:inline-block absolute top-3.5 right-3.5 px-1.5 py-0.5 text-[10px] font-mono font-bold text-slate-400 dark:text-slate-500 bg-[var(--surface-muted)] border border-[var(--border-hairline)] rounded"
                 >
                   {app.shortcutLabel}
                 </kbd>
 
                 <div className="flex flex-col items-center space-y-4">
-                  <div className="w-20 h-20 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-[#E9EEF5] dark:border-slate-700/80 flex items-center justify-center transition-transform duration-150 group-hover:scale-105">
+                  <div className="w-20 h-20 rounded-2xl bg-[var(--surface-muted)] border border-[var(--border-hairline)] flex items-center justify-center transition-transform duration-150 group-hover:scale-105">
                     <IconComponent className="w-14 h-14" />
                   </div>
 
                   <div className="space-y-1.5">
-                    <h2 className="text-lg sm:text-xl font-black text-[#0F172A] dark:text-slate-100">
+                    <h2 className="font-display text-lg sm:text-xl font-black text-[var(--heading)]">
                       {displayTitle}
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
@@ -320,7 +320,7 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
         </section>
 
         {/* Quiet Shared Workspace Links */}
-        <div className="mt-10 pt-5 border-t border-[#E9EEF5] dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+        <div className="mt-10 pt-5 border-t border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
           <span>
             Dùng phím <kbd className="font-mono font-bold">Alt+1..4</kbd> để chuyển nhanh giữa 4 ứng dụng, hoặc <kbd className="font-mono font-bold">Alt+M</kbd> mở lưới 9 chấm.
           </span>

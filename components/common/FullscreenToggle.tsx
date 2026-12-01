@@ -15,7 +15,9 @@ export interface FullscreenToggleProps {
   allowFallbackOverlay?: boolean;
   /** Visual density variant. */
   variant?: "icon" | "compact" | "labeled";
-  /** Surface color tone (`dark` for dark teal mobile headers, `default` for standard light/dark surfaces). */
+  /** Icon button size ('default' = 36px TopBar, 'sm' = 32px MobileHeader). */
+  size?: "default" | "sm";
+  /** Surface color tone (`dark` for dark headers, `default` for standard light/dark surfaces). */
   tone?: "default" | "dark";
   labelEnter?: string;
   labelExit?: string;
@@ -35,6 +37,7 @@ export function FullscreenToggle({
   targetRef,
   allowFallbackOverlay,
   variant = "icon",
+  size = "default",
   tone = "default",
   labelEnter = "Toàn màn hình",
   labelExit = "Thu gọn",
@@ -55,6 +58,8 @@ export function FullscreenToggle({
   const tooltip = isFullscreen ? titleExit : titleEnter;
 
   if (variant === "icon") {
+    const boxSize = size === "sm" ? "w-8 h-8" : "w-9 h-9";
+    const iconSize = size === "sm" ? "w-3.5 h-3.5" : "w-4 h-4";
     const toneClasses =
       tone === "dark"
         ? isFullscreen
@@ -62,7 +67,7 @@ export function FullscreenToggle({
           : "bg-teal-950/70 border-teal-800/80 text-teal-200 hover:bg-teal-900/70"
         : isFullscreen
           ? "bg-teal-600 border-teal-600 text-white hover:bg-teal-700"
-          : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800";
+          : "bg-slate-100 dark:bg-slate-800 border-[var(--border-subtle)] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700";
 
     return (
       <button
@@ -71,9 +76,9 @@ export function FullscreenToggle({
         title={tooltip}
         aria-label={tooltip}
         aria-pressed={isFullscreen}
-        className={`p-2 rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 shrink-0 cursor-pointer ${toneClasses} ${className}`}
+        className={`inline-flex items-center justify-center ${boxSize} rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 shrink-0 cursor-pointer ${toneClasses} ${className}`}
       >
-        {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+        {isFullscreen ? <Minimize2 className={iconSize} /> : <Maximize2 className={iconSize} />}
       </button>
     );
   }

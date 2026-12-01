@@ -71,6 +71,7 @@ import {
 } from "./validations";
 import { reconcileBidvSkyOneContract } from "./mortgageEngine";
 import { executeJsonbCasWrite } from "./jsonbCasSync";
+import { createSingleFlightAuthRetry, isSupabaseAuthError } from "./supabaseAuthRetry";
 
 export interface CloudUser {
   id: string;
@@ -197,21 +198,21 @@ function isMissingColumnError(err: SupabaseErrorLike | null | undefined): boolea
 }
 
 function isAuthSessionError(err: SupabaseErrorLike | null | undefined): boolean {
-  if (!err) return false;
-  return (
-    err.code === "PGRST301" ||
-    err.code === "401" ||
-    err.status === 401 ||
-    Boolean(
-      err.message &&
-        /jwt expired|invalid jwt|token is expired|not authenticated/i.test(err.message)
-    )
-  );
+  return isSupabaseAuthError(err);
 }
 
 function formatSupabaseErrorTag(table: string, err: SupabaseErrorLike): string {
   const code = err.code ? ` (${err.code})` : "";
   return `${table}${code}: ${err.message || "Lỗi truy vấn"}`;
+}
+
+function toSupabaseError(err: SupabaseErrorLike): Error & SupabaseErrorLike {
+  const error = new Error(err.message || "Lỗi đồng bộ Supabase") as Error & SupabaseErrorLike;
+  if (err.code !== undefined) error.code = err.code;
+  if (err.status !== undefined) error.status = err.status;
+  if (err.details !== undefined) error.details = err.details;
+  if (err.hint !== undefined) error.hint = err.hint;
+  return error;
 }
 
 export interface CloudTablePatch {
@@ -238,12 +239,38 @@ export interface MutationExecutionResult {
   mergedInteriorStudio?: InteriorStudioState;
 }
 
-// Theo dõi revision mới nhất đã đọc từ server cho 3 bảng JSONB theo hộ gia đình
+// Theo dõi revision mới nhất đã đọc từ server cho 3 bảng JSONB theo hộ gia đình (có giới hạn trần chống phình RAM)
+const MAX_KNOWN_JSONB_REVISIONS = 100;
 const knownJsonbRevisions = new Map<string, number>();
 
-function revKey(householdId: string, table: "skyone_loans" | "gold_portfolios" | "interior_studios", id: string): string {
+function setKnownJsonbRevision(key: string, revision: number): void {
+  if (knownJsonbRevisions.has(key)) {
+    knownJsonbRevisions.delete(key);
+  }
+  knownJsonbRevisions.set(key, revision);
+  while (knownJsonbRevisions.size > MAX_KNOWN_JSONB_REVISIONS) {
+    const oldest = knownJsonbRevisions.keys().next().value;
+    if (oldest === undefined) break;
+    knownJsonbRevisions.delete(oldest);
+  }
+}
+
+function revKey(
+  householdId: string,
+  table: "skyone_loans" | "gold_portfolios" | "interior_studios",
+  id: string
+): string {
   return `${householdId}:${table}:${id}`;
 }
+
+// Bộ điều phối làm mới phiên JWT dùng chung (Single-Flight) cho toàn bộ nhánh đọc/ghi Supabase
+const supabaseAuthRetry = createSingleFlightAuthRetry(async () => {
+  if (!isSupabaseConfigured || !supabase) return false;
+  const refreshed = await supabase.auth.refreshSession();
+  return Boolean(!refreshed.error && refreshed.data.session);
+});
+
+const withAuthRetry = supabaseAuthRetry.withAuthRetry;
 
 export const supabaseService = {
   // -------------------------------------------------------------------------
@@ -403,6 +430,7 @@ export const supabaseService = {
   },
 
   async signOut(): Promise<void> {
+    knownJsonbRevisions.clear();
     if (!isSupabaseConfigured || !supabase) return;
     await supabase.auth.signOut();
   },
@@ -412,12 +440,15 @@ export const supabaseService = {
   // -------------------------------------------------------------------------
   async fetchMyProfile(userId: string): Promise<CloudProfile | null> {
     if (!isSupabaseConfigured || !supabase) return null;
+    const db = supabase;
 
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", userId)
-      .maybeSingle<DbProfileRow>();
+    const { data, error } = await withAuthRetry(async () =>
+      db
+        .from("profiles")
+        .select("*")
+        .eq("id", userId)
+        .maybeSingle<DbProfileRow>()
+    );
 
     if (error || !data) return null;
 
@@ -438,6 +469,7 @@ export const supabaseService = {
     patch: { displayName?: string; avatarUrl?: string; memberSlot?: AuthMemberId }
   ): Promise<CloudProfile | null> {
     if (!isSupabaseConfigured || !supabase) return null;
+    const db = supabase;
 
     const payload: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
@@ -446,12 +478,14 @@ export const supabaseService = {
     if (patch.avatarUrl !== undefined) payload.avatar_url = patch.avatarUrl || null;
     if (patch.memberSlot !== undefined) payload.member_slot = patch.memberSlot;
 
-    const { data, error } = await supabase
-      .from("profiles")
-      .update(payload)
-      .eq("id", userId)
-      .select("*")
-      .single<DbProfileRow>();
+    const { data, error } = await withAuthRetry(async () =>
+      db
+        .from("profiles")
+        .update(payload)
+        .eq("id", userId)
+        .select("*")
+        .single<DbProfileRow>()
+    );
 
     if (error || !data) return null;
 
@@ -469,27 +503,37 @@ export const supabaseService = {
 
   async fetchMyHousehold(userId: string): Promise<HouseholdInfo | null> {
     if (!isSupabaseConfigured || !supabase) return null;
+    const db = supabase;
 
-    const { data: myMembership, error: memberErr } = await supabase
-      .from("household_members")
-      .select("*")
-      .eq("user_id", userId)
-      .maybeSingle<DbHouseholdMemberRow>();
+    const { data: myMembership, error: memberErr } = await withAuthRetry(async () =>
+      db
+        .from("household_members")
+        .select("*")
+        .eq("user_id", userId)
+        .maybeSingle<DbHouseholdMemberRow>()
+    );
 
     if (memberErr || !myMembership) return null;
 
-    const [hhRes, membersRes] = await Promise.all([
-      supabase
-        .from("households")
-        .select("*")
-        .eq("id", myMembership.household_id)
-        .single<DbHouseholdRow>(),
-      supabase
-        .from("household_members")
-        .select("*")
-        .eq("household_id", myMembership.household_id)
-        .order("joined_at", { ascending: true }),
-    ]);
+    const [hhRes, membersRes] = await withAuthRetry(
+      async () =>
+        Promise.all([
+          db
+            .from("households")
+            .select("*")
+            .eq("id", myMembership.household_id)
+            .single<DbHouseholdRow>(),
+          db
+            .from("household_members")
+            .select("*")
+            .eq("household_id", myMembership.household_id)
+            .order("joined_at", { ascending: true }),
+        ]),
+      {
+        extractError: ([hh, mems]) =>
+          isAuthSessionError(hh.error) ? hh.error : isAuthSessionError(mems.error) ? mems.error : null,
+      }
+    );
 
     if (hhRes.error || !hhRes.data) return null;
 
@@ -521,11 +565,14 @@ export const supabaseService = {
     if (!isSupabaseConfigured || !supabase) {
       return { error: "Supabase chưa được cấu hình." };
     }
-    const { data, error } = await supabase.rpc("create_household", {
-      p_name: name,
-      p_member_slot: memberSlot,
-      p_display_name: displayName,
-    });
+    const db = supabase;
+    const { data, error } = await withAuthRetry(async () =>
+      db.rpc("create_household", {
+        p_name: name,
+        p_member_slot: memberSlot,
+        p_display_name: displayName,
+      })
+    );
     if (error || !data) {
       return { error: error?.message || "Không thể tạo Tổ ấm Cloud." };
     }
@@ -540,11 +587,14 @@ export const supabaseService = {
     if (!isSupabaseConfigured || !supabase) {
       return { error: "Supabase chưa được cấu hình." };
     }
-    const { data, error } = await supabase.rpc("join_household_by_code", {
-      p_invite_code: inviteCode,
-      p_member_slot: memberSlot,
-      p_display_name: displayName,
-    });
+    const db = supabase;
+    const { data, error } = await withAuthRetry(async () =>
+      db.rpc("join_household_by_code", {
+        p_invite_code: inviteCode,
+        p_member_slot: memberSlot,
+        p_display_name: displayName,
+      })
+    );
     if (error || !data) {
       return { error: error?.message || "Mã mời không hợp lệ hoặc đã hết hạn." };
     }
@@ -557,9 +607,12 @@ export const supabaseService = {
     if (!isSupabaseConfigured || !supabase) {
       return { error: "Supabase chưa được cấu hình." };
     }
-    const { data, error } = await supabase.rpc("regenerate_invite_code", {
-      p_household_id: householdId,
-    });
+    const db = supabase;
+    const { data, error } = await withAuthRetry(async () =>
+      db.rpc("regenerate_invite_code", {
+        p_household_id: householdId,
+      })
+    );
     if (error || !data) {
       return { error: error?.message || "Không thể tạo mới mã mời." };
     }
@@ -570,9 +623,12 @@ export const supabaseService = {
     if (!isSupabaseConfigured || !supabase) {
       return { success: false, error: "Supabase chưa được cấu hình." };
     }
-    const { error } = await supabase.rpc("leave_household", {
-      p_household_id: householdId,
-    });
+    const db = supabase;
+    const { error } = await withAuthRetry(async () =>
+      db.rpc("leave_household", {
+        p_household_id: householdId,
+      })
+    );
     if (error) {
       return { success: false, error: error.message };
     }
@@ -582,36 +638,41 @@ export const supabaseService = {
   // -------------------------------------------------------------------------
   // 3. DATA FETCH & FULL PUSH (HOUSEHOLD-SCOPED)
   // -------------------------------------------------------------------------
-  async fetchAllData(
-    householdId: string,
-    retriedAuth = false
-  ): Promise<CloudFullData | null> {
+  async fetchAllData(householdId: string): Promise<CloudFullData | null> {
     if (!isSupabaseConfigured || !supabase) return null;
+    const db = supabase;
 
     let queryResults;
     try {
-      queryResults = await Promise.all([
-        supabase.from("categories").select("*").eq("household_id", householdId),
-        supabase.from("accounts").select("*").eq("household_id", householdId),
-        supabase
-          .from("transactions")
-          .select("*")
-          .eq("household_id", householdId)
-          .order("date", { ascending: false }),
-        supabase.from("category_budgets").select("*").eq("household_id", householdId),
-        supabase.from("savings_goals").select("*").eq("household_id", householdId),
-        supabase.from("debts").select("*").eq("household_id", householdId),
-        supabase.from("investments").select("*").eq("household_id", householdId),
-        supabase.from("recurring_rules").select("*").eq("household_id", householdId),
-        supabase.from("skyone_loans").select("*").eq("household_id", householdId).limit(1),
-        supabase
-          .from("household_settings")
-          .select("*")
-          .eq("household_id", householdId)
-          .maybeSingle<DbHouseholdSettings>(),
-        supabase.from("gold_portfolios").select("*").eq("household_id", householdId).limit(1),
-        supabase.from("interior_studios").select("*").eq("household_id", householdId).limit(1),
-      ]);
+      queryResults = await withAuthRetry(
+        async () =>
+          Promise.all([
+            db.from("categories").select("*").eq("household_id", householdId),
+            db.from("accounts").select("*").eq("household_id", householdId),
+            db
+              .from("transactions")
+              .select("*")
+              .eq("household_id", householdId)
+              .order("date", { ascending: false }),
+            db.from("category_budgets").select("*").eq("household_id", householdId),
+            db.from("savings_goals").select("*").eq("household_id", householdId),
+            db.from("debts").select("*").eq("household_id", householdId),
+            db.from("investments").select("*").eq("household_id", householdId),
+            db.from("recurring_rules").select("*").eq("household_id", householdId),
+            db.from("skyone_loans").select("*").eq("household_id", householdId).limit(1),
+            db
+              .from("household_settings")
+              .select("*")
+              .eq("household_id", householdId)
+              .maybeSingle<DbHouseholdSettings>(),
+            db.from("gold_portfolios").select("*").eq("household_id", householdId).limit(1),
+            db.from("interior_studios").select("*").eq("household_id", householdId).limit(1),
+          ]),
+        {
+          extractError: (results) =>
+            results.find((item) => isAuthSessionError(item.error))?.error ?? null,
+        }
+      );
     } catch (networkErr) {
       console.warn("[Supabase fetchAllData] Lỗi kết nối mạng, giữ chế độ Offline-First:", networkErr);
       return null;
@@ -649,22 +710,6 @@ export const supabaseService = {
       { table: "gold_portfolios", error: goldRes.error },
       { table: "interior_studios", error: interiorRes.error },
     ];
-
-    const allErrors = [...coreChecks, ...optionalChecks].filter(
-      (item): item is { table: string; error: SupabaseErrorLike } => Boolean(item.error)
-    );
-
-    // Nếu phiên JWT vừa hết hạn, tự làm mới phiên 1 lần rồi thử kéo lại trước khi báo lỗi
-    if (!retriedAuth && allErrors.some((item) => isAuthSessionError(item.error))) {
-      try {
-        const refreshed = await supabase.auth.refreshSession();
-        if (!refreshed.error && refreshed.data.session) {
-          return this.fetchAllData(householdId, true);
-        }
-      } catch {
-        // tiếp tục xử lý báo lỗi bên dưới
-      }
-    }
 
     const missingCoreTables = coreChecks.filter(
       (item) => item.error && isMissingRelationError(item.error)
@@ -735,7 +780,7 @@ export const supabaseService = {
       ? ((skyRes.data || [])[0] as DbSkyOneLoan | undefined)
       : undefined;
     if (skyRow && typeof skyRow.revision === "number") {
-      knownJsonbRevisions.set(revKey(householdId, "skyone_loans", skyRow.id), skyRow.revision);
+      setKnownJsonbRevision(revKey(householdId, "skyone_loans", skyRow.id), skyRow.revision);
     }
     const rawSkyOne = skyRow ? mapDbToSkyOneLoan(skyRow) : null;
     const skyoneLoan = rawSkyOne
@@ -746,7 +791,7 @@ export const supabaseService = {
       ? ((goldRes.data || [])[0] as DbGoldPortfolio | undefined)
       : undefined;
     if (goldRow && typeof goldRow.revision === "number") {
-      knownJsonbRevisions.set(revKey(householdId, "gold_portfolios", goldRow.id), goldRow.revision);
+      setKnownJsonbRevision(revKey(householdId, "gold_portfolios", goldRow.id), goldRow.revision);
     }
     const goldPortfolio = goldRow ? (mapDbToGoldPortfolio(goldRow) ?? undefined) : undefined;
 
@@ -754,7 +799,7 @@ export const supabaseService = {
       ? ((interiorRes.data || [])[0] as DbInteriorStudio | undefined)
       : undefined;
     if (interiorRow && typeof interiorRow.revision === "number") {
-      knownJsonbRevisions.set(
+      setKnownJsonbRevision(
         revKey(householdId, "interior_studios", interiorRow.id),
         interiorRow.revision
       );
@@ -786,124 +831,137 @@ export const supabaseService = {
 
   async pushFullState(householdId: string, state: StoredAppStateV3): Promise<boolean> {
     if (!isSupabaseConfigured || !supabase) return false;
+    const db = supabase;
 
-    const ops: PromiseLike<{ error: { message: string } | null }>[] = [];
+    const results = await withAuthRetry(
+      async () => {
+        const ops: PromiseLike<{ error: SupabaseErrorLike | null }>[] = [];
 
-    if (state.categories.length > 0) {
-      ops.push(
-        supabase
-          .from("categories")
-          .upsert(state.categories.map((c) => mapCategoryToDb(c, householdId)), {
-            onConflict: "household_id,id",
-          })
-      );
-    }
-    if (state.accounts.length > 0) {
-      ops.push(
-        supabase
-          .from("accounts")
-          .upsert(state.accounts.map((a) => mapAccountToDb(a, householdId)), {
-            onConflict: "household_id,id",
-          })
-      );
-    }
-    if (state.transactions.length > 0) {
-      ops.push(
-        supabase
-          .from("transactions")
-          .upsert(state.transactions.map((t) => mapTransactionToDb(t, householdId)), {
-            onConflict: "household_id,id",
-          })
-      );
-    }
-    if (state.budgets.length > 0) {
-      ops.push(
-        supabase
-          .from("category_budgets")
-          .upsert(state.budgets.map((b) => mapBudgetToDb(b, householdId)), {
-            onConflict: "household_id,category_id,month",
-          })
-      );
-    }
-    if (state.goals.length > 0) {
-      ops.push(
-        supabase
-          .from("savings_goals")
-          .upsert(state.goals.map((g) => mapGoalToDb(g, householdId)), {
-            onConflict: "household_id,id",
-          })
-      );
-    }
-    if (state.debts.length > 0) {
-      ops.push(
-        supabase
-          .from("debts")
-          .upsert(state.debts.map((d) => mapDebtToDb(d, householdId)), {
-            onConflict: "household_id,id",
-          })
-      );
-    }
-    if (state.investments.length > 0) {
-      ops.push(
-        supabase
-          .from("investments")
-          .upsert(state.investments.map((i) => mapInvestmentToDb(i, householdId)), {
-            onConflict: "household_id,id",
-          })
-      );
-    }
-    if (state.recurringRules.length > 0) {
-      ops.push(
-        supabase
-          .from("recurring_rules")
-          .upsert(state.recurringRules.map((r) => mapRecurringRuleToDb(r, householdId)), {
-            onConflict: "household_id,id",
-          })
-      );
-    }
+        if (state.categories.length > 0) {
+          ops.push(
+            db
+              .from("categories")
+              .upsert(state.categories.map((c) => mapCategoryToDb(c, householdId)), {
+                onConflict: "household_id,id",
+              })
+          );
+        }
+        if (state.accounts.length > 0) {
+          ops.push(
+            db
+              .from("accounts")
+              .upsert(state.accounts.map((a) => mapAccountToDb(a, householdId)), {
+                onConflict: "household_id,id",
+              })
+          );
+        }
+        if (state.transactions.length > 0) {
+          ops.push(
+            db
+              .from("transactions")
+              .upsert(state.transactions.map((t) => mapTransactionToDb(t, householdId)), {
+                onConflict: "household_id,id",
+              })
+          );
+        }
+        if (state.budgets.length > 0) {
+          ops.push(
+            db
+              .from("category_budgets")
+              .upsert(state.budgets.map((b) => mapBudgetToDb(b, householdId)), {
+                onConflict: "household_id,category_id,month",
+              })
+          );
+        }
+        if (state.goals.length > 0) {
+          ops.push(
+            db
+              .from("savings_goals")
+              .upsert(state.goals.map((g) => mapGoalToDb(g, householdId)), {
+                onConflict: "household_id,id",
+              })
+          );
+        }
+        if (state.debts.length > 0) {
+          ops.push(
+            db
+              .from("debts")
+              .upsert(state.debts.map((d) => mapDebtToDb(d, householdId)), {
+                onConflict: "household_id,id",
+              })
+          );
+        }
+        if (state.investments.length > 0) {
+          ops.push(
+            db
+              .from("investments")
+              .upsert(state.investments.map((i) => mapInvestmentToDb(i, householdId)), {
+                onConflict: "household_id,id",
+              })
+          );
+        }
+        if (state.recurringRules.length > 0) {
+          ops.push(
+            db
+              .from("recurring_rules")
+              .upsert(state.recurringRules.map((r) => mapRecurringRuleToDb(r, householdId)), {
+                onConflict: "household_id,id",
+              })
+          );
+        }
 
-    ops.push(
-      supabase
-        .from("skyone_loans")
-        .upsert(mapSkyOneLoanToDb(state.skyoneLoan, householdId), {
-          onConflict: "household_id,id",
-        })
+        ops.push(
+          db
+            .from("skyone_loans")
+            .upsert(mapSkyOneLoanToDb(state.skyoneLoan, householdId), {
+              onConflict: "household_id,id",
+            })
+        );
+
+        ops.push(
+          db
+            .from("household_settings")
+            .upsert(mapSharedSettingsToDb(state.settings, householdId), {
+              onConflict: "household_id",
+            })
+        );
+
+        return Promise.all(ops);
+      },
+      {
+        extractError: (rows) => rows.find((r) => isAuthSessionError(r.error))?.error ?? null,
+      }
     );
 
-    ops.push(
-      supabase
-        .from("household_settings")
-        .upsert(mapSharedSettingsToDb(state.settings, householdId), {
-          onConflict: "household_id",
-        })
-    );
-
-    const results = await Promise.all(ops);
     const failed = results.find((r) => r.error);
     if (failed?.error) {
-      throw new Error(failed.error.message);
+      throw new Error(failed.error.message || "Lỗi đồng bộ dữ liệu lên Cloud.");
     }
 
     // Đồng bộ 2 phân hệ mới (tương thích ngược với DB cũ chưa thêm cột revision hoặc chưa tạo bảng)
     if (state.goldPortfolio) {
       const goldRowPayload = mapGoldPortfolioToDb(state.goldPortfolio, householdId);
-      let goldUpsert = await supabase
-        .from("gold_portfolios")
-        .upsert(goldRowPayload, { onConflict: "household_id,id" })
-        .select("id,revision")
-        .maybeSingle<{ id: string; revision?: number }>();
-      if (goldUpsert.error && isMissingColumnError(goldUpsert.error)) {
-        goldUpsert = await supabase
+      let goldUpsert = await withAuthRetry(async () =>
+        db
           .from("gold_portfolios")
           .upsert(goldRowPayload, { onConflict: "household_id,id" })
-          .select("id")
-          .maybeSingle<{ id: string; revision?: number }>();
+          .select("id,revision")
+          .maybeSingle<{ id: string; revision?: number }>()
+      );
+      if (goldUpsert.error && isMissingColumnError(goldUpsert.error)) {
+        goldUpsert = await withAuthRetry(async () =>
+          db
+            .from("gold_portfolios")
+            .upsert(goldRowPayload, { onConflict: "household_id,id" })
+            .select("id")
+            .maybeSingle<{ id: string; revision?: number }>()
+        );
       }
       if (goldUpsert.error && !isMissingRelationError(goldUpsert.error)) {
         throw new Error(`Lỗi đồng bộ Kho Vàng: ${goldUpsert.error.message}`);
       }
       if (goldUpsert.data && typeof goldUpsert.data.revision === "number") {
-        knownJsonbRevisions.set(
+        setKnownJsonbRevision(
           revKey(householdId, "gold_portfolios", goldUpsert.data.id),
           goldUpsert.data.revision
         );
@@ -911,23 +969,27 @@ export const supabaseService = {
     }
     if (state.interiorStudio) {
       const interiorRowPayload = mapInteriorStudioToDb(state.interiorStudio, householdId);
-      let interiorUpsert = await supabase
-        .from("interior_studios")
-        .upsert(interiorRowPayload, { onConflict: "household_id,id" })
-        .select("id,revision")
-        .maybeSingle<{ id: string; revision?: number }>();
-      if (interiorUpsert.error && isMissingColumnError(interiorUpsert.error)) {
-        interiorUpsert = await supabase
+      let interiorUpsert = await withAuthRetry(async () =>
+        db
           .from("interior_studios")
           .upsert(interiorRowPayload, { onConflict: "household_id,id" })
-          .select("id")
-          .maybeSingle<{ id: string; revision?: number }>();
+          .select("id,revision")
+          .maybeSingle<{ id: string; revision?: number }>()
+      );
+      if (interiorUpsert.error && isMissingColumnError(interiorUpsert.error)) {
+        interiorUpsert = await withAuthRetry(async () =>
+          db
+            .from("interior_studios")
+            .upsert(interiorRowPayload, { onConflict: "household_id,id" })
+            .select("id")
+            .maybeSingle<{ id: string; revision?: number }>()
+        );
       }
       if (interiorUpsert.error && !isMissingRelationError(interiorUpsert.error)) {
         throw new Error(`Lỗi đồng bộ Studio 3D: ${interiorUpsert.error.message}`);
       }
       if (interiorUpsert.data && typeof interiorUpsert.data.revision === "number") {
-        knownJsonbRevisions.set(
+        setKnownJsonbRevision(
           revKey(householdId, "interior_studios", interiorUpsert.data.id),
           interiorUpsert.data.revision
         );
@@ -946,192 +1008,195 @@ export const supabaseService = {
     table: string
   ): Promise<CloudTablePatch | null> {
     if (!isSupabaseConfigured || !supabase) return null;
+    const db = supabase;
 
-    switch (table) {
-      case "categories": {
-        const { data, error } = await supabase
-          .from("categories")
-          .select("*")
-          .eq("household_id", householdId);
-        if (error) throw new Error(error.message);
-        return {
-          table,
-          categories: validateArrayWithZod(
-            ((data || []) as DbCategory[]).map(mapDbToCategory),
-            CategorySchema
-          ),
-        };
-      }
-      case "accounts": {
-        const { data, error } = await supabase
-          .from("accounts")
-          .select("*")
-          .eq("household_id", householdId);
-        if (error) throw new Error(error.message);
-        return {
-          table,
-          accounts: validateArrayWithZod(
-            ((data || []) as DbAccount[]).map(mapDbToAccount),
-            AccountSchema
-          ),
-        };
-      }
-      case "transactions": {
-        const { data, error } = await supabase
-          .from("transactions")
-          .select("*")
-          .eq("household_id", householdId)
-          .order("date", { ascending: false });
-        if (error) throw new Error(error.message);
-        return {
-          table,
-          transactions: validateArrayWithZod(
-            ((data || []) as DbTransaction[]).map(mapDbToTransaction),
-            TransactionSchema
-          ),
-        };
-      }
-      case "category_budgets": {
-        const { data, error } = await supabase
-          .from("category_budgets")
-          .select("*")
-          .eq("household_id", householdId);
-        if (error) throw new Error(error.message);
-        return {
-          table,
-          budgets: validateArrayWithZod(
-            ((data || []) as DbCategoryBudget[]).map(mapDbToBudget),
-            BudgetSchema
-          ),
-        };
-      }
-      case "savings_goals": {
-        const { data, error } = await supabase
-          .from("savings_goals")
-          .select("*")
-          .eq("household_id", householdId);
-        if (error) throw new Error(error.message);
-        return {
-          table,
-          goals: validateArrayWithZod(
-            ((data || []) as DbSavingsGoal[]).map(mapDbToGoal),
-            SavingsGoalSchema
-          ),
-        };
-      }
-      case "debts": {
-        const { data, error } = await supabase
-          .from("debts")
-          .select("*")
-          .eq("household_id", householdId);
-        if (error) throw new Error(error.message);
-        return {
-          table,
-          debts: validateArrayWithZod(
-            ((data || []) as DbDebt[]).map(mapDbToDebt),
-            DebtItemSchema
-          ),
-        };
-      }
-      case "investments": {
-        const { data, error } = await supabase
-          .from("investments")
-          .select("*")
-          .eq("household_id", householdId);
-        if (error) throw new Error(error.message);
-        return {
-          table,
-          investments: validateArrayWithZod(
-            ((data || []) as DbInvestment[]).map(mapDbToInvestment),
-            InvestmentItemSchema
-          ),
-        };
-      }
-      case "recurring_rules": {
-        const { data, error } = await supabase
-          .from("recurring_rules")
-          .select("*")
-          .eq("household_id", householdId);
-        if (error) throw new Error(error.message);
-        return {
-          table,
-          recurringRules: validateArrayWithZod(
-            ((data || []) as DbRecurringRule[]).map(mapDbToRecurringRule),
-            RecurringRuleSchema
-          ),
-        };
-      }
-      case "skyone_loans": {
-        const { data, error } = await supabase
-          .from("skyone_loans")
-          .select("*")
-          .eq("household_id", householdId)
-          .limit(1);
-        if (error) {
-          if (isMissingRelationError(error)) return null;
-          throw new Error(error.message);
+    return withAuthRetry(async () => {
+      switch (table) {
+        case "categories": {
+          const { data, error } = await db
+            .from("categories")
+            .select("*")
+            .eq("household_id", householdId);
+          if (error) throw toSupabaseError(error);
+          return {
+            table,
+            categories: validateArrayWithZod(
+              ((data || []) as DbCategory[]).map(mapDbToCategory),
+              CategorySchema
+            ),
+          };
         }
-        const row = (data || [])[0] as DbSkyOneLoan | undefined;
-        if (!row) return null;
-        if (typeof row.revision === "number") {
-          knownJsonbRevisions.set(revKey(householdId, "skyone_loans", row.id), row.revision);
+        case "accounts": {
+          const { data, error } = await db
+            .from("accounts")
+            .select("*")
+            .eq("household_id", householdId);
+          if (error) throw toSupabaseError(error);
+          return {
+            table,
+            accounts: validateArrayWithZod(
+              ((data || []) as DbAccount[]).map(mapDbToAccount),
+              AccountSchema
+            ),
+          };
         }
-        const parsed = mapDbToSkyOneLoan(row);
-        return parsed
-          ? { table, skyoneLoan: reconcileBidvSkyOneContract(parsed).contract }
-          : null;
+        case "transactions": {
+          const { data, error } = await db
+            .from("transactions")
+            .select("*")
+            .eq("household_id", householdId)
+            .order("date", { ascending: false });
+          if (error) throw toSupabaseError(error);
+          return {
+            table,
+            transactions: validateArrayWithZod(
+              ((data || []) as DbTransaction[]).map(mapDbToTransaction),
+              TransactionSchema
+            ),
+          };
+        }
+        case "category_budgets": {
+          const { data, error } = await db
+            .from("category_budgets")
+            .select("*")
+            .eq("household_id", householdId);
+          if (error) throw toSupabaseError(error);
+          return {
+            table,
+            budgets: validateArrayWithZod(
+              ((data || []) as DbCategoryBudget[]).map(mapDbToBudget),
+              BudgetSchema
+            ),
+          };
+        }
+        case "savings_goals": {
+          const { data, error } = await db
+            .from("savings_goals")
+            .select("*")
+            .eq("household_id", householdId);
+          if (error) throw toSupabaseError(error);
+          return {
+            table,
+            goals: validateArrayWithZod(
+              ((data || []) as DbSavingsGoal[]).map(mapDbToGoal),
+              SavingsGoalSchema
+            ),
+          };
+        }
+        case "debts": {
+          const { data, error } = await db
+            .from("debts")
+            .select("*")
+            .eq("household_id", householdId);
+          if (error) throw toSupabaseError(error);
+          return {
+            table,
+            debts: validateArrayWithZod(
+              ((data || []) as DbDebt[]).map(mapDbToDebt),
+              DebtItemSchema
+            ),
+          };
+        }
+        case "investments": {
+          const { data, error } = await db
+            .from("investments")
+            .select("*")
+            .eq("household_id", householdId);
+          if (error) throw toSupabaseError(error);
+          return {
+            table,
+            investments: validateArrayWithZod(
+              ((data || []) as DbInvestment[]).map(mapDbToInvestment),
+              InvestmentItemSchema
+            ),
+          };
+        }
+        case "recurring_rules": {
+          const { data, error } = await db
+            .from("recurring_rules")
+            .select("*")
+            .eq("household_id", householdId);
+          if (error) throw toSupabaseError(error);
+          return {
+            table,
+            recurringRules: validateArrayWithZod(
+              ((data || []) as DbRecurringRule[]).map(mapDbToRecurringRule),
+              RecurringRuleSchema
+            ),
+          };
+        }
+        case "skyone_loans": {
+          const { data, error } = await db
+            .from("skyone_loans")
+            .select("*")
+            .eq("household_id", householdId)
+            .limit(1);
+          if (error) {
+            if (isMissingRelationError(error)) return null;
+            throw toSupabaseError(error);
+          }
+          const row = (data || [])[0] as DbSkyOneLoan | undefined;
+          if (!row) return null;
+          if (typeof row.revision === "number") {
+            setKnownJsonbRevision(revKey(householdId, "skyone_loans", row.id), row.revision);
+          }
+          const parsed = mapDbToSkyOneLoan(row);
+          return parsed
+            ? { table, skyoneLoan: reconcileBidvSkyOneContract(parsed).contract }
+            : null;
+        }
+        case "gold_portfolios": {
+          const { data, error } = await db
+            .from("gold_portfolios")
+            .select("*")
+            .eq("household_id", householdId)
+            .limit(1);
+          if (error) {
+            if (isMissingRelationError(error)) return null;
+            throw toSupabaseError(error);
+          }
+          const row = (data || [])[0] as DbGoldPortfolio | undefined;
+          if (!row) return null;
+          if (typeof row.revision === "number") {
+            setKnownJsonbRevision(revKey(householdId, "gold_portfolios", row.id), row.revision);
+          }
+          const parsed = mapDbToGoldPortfolio(row);
+          return parsed ? { table, goldPortfolio: parsed } : null;
+        }
+        case "interior_studios": {
+          const { data, error } = await db
+            .from("interior_studios")
+            .select("*")
+            .eq("household_id", householdId)
+            .limit(1);
+          if (error) {
+            if (isMissingRelationError(error)) return null;
+            throw toSupabaseError(error);
+          }
+          const row = (data || [])[0] as DbInteriorStudio | undefined;
+          if (!row) return null;
+          if (typeof row.revision === "number") {
+            setKnownJsonbRevision(revKey(householdId, "interior_studios", row.id), row.revision);
+          }
+          const parsed = mapDbToInteriorStudio(row);
+          return parsed ? { table, interiorStudio: parsed } : null;
+        }
+        case "household_settings": {
+          const { data, error } = await db
+            .from("household_settings")
+            .select("*")
+            .eq("household_id", householdId)
+            .maybeSingle<DbHouseholdSettings>();
+          if (error) {
+            if (isMissingRelationError(error)) return null;
+            throw toSupabaseError(error);
+          }
+          return data ? { table, sharedSettings: mapDbToSharedSettings(data) } : null;
+        }
+        default:
+          return null;
       }
-      case "gold_portfolios": {
-        const { data, error } = await supabase
-          .from("gold_portfolios")
-          .select("*")
-          .eq("household_id", householdId)
-          .limit(1);
-        if (error) {
-          if (isMissingRelationError(error)) return null;
-          throw new Error(error.message);
-        }
-        const row = (data || [])[0] as DbGoldPortfolio | undefined;
-        if (!row) return null;
-        if (typeof row.revision === "number") {
-          knownJsonbRevisions.set(revKey(householdId, "gold_portfolios", row.id), row.revision);
-        }
-        const parsed = mapDbToGoldPortfolio(row);
-        return parsed ? { table, goldPortfolio: parsed } : null;
-      }
-      case "interior_studios": {
-        const { data, error } = await supabase
-          .from("interior_studios")
-          .select("*")
-          .eq("household_id", householdId)
-          .limit(1);
-        if (error) {
-          if (isMissingRelationError(error)) return null;
-          throw new Error(error.message);
-        }
-        const row = (data || [])[0] as DbInteriorStudio | undefined;
-        if (!row) return null;
-        if (typeof row.revision === "number") {
-          knownJsonbRevisions.set(revKey(householdId, "interior_studios", row.id), row.revision);
-        }
-        const parsed = mapDbToInteriorStudio(row);
-        return parsed ? { table, interiorStudio: parsed } : null;
-      }
-      case "household_settings": {
-        const { data, error } = await supabase
-          .from("household_settings")
-          .select("*")
-          .eq("household_id", householdId)
-          .maybeSingle<DbHouseholdSettings>();
-        if (error) {
-          if (isMissingRelationError(error)) return null;
-          throw new Error(error.message);
-        }
-        return data ? { table, sharedSettings: mapDbToSharedSettings(data) } : null;
-      }
-      default:
-        return null;
-    }
+    });
   },
 
   // -------------------------------------------------------------------------
@@ -1144,18 +1209,19 @@ export const supabaseService = {
     if (!isSupabaseConfigured || !supabase) return { ok: false };
     const db = supabase;
 
-    let res: { error: { message: string } | null } = { error: null };
+    return withAuthRetry(async () => {
+      let res: { error: SupabaseErrorLike | null } = { error: null };
 
     switch (mutation.type) {
       case "UPSERT_CATEGORY":
-        res = await supabase
+        res = await db
           .from("categories")
           .upsert(mapCategoryToDb(mutation.payload, householdId), {
             onConflict: "household_id,id",
           });
         break;
       case "DELETE_CATEGORY":
-        res = await supabase
+        res = await db
           .from("categories")
           .delete()
           .eq("household_id", householdId)
@@ -1163,7 +1229,7 @@ export const supabaseService = {
         break;
 
       case "UPSERT_ACCOUNT":
-        res = await supabase
+        res = await db
           .from("accounts")
           .upsert(mapAccountToDb(mutation.payload, householdId), {
             onConflict: "household_id,id",
@@ -1171,14 +1237,14 @@ export const supabaseService = {
         break;
       case "UPSERT_ACCOUNTS_BATCH":
         if (mutation.payload.length === 0) return { ok: true };
-        res = await supabase
+        res = await db
           .from("accounts")
           .upsert(mutation.payload.map((a) => mapAccountToDb(a, householdId)), {
             onConflict: "household_id,id",
           });
         break;
       case "DELETE_ACCOUNT":
-        res = await supabase
+        res = await db
           .from("accounts")
           .delete()
           .eq("household_id", householdId)
@@ -1186,7 +1252,7 @@ export const supabaseService = {
         break;
 
       case "UPSERT_TRANSACTION":
-        res = await supabase
+        res = await db
           .from("transactions")
           .upsert(mapTransactionToDb(mutation.payload, householdId), {
             onConflict: "household_id,id",
@@ -1194,14 +1260,14 @@ export const supabaseService = {
         break;
       case "UPSERT_TRANSACTIONS_BATCH":
         if (mutation.payload.length === 0) return { ok: true };
-        res = await supabase
+        res = await db
           .from("transactions")
           .upsert(mutation.payload.map((t) => mapTransactionToDb(t, householdId)), {
             onConflict: "household_id,id",
           });
         break;
       case "DELETE_TRANSACTION":
-        res = await supabase
+        res = await db
           .from("transactions")
           .delete()
           .eq("household_id", householdId)
@@ -1209,7 +1275,7 @@ export const supabaseService = {
         break;
       case "DELETE_TRANSACTIONS_BATCH":
         if (mutation.ids.length === 0) return { ok: true };
-        res = await supabase
+        res = await db
           .from("transactions")
           .delete()
           .eq("household_id", householdId)
@@ -1217,7 +1283,7 @@ export const supabaseService = {
         break;
 
       case "UPSERT_BUDGET":
-        res = await supabase
+        res = await db
           .from("category_budgets")
           .upsert(mapBudgetToDb(mutation.payload, householdId), {
             onConflict: "household_id,category_id,month",
@@ -1225,14 +1291,14 @@ export const supabaseService = {
         break;
       case "UPSERT_BUDGETS_BATCH":
         if (mutation.payload.length === 0) return { ok: true };
-        res = await supabase
+        res = await db
           .from("category_budgets")
           .upsert(mutation.payload.map((b) => mapBudgetToDb(b, householdId)), {
             onConflict: "household_id,category_id,month",
           });
         break;
       case "DELETE_BUDGET":
-        res = await supabase
+        res = await db
           .from("category_budgets")
           .delete()
           .eq("household_id", householdId)
@@ -1241,14 +1307,14 @@ export const supabaseService = {
         break;
 
       case "UPSERT_GOAL":
-        res = await supabase
+        res = await db
           .from("savings_goals")
           .upsert(mapGoalToDb(mutation.payload, householdId), {
             onConflict: "household_id,id",
           });
         break;
       case "DELETE_GOAL":
-        res = await supabase
+        res = await db
           .from("savings_goals")
           .delete()
           .eq("household_id", householdId)
@@ -1256,14 +1322,14 @@ export const supabaseService = {
         break;
 
       case "UPSERT_DEBT":
-        res = await supabase
+        res = await db
           .from("debts")
           .upsert(mapDebtToDb(mutation.payload, householdId), {
             onConflict: "household_id,id",
           });
         break;
       case "DELETE_DEBT":
-        res = await supabase
+        res = await db
           .from("debts")
           .delete()
           .eq("household_id", householdId)
@@ -1271,14 +1337,14 @@ export const supabaseService = {
         break;
 
       case "UPSERT_INVESTMENT":
-        res = await supabase
+        res = await db
           .from("investments")
           .upsert(mapInvestmentToDb(mutation.payload, householdId), {
             onConflict: "household_id,id",
           });
         break;
       case "DELETE_INVESTMENT":
-        res = await supabase
+        res = await db
           .from("investments")
           .delete()
           .eq("household_id", householdId)
@@ -1286,7 +1352,7 @@ export const supabaseService = {
         break;
 
       case "UPSERT_RECURRING_RULE":
-        res = await supabase
+        res = await db
           .from("recurring_rules")
           .upsert(mapRecurringRuleToDb(mutation.payload, householdId), {
             onConflict: "household_id,id",
@@ -1294,14 +1360,14 @@ export const supabaseService = {
         break;
       case "UPSERT_RECURRING_RULES_BATCH":
         if (mutation.payload.length === 0) return { ok: true };
-        res = await supabase
+        res = await db
           .from("recurring_rules")
           .upsert(mutation.payload.map((r) => mapRecurringRuleToDb(r, householdId)), {
             onConflict: "household_id,id",
           });
         break;
       case "DELETE_RECURRING_RULE":
-        res = await supabase
+        res = await db
           .from("recurring_rules")
           .delete()
           .eq("household_id", householdId)
@@ -1382,7 +1448,7 @@ export const supabaseService = {
         });
 
         if (typeof outcome.newRevision === "number") {
-          knownJsonbRevisions.set(key, outcome.newRevision);
+          setKnownJsonbRevision(key, outcome.newRevision);
         }
         return {
           ok: true,
@@ -1464,7 +1530,7 @@ export const supabaseService = {
         });
 
         if (typeof outcome.newRevision === "number") {
-          knownJsonbRevisions.set(key, outcome.newRevision);
+          setKnownJsonbRevision(key, outcome.newRevision);
         }
         return {
           ok: true,
@@ -1546,7 +1612,7 @@ export const supabaseService = {
         });
 
         if (typeof outcome.newRevision === "number") {
-          knownJsonbRevisions.set(key, outcome.newRevision);
+          setKnownJsonbRevision(key, outcome.newRevision);
         }
         return {
           ok: true,
@@ -1556,7 +1622,7 @@ export const supabaseService = {
       }
 
       case "UPSERT_SETTINGS":
-        res = await supabase
+        res = await db
           .from("household_settings")
           .upsert(mapSharedSettingsToDb(mutation.payload, householdId), {
             onConflict: "household_id",
@@ -1565,9 +1631,10 @@ export const supabaseService = {
     }
 
     if (res.error) {
-      throw new Error(res.error.message);
+      throw toSupabaseError(res.error);
     }
     return { ok: true };
+    });
   },
 
   // -------------------------------------------------------------------------

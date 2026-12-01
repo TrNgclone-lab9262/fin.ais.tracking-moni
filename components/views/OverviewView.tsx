@@ -25,6 +25,7 @@ import { AssetDebtGoalsWidgets } from "@/components/dashboard/AssetDebtGoalsWidg
 import { RecentActivitySection } from "@/components/dashboard/RecentActivitySection";
 import { AdvancedAnalyticsSuite } from "@/components/dashboard/AdvancedAnalyticsSuite";
 import { UnifiedNetWorthBanner } from "@/components/dashboard/UnifiedNetWorthBanner";
+import { PageActionStrip } from "@/components/shell/KpiCards";
 
 interface OverviewViewProps {
   onOpenPdfReport?: () => void;
@@ -101,34 +102,26 @@ export function OverviewView({ onOpenPdfReport, onOpenAddModal }: OverviewViewPr
   };
 
   return (
-    <div className="space-y-6 sm:space-y-8 animate-in fade-in duration-200">
+    <div className="space-y-6 animate-in fade-in duration-200">
       {/* 0. Thanh Tác Vụ Báo Cáo Tháng & Xuất PDF */}
       {onOpenPdfReport && (
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 rounded-xl px-5 py-3.5 border border-[#DCE4EE] dark:border-slate-800 shadow-xs">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-[#1E3A8A] dark:text-blue-400 flex items-center justify-center shrink-0">
-              <FileText className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs sm:text-sm font-extrabold text-[#172B4D] dark:text-slate-100 truncate">
-                Đối soát & Lưu trữ kỳ {getMonthDisplayLabel(activeMonthKey)}
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                Xuất bản A4 gồm tổng kết thu chi, đối soát vợ chồng và bảng chi tiết giao dịch
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onOpenPdfReport}
-            data-testid="overview-export-pdf-btn"
-            className="min-h-[38px] px-3.5 py-2 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs cursor-pointer transition-colors"
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Xuất PDF tháng</span>
-          </button>
-        </div>
+        <PageActionStrip
+          icon={FileText}
+          iconToneClass="bg-blue-50 dark:bg-blue-500/15 text-[#1E3A8A] dark:text-blue-400"
+          title={`Đối soát & Lưu trữ kỳ ${getMonthDisplayLabel(activeMonthKey)}`}
+          subtitle="Xuất bản A4 gồm tổng kết thu chi, đối soát vợ chồng và bảng chi tiết giao dịch"
+          actions={
+            <button
+              type="button"
+              onClick={onOpenPdfReport}
+              data-testid="overview-export-pdf-btn"
+              className="min-h-[38px] px-3.5 py-2 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs cursor-pointer transition-colors"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Xuất PDF tháng</span>
+            </button>
+          }
+        />
       )}
 
       {/* 0B. Tổng Gia Sản Hợp Nhất 4 Sub-App (FINANCE + GOLD + SKYONE) */}
@@ -146,14 +139,14 @@ export function OverviewView({ onOpenPdfReport, onOpenAddModal }: OverviewViewPr
 
       {/* 1B. Trợ lý AI Phân Tích Kỳ & Giao Dịch Định Kỳ Chờ Ghi Sổ */}
       <section aria-label="Phân tích AI và định kỳ" className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-xl p-5 border border-[#DCE4EE] dark:border-slate-800 shadow-xs flex flex-col justify-between gap-3">
+        <div className="lg:col-span-2 bg-[var(--surface)] rounded-xl p-5 border border-[var(--border-subtle)] shadow-xs flex flex-col justify-between gap-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
                 <Sparkles className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-[#172B4D] dark:text-slate-100">
+                <h3 className="font-display text-sm font-bold text-[var(--heading)]">
                   Tổng Kết Thông Minh · {monthLabel}
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
@@ -183,10 +176,10 @@ export function OverviewView({ onOpenPdfReport, onOpenAddModal }: OverviewViewPr
           </div>
 
           {digest ? (
-            <div className="bg-slate-50 dark:bg-slate-800/80 border border-[#E9EEF5] dark:border-slate-700 rounded-xl p-4 space-y-2.5">
+            <div className="bg-[var(--surface-muted)] border border-[var(--border-hairline)] rounded-xl p-4 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs sm:text-sm font-bold text-[#1E3A8A] dark:text-blue-300">{digest.headline}</p>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 shrink-0">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300 shrink-0">
                   {digest.source === "gemini" ? "Gemini AI" : "Phân tích nội bộ"}
                 </span>
               </div>
@@ -198,26 +191,26 @@ export function OverviewView({ onOpenPdfReport, onOpenAddModal }: OverviewViewPr
                   </li>
                 ))}
               </ul>
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-700 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                💡 Gợi ý hành động: {digest.actionTip}
+              <div className="pt-2 border-t border-[var(--border-subtle)] text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                Gợi ý hành động: {digest.actionTip}
               </div>
             </div>
           ) : (
-            <div className="bg-slate-50/70 dark:bg-slate-800/60 border border-dashed border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
+            <div className="bg-[var(--surface-muted)] border border-dashed border-[var(--border-subtle)] rounded-xl px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
               Nhấn <strong>&ldquo;Phân tích AI kỳ này&rdquo;</strong> để nhận bản tóm tắt tài chính cho {monthLabel} (hoạt động ngay cả khi offline).
             </div>
           )}
         </div>
 
         {/* Recurring Quick Strip */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl p-5 border border-[#DCE4EE] dark:border-slate-800 shadow-xs flex flex-col justify-between gap-3">
+        <div className="bg-[var(--surface)] rounded-xl p-5 border border-[var(--border-subtle)] shadow-xs flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center">
                 <Repeat className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-[#172B4D] dark:text-slate-100">Định Kỳ ({activeMonthKey})</h3>
+                <h3 className="font-display text-sm font-bold text-[var(--heading)]">Định Kỳ ({activeMonthKey})</h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   {pendingRecurring.length > 0
                     ? `${pendingRecurring.length} khoản chờ ghi sổ`
@@ -244,11 +237,11 @@ export function OverviewView({ onOpenPdfReport, onOpenAddModal }: OverviewViewPr
               pendingRecurring.slice(0, 3).map((rule) => (
                 <div
                   key={rule.id}
-                  className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#E9EEF5] dark:border-slate-700 flex items-center justify-between gap-2"
+                  className="p-2.5 rounded-lg bg-[var(--surface-muted)] border border-[var(--border-hairline)] flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">{rule.name}</p>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                    <p className="text-xs font-bold text-[var(--heading)] truncate">{rule.name}</p>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium tabular-nums">
                       Ngày {rule.dayOfMonth} ·{" "}
                       <span className={rule.type === "INCOME" ? "text-emerald-600 dark:text-emerald-400 font-bold" : "text-rose-600 dark:text-rose-400 font-bold"}>
                         {formatVNDMasked(rule.amount, isPrivacyMode)}

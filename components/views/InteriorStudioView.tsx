@@ -1,13 +1,14 @@
 "use client";
 
 import React, { useCallback, useRef, useState } from "react";
-import { Eye } from "lucide-react";
+import { Box, Eye } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { useFullScreen } from "@/lib/useFullScreen";
 import { useInteriorState } from "@/lib/useInteriorState";
 import { Interior3DViewportHandle } from "@/components/interior/Interior3DViewport";
 import { InteriorSpecSheetPrintPortal } from "@/components/interior/InteriorSpecSheetPrintPortal";
 import { FullscreenToggle } from "@/components/common/FullscreenToggle";
+import { PageActionStrip } from "@/components/shell/KpiCards";
 import { StudioWorkspaceTab } from "@/components/interior/tabs/StudioWorkspaceTab";
 import { BoqProcurementTab } from "@/components/interior/tabs/BoqProcurementTab";
 import { HandoverReadinessTab } from "@/components/interior/tabs/HandoverReadinessTab";
@@ -70,35 +71,38 @@ export function InteriorStudioView() {
   }, []);
 
   return (
-    <div className="relative space-y-3">
+    <div className="relative space-y-6">
       {/* Top-Right Corner Studio Fullscreen Anchor + Hidden Items Restore */}
       {interiorTab === "STUDIO" && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
-            SKYONE STUDIO · A.12A.07 · {activeScenario.shortLabel}
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {hiddenItemsCount > 0 && (
-              <button
-                type="button"
-                onClick={showAllHiddenItems}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>Hiện lại {hiddenItemsCount} món đang ẩn</span>
-              </button>
-            )}
-            <FullscreenToggle
-              variant="labeled"
-              isFullscreen={stageFullscreen.isFullscreen}
-              onToggle={handleToggleStageFullscreen}
-              labelEnter="Toàn màn hình Studio"
-              labelExit="Thu gọn Studio"
-              titleEnter="Phóng to toàn màn hình khung 3D / 2D CAD"
-              titleExit="Thu gọn khung 3D / 2D CAD (Esc)"
-            />
-          </div>
-        </div>
+        <PageActionStrip
+          icon={Box}
+          iconToneClass="bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300"
+          title={`SKYONE STUDIO · A.12A.07 (${activeScenario.shortLabel})`}
+          subtitle="Thiết kế nội thất 3D / 2D CAD liên thông dự toán BOQ thời gian thực"
+          actions={
+            <>
+              {hiddenItemsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={showAllHiddenItems}
+                  className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Hiện lại {hiddenItemsCount} món đang ẩn</span>
+                </button>
+              )}
+              <FullscreenToggle
+                variant="labeled"
+                isFullscreen={stageFullscreen.isFullscreen}
+                onToggle={handleToggleStageFullscreen}
+                labelEnter="Toàn màn hình Studio"
+                labelExit="Thu gọn Studio"
+                titleEnter="Phóng to toàn màn hình khung 3D / 2D CAD"
+                titleExit="Thu gọn khung 3D / 2D CAD (Esc)"
+              />
+            </>
+          }
+        />
       )}
 
       {interiorTab === "STUDIO" && (

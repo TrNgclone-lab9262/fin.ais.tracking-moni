@@ -33,6 +33,16 @@ import {
   resolveSupabaseServerConfig,
 } from './lib/serverSecurity';
 
+import {
+  GOLD_CACHE_TTL_MS,
+  GOLD_FORCE_COOLDOWN_MS,
+  GoldFeedCacheFile,
+  createGoldFeedCoordinator,
+  fetchLiveGoldAndFx,
+  readDiskGoldCache,
+  writeDiskGoldCacheAtomic,
+} from './lib/goldFeedCache';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.basename(__dirname) === 'dist' ? path.resolve(__dirname, '..') : __dirname;
@@ -44,12 +54,21 @@ const GEMINI_TEXT_TIMEOUT_MS = 18_000;
 const GEMINI_VISION_TIMEOUT_MS = 28_000;
 const GOLD_CACHE_FILE = path.join(os.tmpdir(), 'home-moni-gold-reference-cache-v1.json');
 
+let cachedGeminiClient: GoogleGenAI | null = null;
+let cachedGeminiApiKey: string | null = null;
+
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    cachedGeminiClient = null;
+    cachedGeminiApiKey = null;
     return null;
   }
-  return new GoogleGenAI({
+  if (cachedGeminiClient && cachedGeminiApiKey === apiKey) {
+    return cachedGeminiClient;
+  }
+  cachedGeminiApiKey = apiKey;
+  cachedGeminiClient = new GoogleGenAI({
     apiKey,
     httpOptions: {
       headers: {
@@ -57,6 +76,7 @@ function getGeminiClient(): GoogleGenAI | null {
       },
     },
   });
+  return cachedGeminiClient;
 }
 
 class GeminiTimeoutError extends Error {
@@ -66,17 +86,61 @@ class GeminiTimeoutError extends Error {
   }
 }
 
-async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+class GeminiInvalidJsonError extends Error {
+  constructor(detail?: string) {
+    super(detail || 'GEMINI_INVALID_JSON_OUTPUT');
+    this.name = 'GeminiInvalidJsonError';
+  }
+}
+
+function isAbortLikeError(err: unknown): boolean {
+  if (!err) return false;
+  if (err instanceof GeminiTimeoutError) return true;
+  if (err instanceof Error) {
+    if (err.name === 'AbortError' || err.name === 'TimeoutError') return true;
+    if (/aborted|abortError|timed out|timeout/i.test(err.message)) return true;
+  }
+  if (typeof err === 'object' && 'name' in err) {
+    const name = String((err as { name?: unknown }).name || '');
+    if (name === 'AbortError' || name === 'TimeoutError') return true;
+  }
+  return false;
+}
+
+async function withAbortableTimeout<T>(
+  timeoutMs: number,
+  task: (abortSignal: AbortSignal) => Promise<T>
+): Promise<T> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort(new GeminiTimeoutError(timeoutMs));
+  }, timeoutMs);
+
   try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new GeminiTimeoutError(timeoutMs)), timeoutMs);
-      }),
-    ]);
+    return await task(controller.signal);
+  } catch (err) {
+    if (timedOut || controller.signal.aborted || isAbortLikeError(err)) {
+      throw new GeminiTimeoutError(timeoutMs);
+    }
+    throw err;
   } finally {
-    if (timer) clearTimeout(timer);
+    clearTimeout(timer);
+  }
+}
+
+function safeParseGeminiJson<T = Record<string, unknown>>(rawText: string | undefined): T {
+  const trimmed = (rawText || '').trim();
+  if (!trimmed) {
+    return {} as T;
+  }
+  try {
+    return JSON.parse(trimmed) as T;
+  } catch (err) {
+    throw new GeminiInvalidJsonError(
+      err instanceof Error ? `Invalid JSON from Gemini: ${err.message}` : 'Invalid JSON from Gemini'
+    );
   }
 }
 
@@ -107,12 +171,22 @@ function mapGeminiUpstreamError(
   err: unknown,
   defaultMessage: string
 ): { status: number; body: ReturnType<typeof buildApiError> } {
-  if (err instanceof GeminiTimeoutError) {
+  if (err instanceof GeminiTimeoutError || isAbortLikeError(err)) {
     return {
       status: 504,
       body: buildApiError(
         'GEMINI_TIMEOUT',
         'Máy chủ Gemini AI phản hồi quá thời gian cho phép. Vui lòng thử lại sau giây lát.',
+        { fallbackAvailable: false }
+      ),
+    };
+  }
+  if (err instanceof GeminiInvalidJsonError) {
+    return {
+      status: 502,
+      body: buildApiError(
+        'GEMINI_INVALID_OUTPUT',
+        'Phản hồi JSON từ Gemini AI chưa hoàn chỉnh. Vui lòng thử lại.',
         { fallbackAvailable: false }
       ),
     };
@@ -154,6 +228,8 @@ interface GoldReferenceResponse {
   tier: 'WORLD_XAU_CALIBRATED' | 'BENCHMARK_FALLBACK';
   fetchedAt: string;
   cacheAgeSeconds: number;
+  cooldownActive: boolean;
+  cooldownRemainingSeconds: number;
   note: string;
   calibration: {
     nhanPremiumPct: number;
@@ -174,14 +250,6 @@ interface GoldReferenceResponse {
   };
 }
 
-interface GoldFeedCacheFile {
-  expiresAt: number;
-  fetchedAtMs: number;
-  worldXauUsdPerOz: number;
-  usdVndRate: number;
-  mode: 'LIVE_FEED' | 'BENCHMARK_FALLBACK';
-}
-
 function buildGoldReferencePayload(
   base: {
     worldXauUsdPerOz: number;
@@ -195,7 +263,11 @@ function buildGoldReferencePayload(
     nhanSpreadVnd: number;
     sjcSpreadVnd: number;
   },
-  nowMs: number
+  nowMs: number,
+  cooldown: { cooldownActive: boolean; cooldownRemainingSeconds: number } = {
+    cooldownActive: false,
+    cooldownRemainingSeconds: 0,
+  }
 ): GoldReferenceResponse {
   const worldPerChi =
     Math.round(((base.worldXauUsdPerOz * base.usdVndRate * 1.205653027) / 10) / 10000) * 10000;
@@ -218,6 +290,8 @@ function buildGoldReferencePayload(
     tier: base.mode === 'LIVE_FEED' ? 'WORLD_XAU_CALIBRATED' : 'BENCHMARK_FALLBACK',
     fetchedAt: new Date(base.fetchedAtMs).toISOString(),
     cacheAgeSeconds: Math.max(0, Math.round((nowMs - base.fetchedAtMs) / 1000)),
+    cooldownActive: cooldown.cooldownActive,
+    cooldownRemainingSeconds: cooldown.cooldownRemainingSeconds,
     note:
       base.mode === 'LIVE_FEED'
         ? `Quy đổi từ XAU/USD & USD/VND quốc tế + biên độ nội địa hiệu chỉnh (Nhẫn 9999 +${calibration.nhanPremiumPct}%, SJC +${calibration.sjcPremiumPct}%).`
@@ -257,64 +331,62 @@ function buildGoldReferencePayload(
   };
 }
 
-async function readDiskGoldCache(): Promise<GoldFeedCacheFile | null> {
-  try {
-    const raw = await fs.readFile(GOLD_CACHE_FILE, 'utf-8');
-    const parsed = JSON.parse(raw) as Partial<GoldFeedCacheFile>;
-    if (
-      typeof parsed.expiresAt === 'number' &&
-      typeof parsed.fetchedAtMs === 'number' &&
-      typeof parsed.worldXauUsdPerOz === 'number' &&
-      typeof parsed.usdVndRate === 'number' &&
-      (parsed.mode === 'LIVE_FEED' || parsed.mode === 'BENCHMARK_FALLBACK')
-    ) {
-      return parsed as GoldFeedCacheFile;
-    }
-  } catch {
-    // Ignore missing or unreadable disk cache
-  }
-  return null;
-}
-
-async function writeDiskGoldCache(data: GoldFeedCacheFile): Promise<void> {
-  try {
-    await fs.writeFile(GOLD_CACHE_FILE, JSON.stringify(data), 'utf-8');
-  } catch {
-    // Best-effort persistent cache
-  }
-}
-
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '12mb' }));
+  // 16mb: đủ khoảng đệm thoải mái cho ảnh/PDF Base64 tối đa 14M ký tự + metadata JSON
+  app.use(express.json({ limit: '16mb' }));
 
   const supabaseAuthConfig = resolveSupabaseServerConfig(process.env);
   const verifySupabaseJwt = createSupabaseJwtVerifier(supabaseAuthConfig);
 
-  // Security headers (giữ tương thích AI Studio preview iframe trên HTML, gắn X-Frame-Options cho /api/*)
+  // Middleware thống nhất cho Security headers & Cache-Control (không trùng lặp)
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+
     if (req.path.startsWith('/api/')) {
       res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     }
-    if (req.path === '/sw.js' || req.path === '/index.html') {
+
+    if (
+      req.path === '/sw.js' ||
+      req.path === '/index.html' ||
+      req.path === '/version.json' ||
+      req.path === '/api/health' ||
+      req.path === '/api/app-version' ||
+      req.path.startsWith('/api/ai/')
+    ) {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');
     }
+
     next();
   });
 
-  const lightApiLimiter = new SlidingWindowRateLimiter({ windowMs: 60_000, maxRequests: 120 });
-  const aiApiLimiter = new SlidingWindowRateLimiter({ windowMs: 60_000, maxRequests: 25 });
+  const lightApiLimiter = new SlidingWindowRateLimiter({
+    windowMs: 60_000,
+    maxRequests: 120,
+    maxKeys: 2500,
+  });
+  const aiApiLimiter = new SlidingWindowRateLimiter({
+    windowMs: 60_000,
+    maxRequests: 25,
+    maxKeys: 2500,
+  });
 
-  const GOLD_CACHE_TTL_MS = 15 * 60 * 1000;
-  let cachedGoldFeed: GoldFeedCacheFile | null = await readDiskGoldCache();
+  const initialGoldCache: GoldFeedCacheFile | null = await readDiskGoldCache(GOLD_CACHE_FILE);
+  const goldFeedCoordinator = createGoldFeedCoordinator({
+    initialCache: initialGoldCache,
+    ttlMs: GOLD_CACHE_TTL_MS,
+    forceCooldownMs: GOLD_FORCE_COOLDOWN_MS,
+    fetchUpstream: (fallbackBase) => fetchLiveGoldAndFx(fallbackBase),
+    persistCache: (data) => writeDiskGoldCacheAtomic(GOLD_CACHE_FILE, data),
+  });
 
   app.get('/api/health', createRateLimitMiddleware(lightApiLimiter, 'health'), (_req, res) => {
     const hasKey = Boolean(
@@ -323,6 +395,7 @@ async function startServer() {
         process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'
     );
     const now = Date.now();
+    const goldSnap = goldFeedCoordinator.getSnapshot();
     res.json({
       ok: true,
       aiConfigured: hasKey,
@@ -332,10 +405,10 @@ async function startServer() {
       buildId: APP_BUILD_ID,
       uptimeSeconds: Math.floor((now - SERVER_STARTED_AT) / 1000),
       goldFeed: {
-        cached: Boolean(cachedGoldFeed),
-        mode: cachedGoldFeed?.mode ?? null,
-        cacheAgeSeconds: cachedGoldFeed
-          ? Math.max(0, Math.round((now - cachedGoldFeed.fetchedAtMs) / 1000))
+        cached: Boolean(goldSnap),
+        mode: goldSnap?.mode ?? null,
+        cacheAgeSeconds: goldSnap
+          ? Math.max(0, Math.round((now - goldSnap.fetchedAtMs) / 1000))
           : null,
       },
     });
@@ -343,10 +416,6 @@ async function startServer() {
 
   // PWA Version Manifest Endpoint (luôn bỏ qua cache để thiết bị di động nhận biết bản mới tức thì)
   app.get('/api/app-version', createRateLimitMiddleware(lightApiLimiter, 'version'), async (_req, res) => {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Expires', '0');
-
     const candidates = [
       path.resolve(PROJECT_ROOT, 'public', 'version.json'),
       path.resolve(PROJECT_ROOT, 'dist', 'version.json'),
@@ -372,37 +441,31 @@ async function startServer() {
     });
   });
 
-  // Đảm bảo tệp Service Worker và version.json không bao giờ bị browser/CDN cache cứng
-  app.use((req, res, next) => {
-    if (req.path === '/sw.js' || req.path === '/version.json') {
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-      res.setHeader('Pragma', 'no-cache');
-      res.setHeader('Expires', '0');
-    }
-    next();
-  });
-
   // Áp dụng Rate Limiter theo req.ip đáng tin cậy + Lớp bảo vệ xác thực cho toàn bộ tuyến /api/ai/*
   app.use('/api/ai/', createRateLimitMiddleware(aiApiLimiter, 'ai'));
   app.use('/api/ai/', async (req, res, next) => {
-    const decision = await evaluateAiRouteAccess(
-      req.headers,
-      supabaseAuthConfig,
-      verifySupabaseJwt
-    );
-    if (!decision.allowed) {
-      return res.status(decision.status || 401).json(
-        buildApiError(
-          decision.code || 'UNAUTHORIZED',
-          decision.message || 'Không có quyền truy cập tuyến AI.',
-          { fallbackAvailable: false }
-        )
+    try {
+      const decision = await evaluateAiRouteAccess(
+        req.headers,
+        supabaseAuthConfig,
+        verifySupabaseJwt
       );
+      if (!decision.allowed) {
+        return res.status(decision.status || 401).json(
+          buildApiError(
+            decision.code || 'UNAUTHORIZED',
+            decision.message || 'Không có quyền truy cập tuyến AI.',
+            { fallbackAvailable: false }
+          )
+        );
+      }
+      return next();
+    } catch (err) {
+      return next(err);
     }
-    return next();
   });
 
-  // 0. GET /api/gold/reference-prices — Giá vàng tham khảo VN (có hiệu chỉnh biên độ nội địa & cache bền vững)
+  // 0. GET /api/gold/reference-prices — Giá vàng tham khảo VN (Single-Flight + Cooldown 20s + Atomic Disk Cache)
   app.get(
     '/api/gold/reference-prices',
     createRateLimitMiddleware(lightApiLimiter, 'gold'),
@@ -428,57 +491,19 @@ async function startServer() {
       };
 
       const forceRefresh = force === '1';
-      const now = Date.now();
-      if (!forceRefresh && cachedGoldFeed && cachedGoldFeed.expiresAt > now) {
-        return res.json(buildGoldReferencePayload(cachedGoldFeed, calibration, now));
-      }
+      const resolved = await goldFeedCoordinator.resolveFeed(forceRefresh);
 
-      let worldXauUsdPerOz = cachedGoldFeed?.worldXauUsdPerOz ?? 2780;
-      let usdVndRate = cachedGoldFeed?.usdVndRate ?? 25450;
-      let mode: 'LIVE_FEED' | 'BENCHMARK_FALLBACK' = 'BENCHMARK_FALLBACK';
+      res.setHeader(
+        'Cache-Control',
+        forceRefresh || resolved.cooldownActive ? 'no-store' : 'private, max-age=60'
+      );
 
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 3500);
-        const [xauRes, fxRes] = await Promise.allSettled([
-          fetch('https://api.gold-api.com/price/XAU', { signal: controller.signal }),
-          fetch('https://open.er-api.com/v6/latest/USD', { signal: controller.signal }),
-        ]);
-        clearTimeout(timer);
-
-        let gotLive = false;
-        if (xauRes.status === 'fulfilled' && xauRes.value.ok) {
-          const xauJson = (await xauRes.value.json()) as { price?: number };
-          if (typeof xauJson.price === 'number' && xauJson.price > 1500 && xauJson.price < 15000) {
-            worldXauUsdPerOz = Math.round(xauJson.price * 10) / 10;
-            gotLive = true;
-          }
-        }
-        if (fxRes.status === 'fulfilled' && fxRes.value.ok) {
-          const fxJson = (await fxRes.value.json()) as { rates?: { VND?: number } };
-          const vnd = fxJson.rates?.VND;
-          if (typeof vnd === 'number' && vnd > 20000 && vnd < 38000) {
-            usdVndRate = Math.round(vnd);
-            gotLive = true;
-          }
-        }
-        if (gotLive) {
-          mode = 'LIVE_FEED';
-        }
-      } catch {
-        // Fallback giữ giá gần nhất / benchmark an toàn
-      }
-
-      cachedGoldFeed = {
-        expiresAt: now + GOLD_CACHE_TTL_MS,
-        fetchedAtMs: now,
-        worldXauUsdPerOz,
-        usdVndRate,
-        mode,
-      };
-      void writeDiskGoldCache(cachedGoldFeed);
-
-      return res.json(buildGoldReferencePayload(cachedGoldFeed, calibration, now));
+      return res.json(
+        buildGoldReferencePayload(resolved.data, calibration, Date.now(), {
+          cooldownActive: resolved.cooldownActive,
+          cooldownRemainingSeconds: resolved.cooldownRemainingSeconds,
+        })
+      );
     }
   );
 
@@ -521,7 +546,7 @@ ${categoryList || '- "cat_expense_food": Ăn uống\n- "cat_expense_shopping": M
 - notes: Tóm tắt ngắn gọn bằng tiếng Việt.
 - confidence: Độ tin cậy từ 0.0 đến 1.0.`;
 
-      const response = await withTimeout(
+      const response = await withAbortableTimeout(GEMINI_VISION_TIMEOUT_MS, (abortSignal) =>
         ai.models.generateContent({
           model: GEMINI_MODEL,
           contents: [
@@ -539,6 +564,7 @@ ${categoryList || '- "cat_expense_food": Ăn uống\n- "cat_expense_shopping": M
             },
           ],
           config: {
+            abortSignal,
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -565,11 +591,10 @@ ${categoryList || '- "cat_expense_food": Ăn uống\n- "cat_expense_shopping": M
               required: ['amount', 'date', 'merchantName', 'suggestedCategoryId', 'confidence'],
             },
           },
-        }),
-        GEMINI_VISION_TIMEOUT_MS
+        })
       );
 
-      const parsed = JSON.parse(response.text || '{}') as Record<string, unknown>;
+      const parsed = safeParseGeminiJson<Record<string, unknown>>(response.text);
       return res.json({
         ok: true,
         source: 'gemini',
@@ -642,7 +667,7 @@ Hãy đọc ảnh hóa đơn mua vàng / giấy đảm bảo vàng đính kèm (
 - invoiceNote: Ghi chú ngắn gọn tiếng Việt tóm tắt quy cách/tình trạng vỉ.
 - confidence: Độ tin cậy từ 0.0 đến 1.0.`;
 
-      const response = await withTimeout(
+      const response = await withAbortableTimeout(GEMINI_VISION_TIMEOUT_MS, (abortSignal) =>
         ai.models.generateContent({
           model: GEMINI_MODEL,
           contents: [
@@ -660,6 +685,7 @@ Hãy đọc ảnh hóa đơn mua vàng / giấy đảm bảo vàng đính kèm (
             },
           ],
           config: {
+            abortSignal,
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -687,11 +713,10 @@ Hãy đọc ảnh hóa đơn mua vàng / giấy đảm bảo vàng đính kèm (
               ],
             },
           },
-        }),
-        GEMINI_VISION_TIMEOUT_MS
+        })
       );
 
-      const parsed = JSON.parse(response.text || '{}') as Record<string, unknown>;
+      const parsed = safeParseGeminiJson<Record<string, unknown>>(response.text);
       const allowedCategories = new Set([
         'NHAN_9999',
         'SJC_BAR',
@@ -785,11 +810,12 @@ ${catLines}
 
 Trả về mảng các giao dịch bóc tách được (hỗ trợ nhiều giao dịch trong 1 câu nếu có, ví dụ "ăn phở 100k và đổ xăng 50k"). Quy đổi k = 1.000, tr/m = 1.000.000.`;
 
-      const response = await withTimeout(
+      const response = await withAbortableTimeout(GEMINI_TEXT_TIMEOUT_MS, (abortSignal) =>
         ai.models.generateContent({
           model: GEMINI_MODEL,
           contents: prompt,
           config: {
+            abortSignal,
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -815,11 +841,10 @@ Trả về mảng các giao dịch bóc tách được (hỗ trợ nhiều giao 
               required: ['transactions'],
             },
           },
-        }),
-        GEMINI_TEXT_TIMEOUT_MS
+        })
       );
 
-      const parsed = JSON.parse(response.text || '{}') as { transactions?: unknown[] };
+      const parsed = safeParseGeminiJson<{ transactions?: unknown[] }>(response.text);
       return res.json({
         ok: true,
         source: 'gemini',
@@ -872,11 +897,12 @@ Dữ liệu kỳ ${monthLabel}:
 
 Hãy viết nhận xét ngắn gọn, thực tế, mang tính động viên bằng tiếng Việt gồm: headline (1 câu), highlights (2-3 gạch đầu dòng ngắn), actionTip (1 lời khuyên hành động cụ thể cho 2 vợ chồng).`;
 
-      const response = await withTimeout(
+      const response = await withAbortableTimeout(GEMINI_TEXT_TIMEOUT_MS, (abortSignal) =>
         ai.models.generateContent({
           model: GEMINI_MODEL,
           contents: prompt,
           config: {
+            abortSignal,
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -891,11 +917,10 @@ Hãy viết nhận xét ngắn gọn, thực tế, mang tính động viên bằ
               required: ['headline', 'highlights', 'actionTip'],
             },
           },
-        }),
-        GEMINI_TEXT_TIMEOUT_MS
+        })
       );
 
-      const parsed = JSON.parse(response.text || '{}');
+      const parsed = safeParseGeminiJson<Record<string, unknown>>(response.text);
       return res.json({
         ok: true,
         source: 'gemini',
@@ -1016,11 +1041,12 @@ Yêu cầu đầu ra JSON:
    - targetCategory: Tên danh mục chi tiêu liên quan.
    - estimatedMonthlySavings: Số tiền ước tính tiết kiệm được mỗi tháng (VNĐ, số nguyên dương hợp lý với dữ liệu).`;
 
-      const response = await withTimeout(
+      const response = await withAbortableTimeout(GEMINI_TEXT_TIMEOUT_MS, (abortSignal) =>
         ai.models.generateContent({
           model: GEMINI_MODEL,
           contents: prompt,
           config: {
+            abortSignal,
             systemInstruction:
               'Bạn là chuyên gia phân tích tài chính cá nhân cho gia đình Việt Nam. Luôn trả về JSON đúng schema với đúng 3 mẹo tiết kiệm thực tế dựa trên dữ liệu giao dịch được cung cấp, không bịa đặt số liệu ngoài ngữ cảnh.',
             responseMimeType: 'application/json',
@@ -1046,11 +1072,10 @@ Yêu cầu đầu ra JSON:
               required: ['patternSummary', 'comparisonNote', 'tips'],
             },
           },
-        }),
-        GEMINI_TEXT_TIMEOUT_MS
+        })
       );
 
-      const parsed = JSON.parse(response.text || '{}') as {
+      const parsed = safeParseGeminiJson<{
         patternSummary?: string;
         comparisonNote?: string;
         tips?: {
@@ -1059,7 +1084,7 @@ Yêu cầu đầu ra JSON:
           targetCategory?: string;
           estimatedMonthlySavings?: number;
         }[];
-      };
+      }>(response.text);
 
       const rawTips = Array.isArray(parsed.tips) ? parsed.tips.slice(0, 3) : [];
       if (rawTips.length === 0 || !parsed.patternSummary) {
@@ -1173,11 +1198,12 @@ Yêu cầu đầu ra JSON:
    - advice: 1 câu gợi ý cụ thể cho tháng đó.
 4. savingActions: Mảng 2-3 gạch đầu dòng hành động cụ thể giúp tối ưu phần chi linh hoạt hoặc gia tăng tiết kiệm trong 3 tháng tới.`;
 
-      const response = await withTimeout(
+      const response = await withAbortableTimeout(GEMINI_TEXT_TIMEOUT_MS, (abortSignal) =>
         ai.models.generateContent({
           model: GEMINI_MODEL,
           contents: prompt,
           config: {
+            abortSignal,
             systemInstruction:
               'Bạn là cố vấn tài chính gia đình tại Việt Nam. Luôn trả về JSON đúng schema dựa trên số liệu dự báo đã tính, không bịa đặt con số ngoài dữ liệu được cung cấp.',
             responseMimeType: 'application/json',
@@ -1206,16 +1232,15 @@ Yêu cầu đầu ra JSON:
               required: ['headline', 'overallTrend', 'monthlyNotes', 'savingActions'],
             },
           },
-        }),
-        GEMINI_TEXT_TIMEOUT_MS
+        })
       );
 
-      const parsed = JSON.parse(response.text || '{}') as {
+      const parsed = safeParseGeminiJson<{
         headline?: string;
         overallTrend?: string;
         monthlyNotes?: { month?: string; focus?: string; advice?: string }[];
         savingActions?: string[];
-      };
+      }>(response.text);
 
       if (!parsed.headline || !parsed.overallTrend || !Array.isArray(parsed.monthlyNotes)) {
         return res
@@ -1287,7 +1312,7 @@ Hãy đọc ảnh/PDF thông báo thu nợ gốc lãi, sao kê vay hoặc thông
 - bankNote: Tóm tắt ngắn gọn nội dung chứng từ bằng tiếng Việt (tối đa 160 ký tự).
 - confidence: Độ tin cậy từ 0.0 đến 1.0.`;
 
-      const response = await withTimeout(
+      const response = await withAbortableTimeout(GEMINI_VISION_TIMEOUT_MS, (abortSignal) =>
         ai.models.generateContent({
           model: GEMINI_MODEL,
           contents: [
@@ -1305,6 +1330,7 @@ Hãy đọc ảnh/PDF thông báo thu nợ gốc lãi, sao kê vay hoặc thông
             },
           ],
           config: {
+            abortSignal,
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -1327,11 +1353,10 @@ Hãy đọc ảnh/PDF thông báo thu nợ gốc lãi, sao kê vay hoặc thông
               required: ['documentType', 'paymentDate', 'bankNote', 'confidence'],
             },
           },
-        }),
-        GEMINI_VISION_TIMEOUT_MS
+        })
       );
 
-      const parsed = JSON.parse(response.text || '{}') as Record<string, unknown>;
+      const parsed = safeParseGeminiJson<Record<string, unknown>>(response.text);
       const principalPaidVnd = Math.max(0, Math.round(Number(parsed.principalPaidVnd) || 0));
       const interestPaidVnd = Math.max(0, Math.round(Number(parsed.interestPaidVnd) || 0));
       const totalPaidVnd =
@@ -1415,11 +1440,12 @@ Hãy phân tích rõ ràng, sắc bén bằng tiếng Việt và trả về JSON
 - riskWarnings: Mảng 2-3 lưu ý rủi ro (DTI, lãi thả nổi, trượt giá nội thất hoặc chênh lệch mua-bán vàng).
 - nextStepChecklist: Mảng 3 bước hành động cụ thể trong 30-90 ngày tới.`;
 
-      const response = await withTimeout(
+      const response = await withAbortableTimeout(GEMINI_TEXT_TIMEOUT_MS, (abortSignal) =>
         ai.models.generateContent({
           model: GEMINI_MODEL,
           contents: prompt,
           config: {
+            abortSignal,
             systemInstruction:
               'Bạn là cố vấn tài chính gia đình chuyên nghiệp tại Việt Nam. Luôn trả JSON đúng schema, bám chặt con số được cung cấp, tuyệt đối không bịa thêm tài sản không có.',
             responseMimeType: 'application/json',
@@ -1468,11 +1494,10 @@ Hãy phân tích rõ ràng, sắc bén bằng tiếng Việt và trả về JSON
               ],
             },
           },
-        }),
-        GEMINI_TEXT_TIMEOUT_MS
+        })
       );
 
-      const parsed = JSON.parse(response.text || '{}') as Record<string, unknown>;
+      const parsed = safeParseGeminiJson<Record<string, unknown>>(response.text);
       if (typeof parsed.headline !== 'string' || typeof parsed.rationale !== 'string') {
         return res
           .status(502)
@@ -1549,7 +1574,7 @@ Yêu cầu trích xuất JSON:
   - matchedExistingName: Tên hạng mục dự toán tương ứng nếu khớp (chuỗi rỗng nếu hạng mục mới).
   - varianceVnd: Chênh lệch (báo giá - dự toán; 0 nếu không khớp).`;
 
-      const response = await withTimeout(
+      const response = await withAbortableTimeout(GEMINI_VISION_TIMEOUT_MS, (abortSignal) =>
         ai.models.generateContent({
           model: GEMINI_MODEL,
           contents: [
@@ -1567,6 +1592,7 @@ Yêu cầu trích xuất JSON:
             },
           ],
           config: {
+            abortSignal,
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -1609,18 +1635,17 @@ Yêu cầu trích xuất JSON:
               required: ['vendorName', 'totalQuotedVnd', 'summaryNote', 'confidence', 'items'],
             },
           },
-        }),
-        GEMINI_VISION_TIMEOUT_MS
+        })
       );
 
-      const parsed = JSON.parse(response.text || '{}') as {
+      const parsed = safeParseGeminiJson<{
         vendorName?: string;
         quoteDate?: string;
         totalQuotedVnd?: number;
         summaryNote?: string;
         confidence?: number;
         items?: Array<Record<string, unknown>>;
-      };
+      }>(response.text);
 
       const validGroups = new Set(['WOOD_FURNITURE', 'APPLIANCES', 'FINISHING_DECOR']);
       const normalizedItems = (Array.isArray(parsed.items) ? parsed.items : [])
@@ -1675,6 +1700,13 @@ Yêu cầu trích xuất JSON:
     }
   });
 
+  // Chặn mọi tuyến /api/* không tồn tại bằng JSON 404 thay vì rơi xuống index.html
+  app.all('/api/*', (_req, res) => {
+    return res.status(404).json(
+      buildApiError('NOT_FOUND', 'Đường dẫn API không tồn tại.', { fallbackAvailable: false })
+    );
+  });
+
   // Vite dev middleware or static production build
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
@@ -1689,16 +1721,109 @@ Yêu cầu trích xuất JSON:
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(PROJECT_ROOT, 'dist');
-    app.use(express.static(distPath));
+    const assetsSegment = `${path.sep}assets${path.sep}`;
+    app.use(
+      express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          const baseName = path.basename(filePath);
+          if (baseName === 'index.html' || baseName === 'sw.js' || baseName === 'version.json') {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Expires', '0');
+          } else if (filePath.includes(assetsSegment)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
+  // Express Global JSON Error Handler (chuẩn hóa lỗi JSON hỏng, payload > 16mb và lỗi ngoài ý muốn)
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (res.headersSent) {
+      return;
+    }
+    const errObj = (err && typeof err === 'object' ? err : {}) as {
+      type?: string;
+      status?: number;
+      statusCode?: number;
+      message?: string;
+    };
+    const statusCode = errObj.status ?? errObj.statusCode;
+
+    if (errObj.type === 'entity.too.large' || statusCode === 413) {
+      res.status(413).json(
+        buildApiError(
+          'PAYLOAD_TOO_LARGE',
+          'Dung lượng dữ liệu gửi lên vượt quá giới hạn tối đa (16MB). Vui lòng nén ảnh hoặc chọn tệp nhỏ hơn.',
+          { fallbackAvailable: false }
+        )
+      );
+      return;
+    }
+
+    if (
+      errObj.type === 'entity.parse.failed' ||
+      (err instanceof SyntaxError && statusCode === 400)
+    ) {
+      res.status(400).json(
+        buildApiError(
+          'INVALID_JSON',
+          'Nội dung JSON gửi lên không đúng cú pháp. Vui lòng kiểm tra lại dữ liệu yêu cầu.',
+          { fallbackAvailable: false }
+        )
+      );
+      return;
+    }
+
+    console.error('[Express Unhandled Error]', err);
+    res.status(500).json(
+      buildApiError(
+        'INTERNAL_ERROR',
+        'Đã xảy ra lỗi hệ thống nội bộ trên máy chủ. Vui lòng thử lại sau.',
+        { fallbackAvailable: false }
+      )
+    );
+  });
+
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`HOME MONI server listening on http://0.0.0.0:${PORT}`);
   });
+
+  // Graceful Shutdown chuẩn Container (Cloud Run / Docker) với closeIdleConnections & timer cưỡng bức 5s (.unref)
+  let shuttingDown = false;
+  const gracefulShutdown = (signal: NodeJS.Signals) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[HOME MONI] Nhận tín hiệu ${signal}, đang đóng kết nối an toàn...`);
+
+    const forceExitTimer = setTimeout(() => {
+      console.error('[HOME MONI] Quá thời gian đóng kết nối (5s), buộc thoát tiến trình.');
+      process.exit(1);
+    }, 5_000);
+    forceExitTimer.unref();
+
+    const serverWithIdle = httpServer as http.Server & {
+      closeIdleConnections?: () => void;
+    };
+    serverWithIdle.closeIdleConnections?.();
+
+    httpServer.close((closeErr) => {
+      clearTimeout(forceExitTimer);
+      if (closeErr) {
+        console.error('[HOME MONI] Lỗi khi đóng HTTP server:', closeErr);
+        process.exit(1);
+      }
+      process.exit(0);
+    });
+  };
+
+  process.once('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.once('SIGINT', () => gracefulShutdown('SIGINT'));
 }
 
 startServer().catch((err) => {
