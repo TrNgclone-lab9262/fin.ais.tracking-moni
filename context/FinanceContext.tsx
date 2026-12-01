@@ -45,6 +45,8 @@ import {
   GoldRouteTab,
   InteriorRouteTab,
   SkyOneTransactionLink,
+  SystemHubTabId,
+  DataAdminCollectionKey,
   BudgetProgressItem,
   MortgagePeriodCashflowOverride,
   QuickAuthViewId,
@@ -294,6 +296,20 @@ interface FinanceContextType {
   ) => void;
   openAppLauncher: () => void;
   getSkyOneLinkForTransaction: (txId: string) => SkyOneTransactionLink | undefined;
+  systemHubState: {
+    isOpen: boolean;
+    activeTab: SystemHubTabId;
+    targetCollection?: DataAdminCollectionKey;
+  };
+  openSystemHub: (
+    tab?: SystemHubTabId,
+    options?: { collection?: DataAdminCollectionKey }
+  ) => void;
+  closeSystemHub: () => void;
+  setSystemHubTab: (
+    tab: SystemHubTabId,
+    options?: { collection?: DataAdminCollectionKey }
+  ) => void;
 
   // Trạng thái Cloud Database, Hồ sơ Profile, Tổ ấm & Realtime
   isSupabaseEnvReady: boolean;
@@ -695,6 +711,13 @@ function createTxId(): string {
   return `TX${datePart}${randPart}`;
 }
 
+function getDefaultDataAdminCollectionForApp(app: SubAppId): DataAdminCollectionKey {
+  if (app === "SKYONE") return "skyone";
+  if (app === "GOLD") return "gold";
+  if (app === "INTERIOR") return "interior";
+  return "budgets";
+}
+
 export function FinanceProvider({ children }: { children: ReactNode }) {
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
   const [activeApp, setActiveApp] = useState<SubAppId>("LAUNCHER");
@@ -704,6 +727,15 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const [goldTab, setGoldTabState] = useState<GoldRouteTab>("OVERVIEW");
   const [interiorTab, setInteriorTabState] = useState<InteriorRouteTab>("STUDIO");
   const [activePerspective, setActivePerspective] = useState<PerspectiveMode>("ALL");
+  const [systemHubState, setSystemHubState] = useState<{
+    isOpen: boolean;
+    activeTab: SystemHubTabId;
+    targetCollection?: DataAdminCollectionKey;
+  }>({
+    isOpen: false,
+    activeTab: "settings",
+    targetCollection: undefined,
+  });
 
   // Supabase Cloud, Profile, Household & Outbox State
   const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
@@ -1420,6 +1452,16 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         }
       }
       saveActiveApp(initialRoute.app);
+      if (initialRoute.systemHubTab) {
+        setSystemHubState({
+          isOpen: true,
+          activeTab: initialRoute.systemHubTab,
+          targetCollection:
+            initialRoute.systemHubTab === "data_admin"
+              ? getDefaultDataAdminCollectionForApp(initialRoute.app)
+              : undefined,
+        });
+      }
     }
 
     const isDirectLoginRoute = Boolean(initialRoute?.isLoginRoute);
@@ -1600,6 +1642,18 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         );
       }
       saveActiveApp(parsed.app);
+      if (parsed.systemHubTab) {
+        setSystemHubState({
+          isOpen: true,
+          activeTab: parsed.systemHubTab,
+          targetCollection:
+            parsed.systemHubTab === "data_admin"
+              ? getDefaultDataAdminCollectionForApp(parsed.app)
+              : undefined,
+        });
+      } else {
+        setSystemHubState((prev) => (prev.isOpen ? { ...prev, isOpen: false } : prev));
+      }
     };
 
     window.addEventListener("popstate", handlePopState);
@@ -1662,11 +1716,23 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       }
 
       setActiveApp(app);
+      setSystemHubState((prev) => (prev.isOpen ? { ...prev, isOpen: false } : prev));
+
       if (options?.financeTab || (options?.restoreLastTab && app === "FINANCE" && savedTabs.FINANCE)) {
-        setActiveTabState(nextFinanceTab);
+        const sanitizedFinance =
+          nextFinanceTab === "data_admin" ||
+          nextFinanceTab === "guide" ||
+          nextFinanceTab === "settings"
+            ? "overview"
+            : nextFinanceTab;
+        setActiveTabState(sanitizedFinance);
       }
       if (options?.skyoneTab || (options?.restoreLastTab && app === "SKYONE" && savedTabs.SKYONE)) {
-        setSkyoneTabState(nextSkyoneTab);
+        const sanitizedSkyone =
+          nextSkyoneTab === "DATA_ADMIN" || nextSkyoneTab === "SETTINGS"
+            ? "OVERVIEW"
+            : nextSkyoneTab;
+        setSkyoneTabState(sanitizedSkyone);
       }
       if (options?.goldTab || (options?.restoreLastTab && app === "GOLD" && savedTabs.GOLD)) {
         setGoldTabState(nextGoldTab);
@@ -1675,8 +1741,19 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setInteriorTabState(nextInteriorTab);
       }
 
-      if (app === "FINANCE") saveSubAppTab("FINANCE", nextFinanceTab);
-      if (app === "SKYONE") saveSubAppTab("SKYONE", nextSkyoneTab);
+      const safeFinanceTabToSave =
+        nextFinanceTab === "data_admin" ||
+        nextFinanceTab === "guide" ||
+        nextFinanceTab === "settings"
+          ? "overview"
+          : nextFinanceTab;
+      const safeSkyoneTabToSave =
+        nextSkyoneTab === "DATA_ADMIN" || nextSkyoneTab === "SETTINGS"
+          ? "OVERVIEW"
+          : nextSkyoneTab;
+
+      if (app === "FINANCE") saveSubAppTab("FINANCE", safeFinanceTabToSave);
+      if (app === "SKYONE") saveSubAppTab("SKYONE", safeSkyoneTabToSave);
       if (app === "GOLD") saveSubAppTab("GOLD", nextGoldTab);
       if (app === "INTERIOR") saveSubAppTab("INTERIOR", nextInteriorTab);
 
@@ -1686,8 +1763,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       if (typeof window !== "undefined") {
         const targetPath = buildAppPath(
           app,
-          nextFinanceTab,
-          nextSkyoneTab,
+          safeFinanceTabToSave,
+          safeSkyoneTabToSave,
           nextHighlight,
           nextGoldTab,
           nextInteriorTab,
@@ -1705,21 +1782,69 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [activeTab, skyoneTab, goldTab, interiorTab]
   );
 
+  const openSystemHub = useCallback(
+    (
+      tab: SystemHubTabId = "settings",
+      options?: { collection?: DataAdminCollectionKey }
+    ) => {
+      setSystemHubState({
+        isOpen: true,
+        activeTab: tab,
+        targetCollection:
+          options?.collection ??
+          (tab === "data_admin" ? getDefaultDataAdminCollectionForApp(activeApp) : undefined),
+      });
+    },
+    [activeApp]
+  );
+
+  const closeSystemHub = useCallback(() => {
+    setSystemHubState((prev) => ({ ...prev, isOpen: false }));
+  }, []);
+
+  const setSystemHubTab = useCallback(
+    (
+      tab: SystemHubTabId,
+      options?: { collection?: DataAdminCollectionKey }
+    ) => {
+      setSystemHubState((prev) => ({
+        ...prev,
+        activeTab: tab,
+        targetCollection:
+          options?.collection ??
+          (tab === "data_admin" ? getDefaultDataAdminCollectionForApp(activeApp) : prev.targetCollection),
+      }));
+    },
+    [activeApp]
+  );
+
   const setActiveTab = useCallback(
     (tab: NavTab) => {
+      if (tab === "settings" || tab === "data_admin" || tab === "guide") {
+        openSystemHub(tab);
+        return;
+      }
       switchSubApp("FINANCE", { financeTab: tab, highlightPeriod: null });
     },
-    [switchSubApp]
+    [openSystemHub, switchSubApp]
   );
 
   const setSkyoneTab = useCallback(
     (tab: SkyOneRouteTab, highlightPeriod?: number | null) => {
+      if (tab === "SETTINGS") {
+        openSystemHub("settings");
+        return;
+      }
+      if (tab === "DATA_ADMIN") {
+        openSystemHub("data_admin", { collection: "skyone" });
+        return;
+      }
       switchSubApp("SKYONE", {
         skyoneTab: tab,
         highlightPeriod: highlightPeriod ?? null,
       });
     },
-    [switchSubApp]
+    [openSystemHub, switchSubApp]
   );
 
   const setGoldTab = useCallback(
@@ -5870,6 +5995,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const navigateToEcosystemAlert = useCallback(
     (alert: UnifiedEcosystemAlert) => {
+      if (alert.targetTab === "data_admin" || alert.metaKey === "outbox") {
+        openSystemHub("data_admin", {
+          collection: alert.metaKey === "outbox" ? "outbox" : undefined,
+        });
+        return;
+      }
       if (alert.app === "FINANCE") {
         switchSubApp("FINANCE", { financeTab: alert.targetTab as FinanceTab });
       } else if (alert.app === "SKYONE") {
@@ -5880,7 +6011,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         switchSubApp("INTERIOR", { interiorTab: alert.targetTab as InteriorRouteTab });
       }
     },
-    [switchSubApp]
+    [openSystemHub, switchSubApp]
   );
 
   const value: FinanceContextType = {
@@ -5899,6 +6030,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     switchSubApp,
     openAppLauncher,
     getSkyOneLinkForTransaction,
+    systemHubState,
+    openSystemHub,
+    closeSystemHub,
+    setSystemHubTab,
     isSupabaseEnvReady: isSupabaseConfigured,
     cloudUser,
     cloudProfile,

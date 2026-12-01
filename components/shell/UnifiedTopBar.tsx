@@ -51,22 +51,14 @@ export function UnifiedTopBar({
     togglePrivacyMode,
     hasPasscodeProtection,
     lockApp,
-    switchSubApp,
-    setActiveTab,
-    setSkyoneTab,
+    openSystemHub,
   } = useFinance();
 
   const [isCloudAuthOpen, setIsCloudAuthOpen] = useState(false);
   const theme = SUB_APP_THEMES[appId];
 
   const handleOpenFamilyHub = () => {
-    if (appId === "SKYONE") {
-      setSkyoneTab("SETTINGS");
-    } else if (appId === "FINANCE") {
-      setActiveTab("settings");
-    } else {
-      switchSubApp("FINANCE", { financeTab: "settings" });
-    }
+    openSystemHub("familyhub");
   };
 
   return (

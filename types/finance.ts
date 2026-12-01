@@ -773,4 +773,21 @@ export interface SkyOneTransactionLink {
   label: string;
 }
 
+export type SystemHubTabId = 'settings' | 'security' | 'data_admin' | 'familyhub' | 'guide';
+
+export type DataAdminCollectionKey =
+  | 'budgets'
+  | 'goals'
+  | 'debts'
+  | 'investments'
+  | 'transactions'
+  | 'accounts'
+  | 'categories'
+  | 'recurringRules'
+  | 'skyone'
+  | 'gold'
+  | 'interior'
+  | 'outbox';
+
+
 

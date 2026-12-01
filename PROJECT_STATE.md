@@ -182,6 +182,11 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/common/AppSwitcherWaffle.tsx` | Popover chuyển đổi nhanh giữa 4 Sub-app (`FINANCE`, `SKYONE`, `GOLD`, `INTERIOR`) trên TopBar | **STABLE** |
 | `components/common/SubAppIcons.tsx` | Bộ icon vector định danh chuẩn mực cho 4 Sub-app hệ sinh thái HOME MONI | **STABLE** |
 | `components/common/SyncOutboxInspector.tsx` | Trình quản trị Hàng đợi Đồng bộ ngoại tuyến (Outbox DLQ): xem trạng thái, thử lại từng mục/hàng loạt & thông báo Smart Merge xung đột | **STABLE** |
+| `components/system/SystemHubModal.tsx` | Hộp thoại Trung tâm Hệ thống hợp nhất 5 tab giữ nguyên ngữ cảnh 4 phân hệ | **STABLE** |
+| `components/system/SystemGeneralSettingsTab.tsx` | Tab Cài đặt chung: Giao diện Sáng/Tối, Hồ sơ tổ ấm, PWA Update, Xuất Context AI & Sao lưu/Reset | **STABLE** |
+| `components/system/SystemSecurityTab.tsx` | Tab Bảo mật & Khóa: /login đôi, Code 4-6 số, Face ID, Ảnh nền khóa, Quick Auth & Privacy Mode | **STABLE** |
+| `components/system/SystemDataAdminTab.tsx` | Tab Quản trị Dữ liệu hợp nhất Data Studio 12 bảng (tự chọn bảng theo phân hệ) và Danh mục Thu/Chi Tùy chỉnh | **STABLE** |
+| `components/system/SystemFamilyHubTab.tsx` | Tab FamilyHub & Sync: Ghép đôi Cloud, Sync Outbox Inspector & kiểm tra trạng thái AI Server | **STABLE** |
 
 ### 4.4. Desktop Dashboard Widgets (`components/dashboard/`)
 | Tệp mã nguồn | Trách nhiệm chính | Trạng thái |

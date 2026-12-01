@@ -8,8 +8,6 @@ import {
   CreditCard,
   Target,
   Coins,
-  Database,
-  HelpCircle,
   Settings,
   Heart,
   TrendingDown,
@@ -57,7 +55,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     debts,
     settings,
     openAppLauncher,
-    switchSubApp,
+    openSystemHub,
   } = useFinance();
 
   const { hasUpdate } = usePWAUpdate();
@@ -102,15 +100,6 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
       badge: activeDebtsCount > 0 ? `${activeDebtsCount}` : undefined,
       badgeColor: "bg-blue-600 text-white",
     },
-    { id: "data_admin", label: "Quản trị Dữ liệu", icon: Database },
-    { id: "guide", label: "Cẩm nang tổ ấm", icon: HelpCircle },
-    {
-      id: "settings",
-      label: "Cài đặt & Tùy biến",
-      icon: Settings,
-      badge: hasUpdate ? "Bản mới" : undefined,
-      badgeColor: "bg-sky-300 text-blue-950",
-    },
   ];
 
   const skyoneNavItems: {
@@ -123,8 +112,6 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     { id: "SCHEDULE", label: "Lịch trả nợ & Dòng tiền", icon: Calendar },
     { id: "PREPAYMENT", label: "Trả gốc trước hạn", icon: Calculator },
     { id: "CONTRACT", label: "Hợp đồng & Lãi suất", icon: SlidersHorizontal },
-    { id: "DATA_ADMIN", label: "Quản trị Dữ liệu", icon: Database },
-    { id: "SETTINGS", label: "Cài đặt & Tùy biến", icon: Settings },
   ];
 
   const goldNavItems: {
@@ -200,13 +187,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
   const handleOpenSettings = () => {
     haptic.light();
     onClose();
-    if (resolvedAppId === "SKYONE") {
-      setSkyoneTab("SETTINGS");
-    } else if (resolvedAppId === "FINANCE") {
-      setActiveTab("settings");
-    } else {
-      switchSubApp("FINANCE", { financeTab: "settings" });
-    }
+    openSystemHub("settings");
   };
 
   return (
@@ -349,11 +330,17 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
             <button
               type="button"
               onClick={handleOpenSettings}
-              title="Cài đặt & Quản trị"
-              aria-label="Cài đặt & Quản trị"
-              className={`w-10 min-h-[40px] rounded-lg flex items-center justify-center shrink-0 transition-colors cursor-pointer ${theme.sidebarFooterBtn}`}
+              title="Trung tâm Hệ thống & Cài đặt"
+              aria-label="Trung tâm Hệ thống & Cài đặt"
+              className={`relative w-10 min-h-[40px] rounded-lg flex items-center justify-center shrink-0 transition-colors cursor-pointer ${theme.sidebarFooterBtn}`}
             >
               <Settings className="w-4 h-4" />
+              {hasUpdate && (
+                <span
+                  className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-400"
+                  aria-hidden="true"
+                />
+              )}
             </button>
           </div>
 

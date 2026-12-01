@@ -30,9 +30,14 @@ const VIEW_LABELS: Record<QuickAuthViewId, { title: string; subtitle: string }> 
 interface QuickAuthGateProps {
   viewId: QuickAuthViewId;
   children: React.ReactNode;
+  onOpenSecuritySettings?: () => void;
 }
 
-export function QuickAuthGate({ viewId, children }: QuickAuthGateProps) {
+export function QuickAuthGate({
+  viewId,
+  children,
+  onOpenSecuritySettings,
+}: QuickAuthGateProps) {
   const {
     settings,
     isViewProtectedByQuickAuth,
@@ -40,7 +45,7 @@ export function QuickAuthGate({ viewId, children }: QuickAuthGateProps) {
     unlockProtectedView,
     verifyMemberPasscode,
     hasAuthCredential,
-    setActiveTab,
+    openSystemHub,
   } = useFinance();
   const haptic = useHaptic();
 
@@ -142,7 +147,9 @@ export function QuickAuthGate({ viewId, children }: QuickAuthGateProps) {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setActiveTab("settings")}
+              onClick={() =>
+                onOpenSecuritySettings ? onOpenSecuritySettings() : openSystemHub("security")
+              }
               className="min-h-[42px] px-4 py-2 rounded-lg bg-[#1E3A8A] hover:bg-blue-800 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Settings className="w-4 h-4" />

@@ -54,6 +54,7 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
     budgetSummary,
     isPrivacyMode,
     switchSubApp,
+    openSystemHub,
     themeMode,
     toggleThemeMode,
     isSupabaseEnvReady,
@@ -327,21 +328,21 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
           <div className="flex flex-wrap items-center gap-4 font-semibold">
             <button
               type="button"
-              onClick={() => switchSubApp("FINANCE", { financeTab: "data_admin" })}
+              onClick={() => openSystemHub("data_admin")}
               className="hover:text-[#0F172A] dark:hover:text-slate-100 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
             >
               Quản trị Dữ liệu
             </button>
             <button
               type="button"
-              onClick={() => switchSubApp("FINANCE", { financeTab: "settings" })}
+              onClick={() => openSystemHub("settings")}
               className="hover:text-[#0F172A] dark:hover:text-slate-100 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
             >
               Cài đặt &amp; Bảo mật
             </button>
             <button
               type="button"
-              onClick={() => switchSubApp("FINANCE", { financeTab: "guide" })}
+              onClick={() => openSystemHub("guide")}
               className="hover:text-[#0F172A] dark:hover:text-slate-100 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
             >
               Cẩm nang tổ ấm
@@ -353,7 +354,7 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
       <CloudAuthModal
         isOpen={isCloudAuthModalOpen}
         onClose={() => setIsCloudAuthModalOpen(false)}
-        onOpenFamilyHub={() => switchSubApp("FINANCE", { financeTab: "settings" })}
+        onOpenFamilyHub={() => openSystemHub("familyhub")}
       />
     </div>
   );

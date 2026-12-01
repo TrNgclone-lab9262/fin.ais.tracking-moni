@@ -88,3 +88,34 @@ test("computeEcosystemAlertBadges aggregates privacy-safe alerts across FINANCE,
     assert.equal(badge.detailLabel.includes("000.000"), false);
   }
 });
+
+test("parseAppRoute maps legacy settings/data-admin/guide paths to systemHubTab without breaking sub-app view", () => {
+  const fSettings = parseAppRoute("/finance/settings");
+  assert.equal(fSettings.app, "FINANCE");
+  assert.equal(fSettings.financeTab, "overview");
+  assert.equal(fSettings.systemHubTab, "settings");
+
+  const fData = parseAppRoute("/finance/data-admin");
+  assert.equal(fData.app, "FINANCE");
+  assert.equal(fData.financeTab, "overview");
+  assert.equal(fData.systemHubTab, "data_admin");
+
+  const fGuide = parseAppRoute("/finance/guide");
+  assert.equal(fGuide.app, "FINANCE");
+  assert.equal(fGuide.financeTab, "overview");
+  assert.equal(fGuide.systemHubTab, "guide");
+
+  const sSettings = parseAppRoute("/skyone/settings");
+  assert.equal(sSettings.app, "SKYONE");
+  assert.equal(sSettings.skyoneTab, "OVERVIEW");
+  assert.equal(sSettings.systemHubTab, "settings");
+
+  const sData = parseAppRoute("/skyone/data-admin");
+  assert.equal(sData.app, "SKYONE");
+  assert.equal(sData.skyoneTab, "OVERVIEW");
+  assert.equal(sData.systemHubTab, "data_admin");
+
+  const gOverview = parseAppRoute("/gold/overview");
+  assert.equal(gOverview.systemHubTab, null);
+});
+

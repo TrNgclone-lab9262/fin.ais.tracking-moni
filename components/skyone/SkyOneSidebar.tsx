@@ -7,12 +7,9 @@ import {
   Calendar,
   Calculator,
   SlidersHorizontal,
-  Database,
-  Settings,
   Compass,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
-import { usePWAUpdate } from "@/context/PWAUpdateContext";
 import { generateMortgageSchedule } from "@/lib/mortgageEngine";
 import { formatShortVNDMasked } from "@/lib/formatters";
 import {
@@ -30,7 +27,6 @@ export function SkyOneSidebar() {
     switchSubApp,
   } = useFinance();
 
-  const { hasUpdate } = usePWAUpdate();
   const scheduleSummary = useMemo(() => generateMortgageSchedule(skyoneLoan), [skyoneLoan]);
 
   const urgentCount = useMemo(
@@ -98,28 +94,6 @@ export function SkyOneSidebar() {
           isActive: skyoneTab === "CONTRACT",
           onClick: () => setSkyoneTab("CONTRACT"),
           testId: "skyone-nav-contract",
-        },
-      ],
-    },
-    {
-      title: "Hệ thống & Quản trị",
-      items: [
-        {
-          id: "DATA_ADMIN",
-          label: "Quản trị Dữ liệu",
-          icon: Database,
-          isActive: skyoneTab === "DATA_ADMIN",
-          onClick: () => setSkyoneTab("DATA_ADMIN"),
-          testId: "skyone-nav-data_admin",
-        },
-        {
-          id: "SETTINGS",
-          label: "Cài đặt & Tùy biến",
-          icon: Settings,
-          isActive: skyoneTab === "SETTINGS",
-          onClick: () => setSkyoneTab("SETTINGS"),
-          testId: "skyone-nav-settings",
-          badge: hasUpdate ? { text: "Bản mới", variant: "info" } : undefined,
         },
       ],
     },

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   Database,
   ShieldCheck,
@@ -22,6 +22,7 @@ import {
   AccountType,
   Category,
   CategoryBudget,
+  DataAdminCollectionKey,
   DebtItem,
   DebtType,
   ExpenseScope,
@@ -44,19 +45,7 @@ import { StepUpAuthModal } from "@/components/auth/StepUpAuthModal";
 import { TransactionFormModal } from "@/components/transactions/TransactionFormModal";
 import { GoalDepositSheet } from "@/components/mobile/sheets/GoalDepositSheet";
 
-type CollectionKey =
-  | "budgets"
-  | "goals"
-  | "debts"
-  | "investments"
-  | "transactions"
-  | "accounts"
-  | "categories"
-  | "recurringRules"
-  | "skyone"
-  | "gold"
-  | "interior"
-  | "outbox";
+export type CollectionKey = DataAdminCollectionKey;
 
 type ModalMode =
   | { kind: "budget"; item?: CategoryBudget }
@@ -68,7 +57,15 @@ type ModalMode =
   | { kind: "recurring"; item?: RecurringRule }
   | null;
 
-export function DataAdminView() {
+export interface DataAdminViewProps {
+  initialCollection?: CollectionKey;
+  embeddedMode?: boolean;
+}
+
+export function DataAdminView({
+  initialCollection,
+  embeddedMode = false,
+}: DataAdminViewProps = {}) {
   const {
     accounts,
     transactions,
@@ -115,13 +112,23 @@ export function DataAdminView() {
     interiorStudio,
     outboxEntries,
     switchSubApp,
+    closeSystemHub,
   } = useFinance();
 
-  const [activeCollection, setActiveCollection] = useState<CollectionKey>("budgets");
+  const [activeCollection, setActiveCollection] = useState<CollectionKey>(
+    initialCollection || "budgets"
+  );
   const [search, setSearch] = useState("");
   const [budgetMonthFilter, setBudgetMonthFilter] = useState<string>(
     selectedMonth === "ALL" ? getCurrentMonthKey() : selectedMonth
   );
+
+  useEffect(() => {
+    if (initialCollection) {
+      setActiveCollection(initialCollection);
+      setSearch("");
+    }
+  }, [initialCollection]);
   const [selectedTxIds, setSelectedTxIds] = useState<string[]>([]);
   const [txTypeFilter, setTxTypeFilter] = useState<"ALL" | TransactionType>("ALL");
 
@@ -526,34 +533,44 @@ export function DataAdminView() {
   };
 
   return (
-    <div className="space-y-5 animate-in fade-in duration-200">
+    <div className="space-y-4">
       {/* 1. Data Studio Header & Ledger Integrity Audit */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl p-5 border border-[#DCE4EE] dark:border-slate-800 shadow-xs space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div
+        className={`bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs space-y-4 ${
+          embeddedMode ? "p-4" : "p-5"
+        }`}
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#1E3A8A] text-white flex items-center justify-center shrink-0 shadow-xs">
-              <Database className="w-5 h-5" />
-            </div>
+            {!embeddedMode && (
+              <div className="w-10 h-10 rounded-xl bg-[#1E3A8A] text-white flex items-center justify-center shrink-0 shadow-xs">
+                <Database className="w-5 h-5" />
+              </div>
+            )}
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base sm:text-lg font-black text-[#172B4D] dark:text-slate-100">
-                  Data Studio — Quản Trị Cơ Sở Dữ Liệu
-                </h2>
+                {!embeddedMode && (
+                  <h2 className="text-base sm:text-lg font-black text-[#172B4D] dark:text-slate-100">
+                    Data Studio — Quản Trị Cơ Sở Dữ Liệu
+                  </h2>
+                )}
                 {integrity.isValid ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
                     <ShieldCheck className="w-3.5 h-3.5" />
                     Toàn vẹn Event Sourcing 100% ({integrity.checkedAccounts} ví)
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-[11px] font-bold">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-[11px] font-bold">
                     <AlertTriangle className="w-3.5 h-3.5" />
                     Lệch {integrity.mismatches.length} ví
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
-                Thêm, sửa, xóa trực tiếp mọi bảng dữ liệu thực tế và đồng bộ xuyên suốt toàn bộ Dashboard
-              </p>
+              {!embeddedMode && (
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                  Thêm, sửa, xóa trực tiếp mọi bảng dữ liệu thực tế và đồng bộ xuyên suốt toàn bộ Dashboard
+                </p>
+              )}
             </div>
           </div>
 
@@ -1348,7 +1365,10 @@ export function DataAdminView() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => switchSubApp("SKYONE", { skyoneTab: "OVERVIEW" })}
+                  onClick={() => {
+                    closeSystemHub();
+                    switchSubApp("SKYONE", { skyoneTab: "OVERVIEW" });
+                  }}
                   className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
                 >
                   Mở Sub-App SKYONE
@@ -1423,7 +1443,10 @@ export function DataAdminView() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => switchSubApp("GOLD", { goldTab: "LOTS" })}
+                  onClick={() => {
+                    closeSystemHub();
+                    switchSubApp("GOLD", { goldTab: "LOTS" });
+                  }}
                   className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer"
                 >
                   Mở Sub-App GOLD
@@ -1494,7 +1517,10 @@ export function DataAdminView() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => switchSubApp("INTERIOR", { interiorTab: "BOQ" })}
+                  onClick={() => {
+                    closeSystemHub();
+                    switchSubApp("INTERIOR", { interiorTab: "BOQ" });
+                  }}
                   className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold cursor-pointer"
                 >
                   Mở Sub-App INTERIOR
@@ -1555,7 +1581,7 @@ export function DataAdminView() {
       {/* Generic Record Editor Modal */}
       {modal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
           onClick={() => setModal(null)}
         >
           <div
@@ -2017,7 +2043,7 @@ export function DataAdminView() {
       {/* Pay/Collect Debt Modal */}
       {payDebtTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
           onClick={() => setPayDebtTarget(null)}
         >
           <div

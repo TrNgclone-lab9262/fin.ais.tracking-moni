@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { EcosystemAppId } from "@/lib/appRegistry";
 import { useFinance } from "@/context/FinanceContext";
+import { usePWAUpdate } from "@/context/PWAUpdateContext";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { APP_VERSION } from "@/constants/appVersion";
 import { AppSwitcherWaffle } from "@/components/common/AppSwitcherWaffle";
@@ -59,7 +60,8 @@ export function UnifiedSidebar({
   bridges,
   navAriaLabel,
 }: UnifiedSidebarProps) {
-  const { switchSubApp, setActiveTab, setSkyoneTab } = useFinance();
+  const { openSystemHub } = useFinance();
+  const { hasUpdate } = usePWAUpdate();
   const { isCompact } = useResponsive();
   const theme = SUB_APP_THEMES[appId];
   const BrandIconSvg = theme.IconSvg;
@@ -90,13 +92,7 @@ export function UnifiedSidebar({
   };
 
   const handleOpenSettings = () => {
-    if (appId === "SKYONE") {
-      setSkyoneTab("SETTINGS");
-    } else if (appId === "FINANCE") {
-      setActiveTab("settings");
-    } else {
-      switchSubApp("FINANCE", { financeTab: "settings" });
-    }
+    openSystemHub("settings");
   };
 
   return (
@@ -275,12 +271,19 @@ export function UnifiedSidebar({
             />
             <button
               type="button"
+              data-testid="sidebar-open-system-hub-btn"
               onClick={handleOpenSettings}
-              title="Cài đặt & Quản trị"
-              aria-label="Cài đặt & Quản trị"
-              className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-colors cursor-pointer ${theme.focusRing} ${theme.sidebarFooterBtn}`}
+              title="Trung tâm Hệ thống & Cài đặt"
+              aria-label="Trung tâm Hệ thống & Cài đặt"
+              className={`relative w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-colors cursor-pointer ${theme.focusRing} ${theme.sidebarFooterBtn}`}
             >
               <Settings className="w-4 h-4" />
+              {hasUpdate && (
+                <span
+                  className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-400"
+                  aria-hidden="true"
+                />
+              )}
             </button>
           </div>
 
@@ -303,12 +306,19 @@ export function UnifiedSidebar({
           />
           <button
             type="button"
+            data-testid="sidebar-open-system-hub-btn"
             onClick={handleOpenSettings}
-            title="Cài đặt & Quản trị"
-            aria-label="Cài đặt & Quản trị"
-            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${theme.focusRing} ${theme.sidebarFooterBtn}`}
+            title="Trung tâm Hệ thống & Cài đặt"
+            aria-label="Trung tâm Hệ thống & Cài đặt"
+            className={`relative w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${theme.focusRing} ${theme.sidebarFooterBtn}`}
           >
             <Settings className="w-4 h-4" />
+            {hasUpdate && (
+              <span
+                className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-400"
+                aria-hidden="true"
+              />
+            )}
           </button>
         </div>
       )}

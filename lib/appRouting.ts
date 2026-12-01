@@ -4,6 +4,7 @@ import {
   InteriorRouteTab,
   SkyOneRouteTab,
   SubAppId,
+  SystemHubTabId,
 } from "@/types/finance";
 
 export const ACTIVE_APP_STORAGE_KEY = "HOME_MONI_ACTIVE_APP";
@@ -26,6 +27,7 @@ export interface ParsedAppRoute {
   goldTargetAmount: number | null;
   interiorScenarioId: string | null;
   isLoginRoute: boolean;
+  systemHubTab?: SystemHubTabId | null;
 }
 
 const FINANCE_TAB_TO_SEGMENT: Record<FinanceTab, string> = {
@@ -134,11 +136,23 @@ export function getSavedSubAppTabs(): SavedSubAppTabs {
     const raw = window.localStorage.getItem(SUB_APP_LAST_TABS_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Partial<SavedSubAppTabs>;
+    const normalizedFinance =
+      parsed.FINANCE && parsed.FINANCE in FINANCE_TAB_TO_SEGMENT
+        ? parsed.FINANCE === "data_admin" ||
+          parsed.FINANCE === "guide" ||
+          parsed.FINANCE === "settings"
+          ? "overview"
+          : parsed.FINANCE
+        : undefined;
+    const normalizedSkyone =
+      parsed.SKYONE && parsed.SKYONE in SKYONE_TAB_TO_SEGMENT
+        ? parsed.SKYONE === "DATA_ADMIN" || parsed.SKYONE === "SETTINGS"
+          ? "OVERVIEW"
+          : parsed.SKYONE
+        : undefined;
     return {
-      FINANCE:
-        parsed.FINANCE && parsed.FINANCE in FINANCE_TAB_TO_SEGMENT ? parsed.FINANCE : undefined,
-      SKYONE:
-        parsed.SKYONE && parsed.SKYONE in SKYONE_TAB_TO_SEGMENT ? parsed.SKYONE : undefined,
+      FINANCE: normalizedFinance,
+      SKYONE: normalizedSkyone,
       GOLD: parsed.GOLD && parsed.GOLD in GOLD_TAB_TO_SEGMENT ? parsed.GOLD : undefined,
       INTERIOR:
         parsed.INTERIOR && parsed.INTERIOR in INTERIOR_TAB_TO_SEGMENT ? parsed.INTERIOR : undefined,
@@ -226,7 +240,14 @@ export function parseAppRoute(pathname: string, search = ""): ParsedAppRoute {
 
   if (parts[0] === "skyone") {
     const seg = parts[1] || "overview";
-    const skyoneTab = SEGMENT_TO_SKYONE_TAB[seg] || "OVERVIEW";
+    const rawSkyoneTab = SEGMENT_TO_SKYONE_TAB[seg] || "OVERVIEW";
+    const systemHubTab: SystemHubTabId | null =
+      rawSkyoneTab === "DATA_ADMIN"
+        ? "data_admin"
+        : rawSkyoneTab === "SETTINGS"
+          ? "settings"
+          : null;
+    const skyoneTab: SkyOneRouteTab = systemHubTab ? "OVERVIEW" : rawSkyoneTab;
     return {
       app: "SKYONE",
       financeTab: "overview",
@@ -237,6 +258,7 @@ export function parseAppRoute(pathname: string, search = ""): ParsedAppRoute {
       goldTargetAmount: null,
       interiorScenarioId: null,
       isLoginRoute: false,
+      systemHubTab,
     };
   }
 
@@ -253,6 +275,7 @@ export function parseAppRoute(pathname: string, search = ""): ParsedAppRoute {
       goldTargetAmount,
       interiorScenarioId: null,
       isLoginRoute: false,
+      systemHubTab: null,
     };
   }
 
@@ -269,12 +292,22 @@ export function parseAppRoute(pathname: string, search = ""): ParsedAppRoute {
       goldTargetAmount: null,
       interiorScenarioId,
       isLoginRoute: false,
+      systemHubTab: null,
     };
   }
 
   if (parts[0] === "finance") {
     const seg = parts[1] || "overview";
-    const financeTab = SEGMENT_TO_FINANCE_TAB[seg] || "overview";
+    const rawFinanceTab = SEGMENT_TO_FINANCE_TAB[seg] || "overview";
+    const systemHubTab: SystemHubTabId | null =
+      rawFinanceTab === "data_admin"
+        ? "data_admin"
+        : rawFinanceTab === "guide"
+          ? "guide"
+          : rawFinanceTab === "settings"
+            ? "settings"
+            : null;
+    const financeTab: FinanceTab = systemHubTab ? "overview" : rawFinanceTab;
     return {
       app: "FINANCE",
       financeTab,
@@ -285,6 +318,7 @@ export function parseAppRoute(pathname: string, search = ""): ParsedAppRoute {
       goldTargetAmount: null,
       interiorScenarioId: null,
       isLoginRoute: false,
+      systemHubTab,
     };
   }
 

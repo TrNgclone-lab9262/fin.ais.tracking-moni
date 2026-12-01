@@ -7,12 +7,8 @@ import {
   CreditCard,
   Target,
   Coins,
-  Database,
-  HelpCircle,
-  Settings,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
-import { usePWAUpdate } from "@/context/PWAUpdateContext";
 import { formatShortVNDMasked } from "@/lib/formatters";
 import {
   UnifiedSidebar,
@@ -32,8 +28,6 @@ export function Sidebar() {
     debts,
     switchSubApp,
   } = useFinance();
-
-  const { hasUpdate } = usePWAUpdate();
 
   const creditCardWarning =
     (husbandCreditCard && husbandCreditCard.usagePercentage > 30) ||
@@ -88,33 +82,6 @@ export function Sidebar() {
           isActive: activeTab === "debts_invest",
           onClick: () => setActiveTab("debts_invest"),
           badge: activeDebtsCount > 0 ? { text: `${activeDebtsCount}`, variant: "info" } : undefined,
-        },
-      ],
-    },
-    {
-      title: "Hệ thống & Quản trị",
-      items: [
-        {
-          id: "data_admin",
-          label: "Quản trị Dữ liệu",
-          icon: Database,
-          isActive: activeTab === "data_admin",
-          onClick: () => setActiveTab("data_admin"),
-        },
-        {
-          id: "guide",
-          label: "Cẩm nang tổ ấm",
-          icon: HelpCircle,
-          isActive: activeTab === "guide",
-          onClick: () => setActiveTab("guide"),
-        },
-        {
-          id: "settings",
-          label: "Cài đặt & Tùy biến",
-          icon: Settings,
-          isActive: activeTab === "settings",
-          onClick: () => setActiveTab("settings"),
-          badge: hasUpdate ? { text: "Bản mới", variant: "info" } : undefined,
         },
       ],
     },

@@ -31,10 +31,8 @@ import { PlanningView } from "@/components/views/PlanningView";
 import { DebtsInvestView } from "@/components/views/DebtsInvestView";
 import { SkyOneLoanView } from "@/components/views/SkyOneLoanView";
 import { GoldVaultView } from "@/components/views/GoldVaultView";
-import { DataAdminView } from "@/components/views/DataAdminView";
-import { GuideView } from "@/components/views/GuideView";
-import { SettingsView } from "@/components/views/SettingsView";
 import { AppLauncherView } from "@/components/views/AppLauncherView";
+import { SystemHubModal } from "@/components/system/SystemHubModal";
 
 function lazyWithRetry<T extends React.ComponentType<unknown>>(
   importer: () => Promise<{ default: T }>
@@ -148,7 +146,6 @@ export default function HomePage() {
     isLoaded,
     activeApp,
     activeTab,
-    skyoneTab,
     activePerspective,
     resetToMockData,
     addTransaction,
@@ -253,21 +250,6 @@ export default function HomePage() {
     }
 
     if (activeApp === "SKYONE") {
-      if (skyoneTab === "DATA_ADMIN") {
-        return (
-          <QuickAuthGate viewId="data_admin">
-            <DataAdminView />
-          </QuickAuthGate>
-        );
-      }
-      if (skyoneTab === "SETTINGS") {
-        return (
-          <SettingsView
-            onOpenBackupModal={() => setIsBackupModalOpen(true)}
-            onOpenResetConfirm={() => setIsResetConfirmOpen(true)}
-          />
-        );
-      }
       return <SkyOneLoanView />;
     }
 
@@ -306,21 +288,6 @@ export default function HomePage() {
           <QuickAuthGate viewId="debts_invest">
             <DebtsInvestView />
           </QuickAuthGate>
-        );
-      case "data_admin":
-        return (
-          <QuickAuthGate viewId="data_admin">
-            <DataAdminView />
-          </QuickAuthGate>
-        );
-      case "guide":
-        return <GuideView />;
-      case "settings":
-        return (
-          <SettingsView
-            onOpenBackupModal={() => setIsBackupModalOpen(true)}
-            onOpenResetConfirm={() => setIsResetConfirmOpen(true)}
-          />
         );
       default:
         return mobileViewport ? (
@@ -478,6 +445,11 @@ export default function HomePage() {
       <MobileDrawer
         isOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}
+      />
+
+      <SystemHubModal
+        onOpenBackupModal={() => setIsBackupModalOpen(true)}
+        onOpenResetConfirm={() => setIsResetConfirmOpen(true)}
       />
 
       <ExportImportModal
