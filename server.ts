@@ -27,11 +27,15 @@ import {
   formatZodApiError,
 } from './lib/apiSchemas';
 import {
+  createSupabaseApprovalChecker,
   createSupabaseJwtVerifier,
   evaluateAiRouteAccess,
+  extractBearerToken,
   extractTrustedClientIp,
+  resolveProtectedAssetPath,
   resolveSupabaseServerConfig,
 } from './lib/serverSecurity';
+import { buildServerHouseholdBootstrapSeed } from './server/householdBootstrapData';
 
 import {
   GOLD_CACHE_TTL_MS,
@@ -341,6 +345,7 @@ async function startServer() {
 
   const supabaseAuthConfig = resolveSupabaseServerConfig(process.env);
   const verifySupabaseJwt = createSupabaseJwtVerifier(supabaseAuthConfig);
+  const checkSupabaseApproval = createSupabaseApprovalChecker(supabaseAuthConfig);
 
   // Middleware thống nhất cho Security headers & Cache-Control (không trùng lặp)
   app.use((req, res, next) => {
@@ -348,18 +353,20 @@ async function startServer() {
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
 
+    const supabaseOrigin = supabaseAuthConfig.configured && supabaseAuthConfig.url
+      ? ` ${supabaseAuthConfig.url} ${supabaseAuthConfig.url.replace(/^https:/i, 'wss:')}`
+      : '';
+    res.setHeader(
+      'Content-Security-Policy',
+      `default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob:${supabaseOrigin}; font-src 'self' https://fonts.gstatic.com data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline' 'unsafe-eval'; connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com${supabaseOrigin};`
+    );
+
     if (req.path.startsWith('/api/')) {
       res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-    }
-
-    if (
-      req.path === '/sw.js' ||
-      req.path === '/index.html' ||
-      req.path === '/version.json' ||
-      req.path === '/api/health' ||
-      req.path === '/api/app-version' ||
-      req.path.startsWith('/api/ai/')
-    ) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+    } else if (req.path === '/sw.js' || req.path === '/index.html' || req.path === '/version.json') {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');
@@ -441,14 +448,15 @@ async function startServer() {
     });
   });
 
-  // Áp dụng Rate Limiter theo req.ip đáng tin cậy + Lớp bảo vệ xác thực cho toàn bộ tuyến /api/ai/*
+  // Áp dụng Rate Limiter theo req.ip đáng tin cậy + Lớp bảo vệ xác thực + Phê duyệt Admin cho toàn bộ tuyến /api/ai/*
   app.use('/api/ai/', createRateLimitMiddleware(aiApiLimiter, 'ai'));
   app.use('/api/ai/', async (req, res, next) => {
     try {
       const decision = await evaluateAiRouteAccess(
         req.headers,
         supabaseAuthConfig,
-        verifySupabaseJwt
+        verifySupabaseJwt,
+        checkSupabaseApproval
       );
       if (!decision.allowed) {
         return res.status(decision.status || 401).json(
@@ -464,6 +472,182 @@ async function startServer() {
       return next(err);
     }
   });
+
+  // Tuyến phục vụ tài nguyên căn hộ bảo mật (chỉ cấp cho tài khoản Cloud đã đăng nhập & được Admin phê duyệt)
+  app.get(
+    '/api/protected-assets/:filename',
+    createRateLimitMiddleware(lightApiLimiter, 'protected_asset'),
+    async (req, res, next) => {
+      try {
+        const decision = await evaluateAiRouteAccess(
+          req.headers,
+          supabaseAuthConfig,
+          verifySupabaseJwt,
+          checkSupabaseApproval
+        );
+        if (!decision.allowed) {
+          return res.status(decision.status || 401).json(
+            buildApiError(
+              decision.code || 'UNAUTHORIZED',
+              decision.message || 'Vui lòng đăng nhập và chờ phê duyệt để xem tài nguyên bảo mật.',
+              { fallbackAvailable: false }
+            )
+          );
+        }
+
+        const filename = String(req.params.filename || '').trim();
+        const privateRoot = path.resolve(PROJECT_ROOT, 'private_assets', 'aistudio');
+        const assetPath = resolveProtectedAssetPath(privateRoot, filename);
+        if (!assetPath) {
+          return res.status(404).json(
+            buildApiError('VALIDATION_ERROR', 'Tài nguyên không tồn tại hoặc không được phép truy cập.', {
+              fallbackAvailable: false,
+            })
+          );
+        }
+
+        try {
+          await fs.access(assetPath);
+        } catch {
+          return res.status(404).json(
+            buildApiError('VALIDATION_ERROR', 'Không tìm thấy tệp tài nguyên bảo mật trên máy chủ.', {
+              fallbackAvailable: false,
+            })
+          );
+        }
+
+        res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        return res.sendFile(assetPath);
+      } catch (err) {
+        return next(err);
+      }
+    }
+  );
+
+  // Đồng bộ & xác nhận quyền Admin khởi tạo (đối chiếu APP_ADMIN_EMAIL hoặc RPC claim_initial_admin_if_eligible)
+  app.post(
+    '/api/admin/claim-status',
+    createRateLimitMiddleware(lightApiLimiter, 'admin_claim'),
+    async (req, res, next) => {
+      try {
+        if (!supabaseAuthConfig.configured) {
+          return res.json({
+            ok: true,
+            mode: 'OFFLINE',
+            isAdmin: false,
+            accessStatus: 'PENDING',
+          });
+        }
+
+        const token = extractBearerToken(req.headers.authorization);
+        if (!token) {
+          return res.status(401).json(
+            buildApiError('UNAUTHORIZED', 'Thiếu phiên đăng nhập Cloud.', {
+              fallbackAvailable: false,
+            })
+          );
+        }
+
+        const verified = await verifySupabaseJwt(token);
+        if (!verified.valid || !verified.userId) {
+          return res.status(401).json(
+            buildApiError('UNAUTHORIZED', 'Phiên đăng nhập Cloud không hợp lệ.', {
+              fallbackAvailable: false,
+            })
+          );
+        }
+
+        const isEnvAdmin = Boolean(
+          supabaseAuthConfig.adminEmail &&
+            verified.email &&
+            verified.email === supabaseAuthConfig.adminEmail
+        );
+
+        if (isEnvAdmin && supabaseAuthConfig.serviceRoleKey) {
+          try {
+            await fetch(
+              `${supabaseAuthConfig.url}/rest/v1/profiles?id=eq.${encodeURIComponent(verified.userId)}`,
+              {
+                method: 'PATCH',
+                headers: {
+                  apikey: supabaseAuthConfig.serviceRoleKey,
+                  Authorization: `Bearer ${supabaseAuthConfig.serviceRoleKey}`,
+                  'Content-Type': 'application/json',
+                  Prefer: 'return=minimal',
+                },
+                body: JSON.stringify({
+                  access_status: 'APPROVED',
+                  is_system_admin: true,
+                  approved_at: new Date().toISOString(),
+                  updated_at: new Date().toISOString(),
+                }),
+              }
+            );
+          } catch (promoteErr) {
+            console.warn('[Admin Claim] Không thể cập nhật service_role profile:', promoteErr);
+          }
+        }
+
+        const approval = await checkSupabaseApproval({
+          token,
+          userId: verified.userId,
+          email: verified.email,
+        });
+
+        return res.json({
+          ok: true,
+          isAdmin: approval.isAdmin,
+          accessStatus: approval.accessStatus,
+          householdId: approval.householdId,
+        });
+      } catch (err) {
+        return next(err);
+      }
+    }
+  );
+
+  // Nạp dữ liệu gia đình thật từ máy chủ (chỉ Admin đã được phê duyệt mới được phép tải xuống)
+  app.get(
+    '/api/admin/bootstrap-family-seed',
+    createRateLimitMiddleware(lightApiLimiter, 'admin_seed'),
+    async (req, res, next) => {
+      try {
+        const decision = await evaluateAiRouteAccess(
+          req.headers,
+          supabaseAuthConfig,
+          verifySupabaseJwt,
+          checkSupabaseApproval
+        );
+        if (!decision.allowed) {
+          return res.status(decision.status || 401).json(
+            buildApiError(
+              decision.code || 'UNAUTHORIZED',
+              decision.message || 'Vui lòng đăng nhập và chờ Admin phê duyệt.',
+              { fallbackAvailable: false }
+            )
+          );
+        }
+        if (supabaseAuthConfig.configured && !decision.isAdmin) {
+          return res.status(403).json(
+            buildApiError(
+              'FORBIDDEN',
+              'Chỉ Quản trị viên hệ thống mới có quyền tải gói dữ liệu gia đình từ máy chủ.',
+              { fallbackAvailable: false }
+            )
+          );
+        }
+
+        res.setHeader('Cache-Control', 'no-store');
+        return res.json({
+          ok: true,
+          seed: buildServerHouseholdBootstrapSeed(),
+        });
+      } catch (err) {
+        return next(err);
+      }
+    }
+  );
 
   // 0. GET /api/gold/reference-prices — Giá vàng tham khảo VN (Single-Flight + Cooldown 20s + Atomic Disk Cache)
   app.get(
@@ -798,7 +982,7 @@ Hãy đọc ảnh hóa đơn mua vàng / giấy đảm bảo vàng đính kèm (
         .map((c) => `- "${c.id}": ${c.name} (${c.type})`)
         .join('\n');
 
-      const prompt = `Phân tích câu mô tả giao dịch tiếng Việt của gia đình Anh Chuột (HUSBAND) & Bé Mèo (WIFE).
+      const prompt = `Phân tích câu mô tả giao dịch tiếng Việt của gia đình (Thành viên 1: HUSBAND & Thành viên 2: WIFE).
 Hôm nay là ${today || new Date().toISOString().slice(0, 10)}.
 Câu nhập: "${text}"
 
@@ -885,7 +1069,7 @@ Trả về mảng các giao dịch bóc tách được (hỗ trợ nhiều giao 
     try {
       const { monthLabel, summary, topCategories, creditCards, budgetOverruns } = parsedReq.data;
 
-      const prompt = `Bạn là cố vấn tài chính thân thiện của gia đình trẻ Anh Chuột & Bé Mèo.
+      const prompt = `Bạn là cố vấn tài chính thân thiện của một gia đình trẻ.
 Dữ liệu kỳ ${monthLabel}:
 - Thu nhập: ${summary.monthlyIncome.toLocaleString('vi-VN')} đ
 - Chi tiêu: ${summary.monthlyExpense.toLocaleString('vi-VN')} đ
@@ -1422,7 +1606,7 @@ Hãy đọc ảnh/PDF thông báo thu nợ gốc lãi, sao kê vay hoặc thông
 
     try {
       const d = parsedReq.data;
-      const prompt = `Bạn là Giám đốc Hoạch định Gia sản (Private Wealth Strategist) tư vấn cho 2 vợ chồng Anh Chuột & Bé Mèo về bài toán phân bổ vốn liên thông 4 Sub-App HOME MONI.
+      const prompt = `Bạn là Giám đốc Hoạch định Gia sản (Private Wealth Strategist) tư vấn cho gia đình về bài toán phân bổ vốn liên thông 4 Sub-App HOME MONI.
 
 Số liệu thực tế hiện tại:
 - Khoản vay BĐS (${d.projectName}): Dư nợ còn lại ${d.remainingBalanceVnd.toLocaleString('vi-VN')} đ | Lãi suất hiện tại ${d.currentInterestRatePct}%/năm | Lãi thả nổi dự kiến ${d.projectedFloatingRatePct}%/năm | Còn ${d.remainingMonths} tháng | Đóng hàng tháng ~${d.monthlyPaymentVnd.toLocaleString('vi-VN')} đ | Phí phạt trả gốc trước hạn hiện hành ${d.prepaymentPenaltyPct}%.
@@ -1551,7 +1735,7 @@ Hãy phân tích rõ ràng, sắc bén bằng tiếng Việt và trả về JSON
         )
         .join('\n');
 
-      const prompt = `Bạn là Kỹ sư QS Dự toán Nội thất căn hộ chung cư Việt Nam (căn hộ Phú Đông SKYONE A.12A.07, phương án "${scenarioName}").
+      const prompt = `Bạn là Kỹ sư QS Dự toán Nội thất căn hộ chung cư Việt Nam (phương án "${scenarioName}").
 Hãy đọc ảnh/PDF báo giá thi công nội thất đính kèm và bóc tách từng hạng mục chuẩn xác để đối chiếu với dự toán hiện tại:
 
 Danh mục dự toán hiện tại của gia đình:

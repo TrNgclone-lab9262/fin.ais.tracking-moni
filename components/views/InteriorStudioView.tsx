@@ -15,7 +15,7 @@ import { HandoverReadinessTab } from "@/components/interior/tabs/HandoverReadine
 import { HandoverChecklistTab } from "@/components/interior/tabs/HandoverChecklistTab";
 
 export function InteriorStudioView() {
-  const { interiorTab, isPrivacyMode } = useFinance();
+  const { interiorTab, isPrivacyMode, interiorStudio } = useFinance();
   const {
     activeScenario,
     allScenarioBoqs,
@@ -77,7 +77,7 @@ export function InteriorStudioView() {
         <PageActionStrip
           icon={Box}
           iconToneClass="bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300"
-          title={`SKYONE STUDIO · A.12A.07 (${activeScenario.shortLabel})`}
+          title={`SKYONE STUDIO · ${interiorStudio.apartmentCode || "Căn hộ"} (${activeScenario.shortLabel})`}
           subtitle="Thiết kế nội thất 3D / 2D CAD liên thông dự toán BOQ thời gian thực"
           actions={
             <>

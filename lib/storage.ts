@@ -35,11 +35,82 @@ import {
   MortgageContractSchema,
   parseGoldPortfolioSafely,
 } from "./validations";
-import { createDefaultSkyOneLoan, reconcileBidvSkyOneContract } from "./mortgageEngine";
+import { createDefaultSkyOneLoan } from "./mortgageEngine";
 import { createDefaultGoldPortfolio } from "./goldEngine";
 import { createDefaultInteriorStudio } from "./interiorFloorplan";
 
 export const STORAGE_KEY_V3 = "HOME_MONI_DATA_V4";
+
+export interface StorageScope {
+  userId: string;
+  householdId?: string | null;
+}
+
+let activeStorageScope: StorageScope | null = null;
+
+export function setActiveStorageScope(scope: StorageScope | null): void {
+  if (!scope || !scope.userId) {
+    activeStorageScope = null;
+    return;
+  }
+  activeStorageScope = {
+    userId: scope.userId.trim(),
+    householdId: scope.householdId ? scope.householdId.trim() : null,
+  };
+}
+
+export function getActiveStorageScope(): StorageScope | null {
+  return activeStorageScope ? { ...activeStorageScope } : null;
+}
+
+export function getScopedStorageKey(
+  baseKey: string,
+  scope: StorageScope | null = activeStorageScope
+): string | null {
+  if (!scope || !scope.userId) return null;
+  const hh = scope.householdId && scope.householdId.trim() ? scope.householdId.trim() : "no_household";
+  return `${baseKey}::${scope.userId}::${hh}`;
+}
+
+export function purgeUserScopedStorage(userId?: string): void {
+  if (!isStorageAvailable()) return;
+  try {
+    const legacyKeys = [
+      STORAGE_KEY_V3,
+      "HOME_MONI_OUTBOX_V1",
+      "HOME_MONI_WALLPAPERS_V1",
+      "HOME_MONI_AUTH_LOCKOUT_V1",
+      "skyone_studio_view_state_v1",
+    ];
+    for (const k of legacyKeys) {
+      window.localStorage.removeItem(k);
+    }
+
+    const prefixes = [
+      `${STORAGE_KEY_V3}::`,
+      "HOME_MONI_OUTBOX_V1::",
+      "HOME_MONI_WALLPAPERS_V1::",
+      "HOME_MONI_AUTH_LOCKOUT_V1::",
+      "skyone_studio_view_state_v1::",
+    ];
+
+    const toDelete: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (!key) continue;
+      const matchesPrefix = prefixes.some((p) => key.startsWith(p));
+      if (!matchesPrefix) continue;
+      if (!userId || key.includes(`::${userId}::`)) {
+        toDelete.push(key);
+      }
+    }
+    for (const key of toDelete) {
+      window.localStorage.removeItem(key);
+    }
+  } catch (err) {
+    console.warn("Không thể dọn bộ nhớ cục bộ theo người dùng:", err);
+  }
+}
 
 export interface StoredAppStateV3 {
   categories: Category[];
@@ -107,105 +178,118 @@ export function recalculateAccountBalances(
 }
 
 /**
- * Khởi tạo dữ liệu mẫu chuẩn HOME MONI cho gia đình
+ * Khởi tạo trạng thái rỗng an toàn (Zero-Exposure: không chứa dữ liệu mẫu hay số liệu cá nhân)
  */
-export function seedInitialDataV3(): StoredAppStateV3 {
-  const initialData: StoredAppStateV3 = {
+export function createEmptyAppState(): StoredAppStateV3 {
+  return {
     categories: DEFAULT_CATEGORIES,
-    accounts: DEFAULT_ACCOUNTS,
-    transactions: DEFAULT_TRANSACTIONS,
-    budgets: DEFAULT_BUDGETS,
-    goals: DEFAULT_SAVINGS_GOALS,
-    debts: DEFAULT_DEBTS,
-    investments: DEFAULT_INVESTMENTS,
-    recurringRules: DEFAULT_RECURRING_RULES,
-    savingsChallenges: DEFAULT_SAVINGS_CHALLENGES,
-    settings: DEFAULT_SETTINGS,
+    accounts: [],
+    transactions: [],
+    budgets: [],
+    goals: [],
+    debts: [],
+    investments: [],
+    recurringRules: [],
+    savingsChallenges: [],
+    settings: { ...DEFAULT_SETTINGS },
     skyoneLoan: createDefaultSkyOneLoan(),
     goldPortfolio: createDefaultGoldPortfolio(),
     interiorStudio: createDefaultInteriorStudio(),
   };
-
-  initialData.accounts = recalculateAccountBalances(initialData.accounts, initialData.transactions);
-
-  if (isStorageAvailable()) {
-    try {
-      window.localStorage.setItem(STORAGE_KEY_V3, JSON.stringify(initialData));
-    } catch (e) {
-      console.warn("Không thể lưu trữ vào localStorage:", e);
-    }
-  }
-
-  return initialData;
 }
 
 /**
- * Đọc dữ liệu từ LocalStorage V3
+ * Giữ tương thích chữ ký hàm cũ nhưng không tự động gieo dữ liệu mẫu hay ghi khóa global.
+ */
+export function seedInitialDataV3(): StoredAppStateV3 {
+  return createEmptyAppState();
+}
+
+function safeJsonParse(raw: string): unknown {
+  return JSON.parse(raw, (key, value) => {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") {
+      return undefined;
+    }
+    return value;
+  });
+}
+
+/**
+ * Đọc dữ liệu từ LocalStorage phân vùng theo { userId, householdId }
  */
 export function loadStoredDataV3(): StoredAppStateV3 {
-  if (!isStorageAvailable()) {
-    return seedInitialDataV3();
+  const scopedKey = getScopedStorageKey(STORAGE_KEY_V3);
+  if (!isStorageAvailable() || !scopedKey) {
+    return createEmptyAppState();
   }
 
   try {
-    const rawV3 = window.localStorage.getItem(STORAGE_KEY_V3);
+    const rawV3 = window.localStorage.getItem(scopedKey);
     if (rawV3) {
-      const parsed = JSON.parse(rawV3);
-      if (parsed.transactions && Array.isArray(parsed.transactions)) {
+      const parsed = safeJsonParse(rawV3) as Record<string, unknown>;
+      if (parsed && typeof parsed === "object" && Array.isArray(parsed.transactions)) {
         const skyoneParsed = MortgageContractSchema.safeParse(parsed.skyoneLoan);
-        const { contract: reconciledSkyOne, didAutoSync } = reconcileBidvSkyOneContract(
-          skyoneParsed.success ? skyoneParsed.data : undefined
-        );
         const goldRecovered = parseGoldPortfolioSafely(
           parsed.goldPortfolio,
           createDefaultGoldPortfolio
         );
         const interiorParsed = InteriorStudioStateSchema.safeParse(parsed.interiorStudio);
+        const parsedSettings =
+          parsed.settings && typeof parsed.settings === "object" && !Array.isArray(parsed.settings)
+            ? (parsed.settings as Partial<AppSettings>)
+            : {};
         const nextState: StoredAppStateV3 = {
-          categories: parsed.categories?.length ? parsed.categories : DEFAULT_CATEGORIES,
-          accounts: parsed.accounts?.length ? parsed.accounts : DEFAULT_ACCOUNTS,
-          transactions: parsed.transactions || [],
-          budgets: parsed.budgets || DEFAULT_BUDGETS,
-          goals: parsed.goals || DEFAULT_SAVINGS_GOALS,
-          debts: parsed.debts || DEFAULT_DEBTS,
-          investments: parsed.investments || DEFAULT_INVESTMENTS,
+          categories:
+            Array.isArray(parsed.categories) && parsed.categories.length > 0
+              ? (parsed.categories as Category[])
+              : DEFAULT_CATEGORIES,
+          accounts: Array.isArray(parsed.accounts) ? (parsed.accounts as Account[]) : [],
+          transactions: parsed.transactions as Transaction[],
+          budgets: Array.isArray(parsed.budgets)
+            ? (parsed.budgets as CategoryBudget[])
+            : [],
+          goals: Array.isArray(parsed.goals)
+            ? (parsed.goals as SavingsGoal[])
+            : [],
+          debts: Array.isArray(parsed.debts) ? (parsed.debts as DebtItem[]) : [],
+          investments: Array.isArray(parsed.investments)
+            ? (parsed.investments as InvestmentItem[])
+            : [],
           recurringRules: Array.isArray(parsed.recurringRules)
-            ? parsed.recurringRules
-            : DEFAULT_RECURRING_RULES,
+            ? (parsed.recurringRules as RecurringRule[])
+            : [],
           savingsChallenges: Array.isArray(parsed.savingsChallenges)
-            ? parsed.savingsChallenges
-            : DEFAULT_SAVINGS_CHALLENGES,
-          settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
-          skyoneLoan: reconciledSkyOne,
+            ? (parsed.savingsChallenges as SavingsChallenge[])
+            : [],
+          settings: { ...DEFAULT_SETTINGS, ...parsedSettings },
+          skyoneLoan: skyoneParsed.success ? skyoneParsed.data : createDefaultSkyOneLoan(),
           goldPortfolio: goldRecovered.data,
           interiorStudio: interiorParsed.success
             ? interiorParsed.data
             : createDefaultInteriorStudio(),
         };
-        if (didAutoSync) {
-          saveStoredDataV3(nextState);
-        }
         return nextState;
       }
     }
 
-    return seedInitialDataV3();
+    return createEmptyAppState();
   } catch (err) {
-    console.error("Lỗi khi đọc LocalStorage V3:", err);
-    return seedInitialDataV3();
+    console.error("Lỗi khi đọc LocalStorage phân vùng:", err);
+    return createEmptyAppState();
   }
 }
 
 /**
- * Lưu trạng thái vào LocalStorage V3
+ * Lưu trạng thái vào LocalStorage phân vùng theo { userId, householdId }
  */
 export function saveStoredDataV3(state: StoredAppStateV3): boolean {
-  if (!isStorageAvailable()) return false;
+  const scopedKey = getScopedStorageKey(STORAGE_KEY_V3);
+  if (!isStorageAvailable() || !scopedKey) return false;
   try {
-    window.localStorage.setItem(STORAGE_KEY_V3, JSON.stringify(state));
+    window.localStorage.setItem(scopedKey, JSON.stringify(state));
     return true;
   } catch (error) {
-    console.error("Lỗi khi lưu LocalStorage V3:", error);
+    console.error("Lỗi khi lưu LocalStorage phân vùng:", error);
     return false;
   }
 }
@@ -255,8 +339,9 @@ export function exportDataToJsonV3(state: StoredAppStateV3): void {
   URL.revokeObjectURL(url);
 }
 
-function escapeCsvCell(value: string): string {
-  const safe = value.replace(/"/g, '""');
+export function escapeCsvCell(value: string): string {
+  const neutralized = /^[\t\r ]*[=+\-@]/.test(value) ? `'${value}` : value;
+  const safe = neutralized.replace(/"/g, '""');
   return `"${safe}"`;
 }
 
@@ -268,8 +353,8 @@ export function exportTransactionsToCsv(
   categories: Category[],
   accounts: Account[],
   monthFilter: string,
-  husbandName = "Anh Chuột",
-  wifeName = "Bé Mèo"
+  husbandName = "Thành viên 1",
+  wifeName = "Thành viên 2"
 ): void {
   const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
   const accountMap = new Map(accounts.map((a) => [a.id, a.name]));
@@ -340,7 +425,7 @@ export function parseSyncBundleText(text: string): {
   }
 
   try {
-    const rawJson: unknown = JSON.parse(trimmed);
+    const rawJson: unknown = safeJsonParse(trimmed);
     let candidateJson: unknown = rawJson;
     let recoveredGoldPortfolio: GoldPortfolioState | undefined;
 
@@ -384,7 +469,7 @@ export function parseSyncBundleText(text: string): {
       recurringRules: validData.recurringRules ?? DEFAULT_RECURRING_RULES,
       savingsChallenges: validData.savingsChallenges ?? DEFAULT_SAVINGS_CHALLENGES,
       settings: { ...DEFAULT_SETTINGS, ...(validData.settings || {}) },
-      skyoneLoan: reconcileBidvSkyOneContract(validData.skyoneLoan).contract,
+      skyoneLoan: validData.skyoneLoan ?? createDefaultSkyOneLoan(),
       goldPortfolio:
         validData.goldPortfolio ?? recoveredGoldPortfolio ?? createDefaultGoldPortfolio(),
       interiorStudio: validData.interiorStudio ?? createDefaultInteriorStudio(),

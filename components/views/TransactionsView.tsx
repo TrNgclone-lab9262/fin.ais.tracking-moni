@@ -44,6 +44,7 @@ export function TransactionsView({
     setSearchQuery,
     deleteTransaction,
     activePerspective,
+    settings,
     isPrivacyMode,
   } = useFinance();
 
@@ -204,7 +205,7 @@ export function TransactionsView({
       {/* 2. Dòng Tóm tắt Chỉ số */}
       <div className="flex flex-wrap items-center gap-4 sm:gap-8 px-2 text-xs font-bold text-slate-600 dark:text-slate-400">
         <span className="text-slate-700 dark:text-slate-200">
-          📋 <strong>{filterSummary.count}</strong> giao dịch {activePerspective !== "ALL" ? `(${activePerspective === "HUSBAND" ? "Anh Chuột" : "Bé Mèo"})` : "(My Home)"}
+          📋 <strong>{filterSummary.count}</strong> giao dịch {activePerspective !== "ALL" ? `(${activePerspective === "HUSBAND" ? settings.husbandName : settings.wifeName})` : "(My Home)"}
         </span>
         <span className="text-emerald-600 dark:text-emerald-400">
           Thu: <strong>{formatVNDMasked(filterSummary.income, isPrivacyMode)}</strong>

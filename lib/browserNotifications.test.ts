@@ -13,7 +13,7 @@ import {
   triggerBudgetThresholdNotifications,
   triggerRecurringExpenseNotifications,
 } from "./browserNotifications";
-import { createDefaultSkyOneLoan } from "./mortgageEngine";
+import { createTestSkyOneLoan } from "@/constants/testFixtures";
 import { BudgetProgressItem, RecurringRule } from "@/types/finance";
 
 const sampleBudgets: BudgetProgressItem[] = [
@@ -218,7 +218,7 @@ test("browserNotifications helpers fail safely in non-browser Node runtime", () 
 test("findInstallmentReminders and buildUnifiedDueReminders combine recurring rules and loan installments within 3 days or overdue", () => {
   // Default SkyOne periods 1..15 are verified paid through 2026-11-10; period #16 is due 2026-12-10
   // On 2026-12-07, period #16 is 3 days away (DUE_SOON)
-  const loan = createDefaultSkyOneLoan("2026-12-07");
+  const loan = createTestSkyOneLoan("2026-12-07");
   const refNow = new Date(2026, 11, 7, 9, 0, 0); // 2026-12-07
 
   const instReminders = findInstallmentReminders(loan, refNow, 3);

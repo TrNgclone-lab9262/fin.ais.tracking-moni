@@ -21,16 +21,20 @@ import {
   SKYONE_SHORT_UNIT_LABEL,
   MAX_MORTGAGE_TERM_MONTHS,
   MAX_MORTGAGE_TERM_YEARS,
-  REAL_BIDV_SKYONE_SNAPSHOT,
 } from "./mortgageEngine";
+import {
+  TEST_BIDV_SNAPSHOT,
+  TEST_SKYONE_UNIT_LABEL,
+  createTestSkyOneLoan,
+} from "@/constants/testFixtures";
 import { MortgageContract } from "@/types/finance";
 
-test("createDefaultSkyOneLoan cố định gốc đều 3.056.000đ xuyên suốt (708,07tr -> 662.226.194đ, 5.5%/năm, 36 tháng)", () => {
-  const contract = createDefaultSkyOneLoan("2026-11-14");
+test("createTestSkyOneLoan cố định gốc đều 3.056.000đ xuyên suốt (708,07tr -> 662.226.194đ, 5.5%/năm, 36 tháng)", () => {
+  const contract = createTestSkyOneLoan("2026-11-14");
   const schedule = generateMortgageSchedule(contract, "2026-11-14");
 
-  // Mã căn ngắn gọn chuẩn giao diện + Giải ngân Đợt 1 = 708.066.194đ
-  assert.equal(contract.unitCode, SKYONE_SHORT_UNIT_LABEL);
+  // Mã căn mẫu + Giải ngân Đợt 1 = 708.066.194đ
+  assert.equal(contract.unitCode, TEST_SKYONE_UNIT_LABEL);
   assert.equal(contract.loanAmount, 708_066_194);
 
   // 3 kỳ đầu (09-11/2025: 9.168.000đ gốc) + 12 kỳ sao kê thật (10/12/2025 - 10/11/2026: 36.672.000đ gốc) = 15 kỳ PAID
@@ -40,16 +44,16 @@ test("createDefaultSkyOneLoan cố định gốc đều 3.056.000đ xuyên suố
   const first3Principal = contract.paidRecords
     .filter((r) => r.period <= 3)
     .reduce((sum, r) => sum + r.paidPrincipal, 0);
-  assert.equal(first3Principal, REAL_BIDV_SKYONE_SNAPSHOT.initial3PeriodsPrincipal);
+  assert.equal(first3Principal, TEST_BIDV_SNAPSHOT.initial3PeriodsPrincipal);
   assert.equal(schedule.rows.find((r) => r.period === 1)?.principal, 3_056_000);
   assert.equal(schedule.rows.find((r) => r.period === 3)?.isVerified, false);
-  assert.equal(schedule.rows.find((r) => r.period === 4)?.openingBalance, REAL_BIDV_SKYONE_SNAPSHOT.openingBalanceBeforeDec2025);
+  assert.equal(schedule.rows.find((r) => r.period === 4)?.openingBalance, TEST_BIDV_SNAPSHOT.openingBalanceBeforeDec2025);
   assert.equal(schedule.rows.find((r) => r.period === 4)?.isVerified, true);
   assert.equal(schedule.rows.find((r) => r.period === 5)?.dueDate, "2026-01-12");
   assert.equal(schedule.rows.find((r) => r.period === 15)?.isVerified, true);
-  assert.equal(schedule.remainingBalance, REAL_BIDV_SKYONE_SNAPSHOT.verifiedRemainingBalanceNov2026);
-  assert.equal(schedule.totalPrincipalPaid, REAL_BIDV_SKYONE_SNAPSHOT.verifiedPaidPrincipal15M);
-  assert.equal(schedule.totalInterestPaid, REAL_BIDV_SKYONE_SNAPSHOT.verifiedPaidInterest12M);
+  assert.equal(schedule.remainingBalance, TEST_BIDV_SNAPSHOT.verifiedRemainingBalanceNov2026);
+  assert.equal(schedule.totalPrincipalPaid, TEST_BIDV_SNAPSHOT.verifiedPaidPrincipal15M);
+  assert.equal(schedule.totalInterestPaid, TEST_BIDV_SNAPSHOT.verifiedPaidInterest12M);
 
   // Mọi kỳ thường từ #1 đến #359 đều cố định gốc 3.056.000đ
   for (let p = 1; p <= 359; p++) {
@@ -66,7 +70,7 @@ test("createDefaultSkyOneLoan cố định gốc đều 3.056.000đ xuyên suố
   assert.equal(schedule.nextUnpaidInstallment?.principal, 3_056_000);
   assert.equal(schedule.overdueCount, 0);
 
-  // Xác minh đồng bộ dữ liệu HĐMB A.12A.07 + Giải ngân Đợt 2 Q3/2027
+  // Xác minh đồng bộ dữ liệu test snapshot + Giải ngân Đợt 2 Q3/2027
   assert.equal(contract.propertyValue, 1_573_480_430);
   assert.equal(contract.downPayment, 323_655_950);
   assert.equal(contract.creditLimit, 1_101_436_304);
@@ -85,18 +89,19 @@ test("createDefaultSkyOneLoan cố định gốc đều 3.056.000đ xuyên suố
   assert.equal(period37?.stage, "FLOATING");
 });
 
-test("togglePinkBook5PctDisbursement bật/tắt linh hoạt mốc 5% Sổ hồng (+72.313.698đ) tại kỳ #24", () => {
-  const base = createDefaultSkyOneLoan("2026-11-14");
+test("togglePinkBook5PctDisbursement bật/tắt linh hoạt mốc 5% Sổ hồng tại kỳ #24", () => {
+  const base = createTestSkyOneLoan("2026-11-14");
+  const expected5Pct = Math.round((base.propertyValue / 1.088) * 0.05);
   assert.equal(hasPinkBook5PctEnabled(base), false);
   assert.equal(getPlannedDisbursementSummary(base).totalAmount, 393_370_110);
 
   const withPinkBook = togglePinkBook5PctDisbursement(base, true);
   assert.equal(hasPinkBook5PctEnabled(withPinkBook), true);
-  assert.equal(getPlannedDisbursementSummary(withPinkBook).totalAmount, 393_370_110 + 72_313_698);
+  assert.equal(getPlannedDisbursementSummary(withPinkBook).totalAmount, 393_370_110 + expected5Pct);
 
   const schedWithPinkBook = generateMortgageSchedule(withPinkBook, "2026-11-14");
   const period24 = schedWithPinkBook.rows.find((r) => r.period === 24);
-  assert.equal(period24?.disbursedInPeriod, 393_370_110 + 72_313_698);
+  assert.equal(period24?.disbursedInPeriod, 393_370_110 + expected5Pct);
 
   const turnedOff = togglePinkBook5PctDisbursement(withPinkBook, false);
   assert.equal(hasPinkBook5PctEnabled(turnedOff), false);
@@ -105,7 +110,7 @@ test("togglePinkBook5PctDisbursement bật/tắt linh hoạt mốc 5% Sổ hồn
 
 test("generateMortgageSchedule giữ nguyên lịch sử và hỗ trợ 30/360 hoặc Actual/365 + giải ngân bổ sung", () => {
   const contract: MortgageContract = {
-    ...createDefaultSkyOneLoan("2026-11-13"),
+    ...createTestSkyOneLoan("2026-11-13"),
     loanAmount: 1_200_000_000,
     termMonths: 120,
     fixedRateMonths: 12,
@@ -157,7 +162,7 @@ test("generateMortgageSchedule giữ nguyên lịch sử và hỗ trợ 30/360 h
 });
 
 test("simulatePrepayment tính đúng phí phạt theo năm, lãi tiết kiệm ròng và rút ngắn kỳ hạn", () => {
-  const contract = createDefaultSkyOneLoan("2026-11-14");
+  const contract = createTestSkyOneLoan("2026-11-14");
 
   const simShorten = simulatePrepayment(contract, {
     amount: 200_000_000,
@@ -182,7 +187,7 @@ test("simulatePrepayment tính đúng phí phạt theo năm, lãi tiết kiệm 
 });
 
 test("calculateRealEstateMetrics & calculateRateStressTest tính chuẩn Equity %, DTI % và kịch bản +1/+2/+3%", () => {
-  const contract = createDefaultSkyOneLoan("2026-11-14");
+  const contract = createTestSkyOneLoan("2026-11-14");
   const schedule = generateMortgageSchedule(contract, "2026-11-14");
 
   const metrics = calculateRealEstateMetrics(
@@ -227,7 +232,7 @@ test("calculateRealEstateMetrics & calculateRateStressTest tính chuẩn Equity 
 });
 
 test("analyzeSkyOneStrategy lượng hóa đúng lợi thế Positive Carry + Đánh chặn Quỹ Đệm 08/2028", () => {
-  const contract = createDefaultSkyOneLoan("2026-11-14");
+  const contract = createTestSkyOneLoan("2026-11-14");
   const result = analyzeSkyOneStrategy(contract, {
     nextDisbursementAmount: 437_933_807,
     nextDisbursementAfterPeriod: 21,
@@ -269,75 +274,22 @@ test("analyzeSkyOneStrategy lượng hóa đúng lợi thế Positive Carry + Đ
   assert.ok(tightIncomeResult.dtiDiagnostics.requiredIncomeForSafeDti > 25_000_000);
 });
 
-test("reconcileBidvSkyOneContract tự động nâng cấp hồ sơ mẫu cũ hoặc thiếu nhãn Đã xác thực nhưng bảo toàn hợp đồng tùy chỉnh", () => {
-  // 1. Hồ sơ mẫu cũ 1.505 tỷ / 6.8%
-  const legacyMock: MortgageContract = {
-    ...createDefaultSkyOneLoan("2026-11-14"),
-    accountNumber: undefined,
-    loanAmount: 1_505_000_000,
-    fixedInterestRate: 6.8,
-    disbursementDate: "2025-11-15",
-    paidRecords: [],
-  };
-  const upgraded = reconcileBidvSkyOneContract(legacyMock, "2026-11-14");
-  assert.equal(upgraded.didAutoSync, true);
-  assert.equal(upgraded.contract.accountNumber, "8866102943");
-  assert.equal(upgraded.contract.paidRecords.filter((r) => r.isVerified).length, 12);
+test("createDefaultSkyOneLoan khởi tạo rỗng Zero-Exposure và reconcileBidvSkyOneContract bảo toàn hợp đồng an toàn", () => {
+  const emptyContract = createDefaultSkyOneLoan("2026-11-14");
+  assert.equal(emptyContract.unitCode, SKYONE_SHORT_UNIT_LABEL);
+  assert.equal(emptyContract.loanAmount, 0);
+  assert.equal(emptyContract.propertyValue, 0);
+  assert.equal(emptyContract.accountNumber, "");
+  assert.equal(emptyContract.paidRecords.length, 0);
+  assert.equal(emptyContract.plannedDisbursements?.length, 0);
 
-  // 2. Nâng cấp hồ sơ tham chiếu cũ 2.15 tỷ / 68m² sang HĐMB thật A.12A.07 (1.573 tỷ / 323.65tr)
-  const legacyEstimatedSkyOne: MortgageContract = {
-    ...createDefaultSkyOneLoan("2026-11-14"),
-    unitCode: "Căn hộ 2PN · 68m² · Tháp A",
-    propertyValue: 2_150_000_000,
-    downPayment: 645_000_000,
-    plannedDisbursements: [],
-  };
-  const syncedHdmb = reconcileBidvSkyOneContract(legacyEstimatedSkyOne, "2026-11-14");
-  assert.equal(syncedHdmb.didAutoSync, true);
-  assert.equal(syncedHdmb.contract.propertyValue, 1_573_480_430);
-  assert.equal(syncedHdmb.contract.downPayment, 323_655_950);
-  assert.equal(syncedHdmb.contract.plannedDisbursements?.[0]?.amount, 393_370_110);
+  const fromNull = reconcileBidvSkyOneContract(null, "2026-11-14");
+  assert.equal(fromNull.didAutoSync, false);
+  assert.equal(fromNull.contract.loanAmount, 0);
 
-  // 2B. Nâng cấp hồ sơ cũ loanAmount = 698.898.193đ (kỳ 1-3 gốc = 0) & mã căn dài -> giữ nguyên kỳ #16 đã đóng
-  const legacyZeroFirst3: MortgageContract = {
-    ...createDefaultSkyOneLoan("2026-11-14"),
-    unitCode: "Căn hộ A.12A.07 · Tầng 12A · 55,6m² (thông thủy 49,9m²)",
-    loanAmount: 698_898_193,
-    paidRecords: [
-      ...createDefaultSkyOneLoan("2026-11-14").paidRecords.map((r) =>
-        r.period <= 3 ? { ...r, paidPrincipal: 0 } : r
-      ),
-      {
-        period: 16,
-        paidAt: "2026-12-10",
-        paidPrincipal: 3_056_000,
-        paidInterest: 3_000_000,
-        appliedRate: 5.5,
-      },
-    ],
-  };
-  const upgradedFirst3 = reconcileBidvSkyOneContract(legacyZeroFirst3, "2026-11-14");
-  assert.equal(upgradedFirst3.didAutoSync, true);
-  assert.equal(upgradedFirst3.contract.loanAmount, 708_066_194);
-  assert.equal(upgradedFirst3.contract.unitCode, SKYONE_SHORT_UNIT_LABEL);
-  assert.equal(upgradedFirst3.contract.paidRecords.length, 16);
-  assert.equal(upgradedFirst3.contract.paidRecords.find((r) => r.period === 1)?.paidPrincipal, 3_056_000);
-  assert.equal(upgradedFirst3.contract.paidRecords.find((r) => r.period === 16)?.paidPrincipal, 3_056_000);
-
-  // 2C. Nâng cấp hồ sơ cũ có kỳ #1 lệch 1đ (3.056.001đ) về chuẩn cố định 3.056.000đ
-  const legacyPeriod1Rounding: MortgageContract = {
-    ...createDefaultSkyOneLoan("2026-11-14"),
-    paidRecords: createDefaultSkyOneLoan("2026-11-14").paidRecords.map((r) =>
-      r.period === 1 ? { ...r, paidPrincipal: 3_056_001 } : r
-    ),
-  };
-  const upgradedRounding = reconcileBidvSkyOneContract(legacyPeriod1Rounding, "2026-11-14");
-  assert.equal(upgradedRounding.didAutoSync, true);
-  assert.equal(upgradedRounding.contract.paidRecords.find((r) => r.period === 1)?.paidPrincipal, 3_056_000);
-
-  // 3. Hợp đồng tùy chỉnh của ngân hàng khác không bị ghi đè
+  // Hợp đồng tùy chỉnh của người dùng không bị ghi đè hay tự chèn số liệu cá nhân
   const customLoan: MortgageContract = {
-    ...createDefaultSkyOneLoan("2026-11-14"),
+    ...createTestSkyOneLoan("2026-11-14"),
     id: "custom_vcb",
     bankName: "Vietcombank",
     accountNumber: "999888777",
@@ -347,11 +299,12 @@ test("reconcileBidvSkyOneContract tự động nâng cấp hồ sơ mẫu cũ ho
   const untouched = reconcileBidvSkyOneContract(customLoan, "2026-11-14");
   assert.equal(untouched.didAutoSync, false);
   assert.equal(untouched.contract.bankName, "Vietcombank");
+  assert.equal(untouched.contract.accountNumber, "999888777");
   assert.equal(untouched.contract.loanAmount, 900_000_000);
 });
 
 test("buildSkyOneAmortizationChartData chuẩn hóa tỷ lệ Gốc/Lãi, dư nợ giảm dần và 3 mốc tham chiếu", () => {
-  const contract = createDefaultSkyOneLoan("2026-11-14");
+  const contract = createTestSkyOneLoan("2026-11-14");
   const schedule = generateMortgageSchedule(contract, "2026-11-14");
   const dataset = buildSkyOneAmortizationChartData(contract, schedule);
 
@@ -382,7 +335,7 @@ test("giới hạn trần vay tối đa 30 năm (360 tháng) trong generateMortg
   assert.equal(MAX_MORTGAGE_TERM_MONTHS, 360);
 
   const oversized: MortgageContract = {
-    ...createDefaultSkyOneLoan("2026-11-14"),
+    ...createTestSkyOneLoan("2026-11-14"),
     loanAmount: 1_800_000_000,
     termMonths: 420,
     fixedRateMonths: 400,
@@ -397,7 +350,7 @@ test("giới hạn trần vay tối đa 30 năm (360 tháng) trong generateMortg
 });
 
 test("periodOverrides điều chỉnh trực tiếp Lãi trả nợ, Gốc, Lãi suất từng kỳ và được reconcile bảo toàn", () => {
-  const base = createDefaultSkyOneLoan("2026-11-14");
+  const base = createTestSkyOneLoan("2026-11-14");
   const modified: MortgageContract = {
     ...base,
     cashflowLocked: true,
@@ -448,7 +401,7 @@ test("periodOverrides điều chỉnh trực tiếp Lãi trả nợ, Gốc, Lãi
 });
 
 test("chỉnh sửa Ngày trả (paidAt) qua periodOverrides tự động tính lại lãi Actual/365 cho kỳ đó và kỳ liền kề", () => {
-  const base = createDefaultSkyOneLoan("2026-11-14");
+  const base = createTestSkyOneLoan("2026-11-14");
   const baseSchedule = generateMortgageSchedule(base, "2026-11-14");
   const baseP16 = baseSchedule.rows.find((r) => r.period === 16)!;
   const baseP17 = baseSchedule.rows.find((r) => r.period === 17)!;
@@ -542,7 +495,7 @@ test("chỉnh sửa Ngày trả (paidAt) qua periodOverrides tự động tính 
 });
 
 test("simulateTermReductionStrategy mô phỏng giảm số năm vay từ trần 30 năm và chuyển động Lãi/Gốc trong dải chuyển", () => {
-  const contract = createDefaultSkyOneLoan("2026-11-14");
+  const contract = createTestSkyOneLoan("2026-11-14");
 
   const sim20 = simulateTermReductionStrategy(contract, {
     targetYears: 20,

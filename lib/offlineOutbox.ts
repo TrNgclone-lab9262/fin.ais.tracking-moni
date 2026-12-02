@@ -12,10 +12,15 @@ import {
   SavingsGoal,
   Transaction,
 } from "@/types/finance";
+import { getScopedStorageKey } from "./storage";
 
 export const OUTBOX_STORAGE_KEY = "HOME_MONI_OUTBOX_V1";
 export const MAX_OUTBOX_RETRIES = 3;
 export const MAX_OUTBOX_ENTRIES = 500;
+
+export function getScopedOutboxStorageKey(): string | null {
+  return getScopedStorageKey(OUTBOX_STORAGE_KEY);
+}
 
 export type OutboxEntryStatus = "PENDING" | "FAILED";
 
@@ -186,7 +191,7 @@ export function getOutboxMutationKey(mutation: CloudMutation): string {
     case "UPSERT_GOLD_PORTFOLIO":
       return "gold:default";
     case "UPSERT_INTERIOR_STUDIO":
-      return "interior:a12a07";
+      return "interior:default";
     case "UPSERT_SETTINGS":
       return "settings:household";
   }
@@ -409,9 +414,10 @@ export function removeOutboxEntryByKey(entries: OutboxEntry[], key: string): Out
 }
 
 export function loadOutboxQueue(): OutboxEntry[] {
-  if (!isStorageAvailable()) return [];
+  const scopedKey = getScopedOutboxStorageKey();
+  if (!isStorageAvailable() || !scopedKey) return [];
   try {
-    const raw = window.localStorage.getItem(OUTBOX_STORAGE_KEY);
+    const raw = window.localStorage.getItem(scopedKey);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -427,12 +433,13 @@ export function loadOutboxQueue(): OutboxEntry[] {
 }
 
 export function saveOutboxQueue(entries: OutboxEntry[]): void {
-  if (!isStorageAvailable()) return;
+  const scopedKey = getScopedOutboxStorageKey();
+  if (!isStorageAvailable() || !scopedKey) return;
   try {
     if (entries.length === 0) {
-      window.localStorage.removeItem(OUTBOX_STORAGE_KEY);
+      window.localStorage.removeItem(scopedKey);
     } else {
-      window.localStorage.setItem(OUTBOX_STORAGE_KEY, JSON.stringify(entries));
+      window.localStorage.setItem(scopedKey, JSON.stringify(entries));
     }
   } catch (err) {
     console.warn("Không thể lưu hàng đợi đồng bộ ngoại tuyến:", err);
@@ -448,4 +455,8 @@ export function enqueueOutboxMutation(mutation: CloudMutation): OutboxEntry[] {
 
 export function clearOutboxQueue(): void {
   saveOutboxQueue([]);
+}
+
+export function clearScopedOutbox(): void {
+  clearOutboxQueue();
 }

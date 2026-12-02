@@ -561,15 +561,15 @@ export const Interior3DViewport = forwardRef<Interior3DViewportHandle, Interior3
         <div className="pointer-events-none absolute top-3 left-3 flex flex-col gap-1 max-w-[65%]">
           <div className="bg-slate-900 text-white px-3 py-1.5 rounded-lg border border-slate-700/80 shadow-sm">
             <p className="text-[11px] font-black tracking-tight leading-tight">
-              A.12A.07 · Loại A2 (51.0 m²)
+              Mặt bằng Loại A2 (51.0 m²)
             </p>
             <p className="text-[10px] text-teal-300 font-semibold leading-tight mt-0.5">
-              {scenario.shortLabel} · Ban công Đông Nam · Tầng 12A
+              {scenario.shortLabel} · Ban công Đông Nam
             </p>
           </div>
           {navMode === "WALKTHROUGH" && (
             <div className="bg-teal-900 text-teal-100 px-2.5 py-1 rounded-md text-[10px] font-bold border border-teal-700">
-              Đi bộ 1.60m · Tự hiện trần LED & bầu trời tầng 12A · Kéo tay xoay góc nhìn
+              Đi bộ 1.60m · Tự hiện trần LED &amp; bầu trời · Kéo tay xoay góc nhìn
             </div>
           )}
           {interactionMode === "ARCHITECTURE" && navMode === "ORBIT" && !measureMode && (

@@ -11,7 +11,7 @@ import {
   SavingsGoal,
   Transaction,
 } from "@/types/finance";
-import { SKYONE_A12A07_VERIFIED_FACTS, SYSTEM_CONTEXT } from "@/system_context";
+import { SYSTEM_CONTEXT } from "@/system_context";
 import { generateMortgageSchedule } from "@/lib/mortgageEngine";
 import { formatDateVN, getCurrentMonthKey, getMonthDisplayLabel } from "@/lib/formatters";
 
@@ -45,14 +45,15 @@ function fmtVnd(amount: number): string {
 export function maskAccountNumber(accountNumber?: string, maskSensitive = true): string {
   if (!accountNumber) return "Chưa khai báo";
   const digits = accountNumber.replace(/[^0-9A-Za-z]/g, "");
+  if (!digits) return "Chưa khai báo";
   if (!maskSensitive) return accountNumber;
   if (digits.length <= 4) return `****${digits}`;
   return `****${digits.slice(-4)}`;
 }
 
 function formatOwnerLabel(owner: string, settings: AppSettings): string {
-  if (owner === "HUSBAND") return settings.husbandName || "Anh Chuột";
-  if (owner === "WIFE") return settings.wifeName || "Bé Mèo";
+  if (owner === "HUSBAND") return settings.husbandName || "Thành viên 1";
+  if (owner === "WIFE") return settings.wifeName || "Thành viên 2";
   return "Chung gia đình";
 }
 
@@ -70,8 +71,7 @@ function getAccountTypeLabel(type: Account["type"]): string {
 }
 
 /**
- * Sinh nội dung file context.md chuẩn hóa từ trạng thái dữ liệu thực tế của HOME MONI & SKYONE.
- * Thiết kế để dán hoặc đính kèm trực tiếp cho AI trong các phiên làm việc tiếp theo.
+ * Sinh nội dung file context.md chuẩn hóa từ trạng thái dữ liệu thực tế của Tổ ấm đang đăng nhập.
  */
 export function generateAiContextMarkdown(
   input: AiContextExportInput,
@@ -133,10 +133,7 @@ export function generateAiContextMarkdown(
     .sort((a, b) => b[1] - a[1])
     .slice(0, 8);
 
-  // SKYONE schedule snapshot
   const skyoneSchedule = generateMortgageSchedule(input.skyoneLoan, isoDate);
-  const facts = SKYONE_A12A07_VERIFIED_FACTS;
-
   const maskedLoanAccount = maskAccountNumber(
     input.skyoneLoan.accountNumber,
     maskSensitive
@@ -145,9 +142,16 @@ export function generateAiContextMarkdown(
   const activeCategories = input.categories.filter((c) => !c.isHidden);
   const hiddenCategories = input.categories.filter((c) => c.isHidden);
 
+  const propertyPreVat =
+    input.skyoneLoan.propertyValue > 0
+      ? Math.round(input.skyoneLoan.propertyValue / 1.088)
+      : 0;
+  const estMaintenanceFee2Pct = propertyPreVat > 0 ? Math.round(propertyPreVat * 0.02) : 0;
+  const estPinkBook5Pct = propertyPreVat > 0 ? Math.round(propertyPreVat * 0.05) : 0;
+
   const lines: string[] = [];
 
-  lines.push(`# HOME MONI & Phú Đông SKYONE — Context Dữ Liệu Tài Chính (Snapshot ${isoDate})`);
+  lines.push(`# HOME MONI — Context Dữ Liệu Tài Chính (Snapshot ${isoDate})`);
   lines.push("");
   lines.push(
     `> Tài liệu ngữ cảnh chuẩn hóa dùng làm **Nguồn Sự Thật Duy Nhất (Single Source of Truth)** cho các phiên làm việc AI tiếp theo. Schema chi tiết & luật nghiệp vụ tham chiếu tại \`system_context.ts\`.`
@@ -156,7 +160,7 @@ export function generateAiContextMarkdown(
   lines.push("## 1. Bối Cảnh Gia Đình & Quy Ước Dữ Liệu");
   lines.push("");
   lines.push(
-    `- **Ứng dụng**: \`${SYSTEM_CONTEXT.appName}\` (v${SYSTEM_CONTEXT.storageVersion} · Lưu cục bộ \`${SYSTEM_CONTEXT.localStorageKey}\` + đồng bộ tùy chọn).`
+    `- **Ứng dụng**: \`${SYSTEM_CONTEXT.appName}\` (v${SYSTEM_CONTEXT.storageVersion} · Lưu phân vùng theo Tổ ấm \`${SYSTEM_CONTEXT.localStorageKey}\` + đồng bộ Cloud).`
   );
   const husbandSplitRatio = input.settings.sharedSplitRatioHusband ?? 50;
   lines.push(
@@ -165,7 +169,7 @@ export function generateAiContextMarkdown(
   lines.push(
     `- **Chính sách bảo mật áp dụng**: ${
       maskSensitive
-        ? "Đang BẬT ẩn danh — Giữ nguyên mã căn `A.12A.07`, tên chi nhánh và toàn bộ số tiền/mốc ngày; ẩn họ tên pháp lý và che số tài khoản dạng `****XXXX`."
+        ? "Đang BẬT ẩn danh — Ẩn họ tên pháp lý và che số tài khoản dạng `****XXXX`."
         : "Đang TẮT ẩn danh — Xuất đầy đủ số tài khoản lưu trong ứng dụng."
     }`
   );
@@ -174,80 +178,63 @@ export function generateAiContextMarkdown(
   );
   lines.push("");
 
-  // Section 2: SKYONE verified profile
-  lines.push("## 2. Hồ Sơ Pháp Lý & Dòng Tiền Thực Tế — Sub-app Phú Đông SKYONE (A.12A.07)");
+  // Section 2: Loan profile derived strictly from user's active household state
+  lines.push(`## 2. Hồ Sơ Khoản Vay & Bất Động Sản (${input.skyoneLoan.projectName} · ${input.skyoneLoan.unitCode})`);
   lines.push("");
-  lines.push("### 2.1. Thông số Cứng từ HĐMB & Thông báo BIDV (Facts — Không tự suy diễn lại)");
-  lines.push("");
-  lines.push("| Hạng mục | Giá trị chuẩn | Ghi chú đối chiếu |");
+  lines.push("| Hạng mục | Giá trị trong hồ sơ | Ghi chú đối chiếu |");
   lines.push("| :--- | ---: | :--- |");
   lines.push(
-    `| Dự án & Mã căn | **${input.skyoneLoan.projectName} · ${facts.property.unitCode}** | ${input.skyoneLoan.unitCode} |`
+    `| Dự án & Mã căn | **${input.skyoneLoan.projectName}** | ${input.skyoneLoan.unitCode} |`
   );
   lines.push(
-    `| Giá bán chưa VAT (chưa PBT) | ${fmtVnd(facts.pricing.priceBeforeVat)} | Gồm tiền sử dụng đất tạm tính ${fmtVnd(facts.pricing.landUseFeeEstimated)} |`
+    `| **Tổng giá bán HĐMB (gồm VAT)** | **${fmtVnd(input.skyoneLoan.propertyValue)}** | Giá trị bất động sản theo hợp đồng |`
   );
   lines.push(
-    `| Thuế GTGT (VAT tạm tính) | ${fmtVnd(facts.pricing.vatEstimated)} | Tạm tính theo Điều 3.1 HĐMB |`
+    `| Kinh phí bảo trì 2% (ước tính) | ${fmtVnd(estMaintenanceFee2Pct)} | Nộp khi nhận bàn giao theo quy định |`
   );
   lines.push(
-    `| **Tổng giá bán HĐMB (gồm VAT)** | **${fmtVnd(input.skyoneLoan.propertyValue)}** | Mốc chuẩn giá trị hợp đồng (HĐMB: ${fmtVnd(facts.pricing.totalContractPriceWithVat)}) |`
+    `| Giá thị trường ước tính hiện tại | ${fmtVnd(input.skyoneLoan.currentMarketValue)} | Dùng để tính LTV/Equity |`
   );
   lines.push(
-    `| Kinh phí bảo trì 2% (chưa gồm trong giá) | ${fmtVnd(facts.pricing.maintenanceFee2Pct)} | Nộp 1 lần trước bàn giao (Quý III/2027) |`
+    `| **Vốn tự có đã góp** | **${fmtVnd(input.skyoneLoan.downPayment)}** | Tổng tiền mặt vốn tự có |`
   );
   lines.push(
-    `| Giá thị trường ước tính hiện tại | ${fmtVnd(input.skyoneLoan.currentMarketValue)} | Giả định tham khảo để tính LTV/Equity |`
-  );
-  lines.push(
-    `| **Tổng vốn tự có thực chi (5 đợt 2024)** | **${fmtVnd(input.skyoneLoan.downPayment)}** | Thực chi 5 đợt (HĐMB Đợt 1: ${fmtVnd(facts.hdmbPaymentSchedule[0].totalAmount)}, chênh +${fmtVnd(facts.downPaymentVarianceVsHdmbStage1)}) |`
-  );
-  lines.push(
-    `| **Tổng hạn mức giải ngân chuẩn (70% HĐMB)** | **${fmtVnd(input.skyoneLoan.creditLimit ?? facts.bidvLoan.totalPlannedDisbursementCap)}** | Đ1 ${fmtVnd(facts.bidvLoan.tranche1DisbursedAmount)} + Đ2 ${fmtVnd(facts.bidvLoan.tranche2PlannedAmount)} (Trần Thông báo BIDV: ${fmtVnd(facts.bidvLoan.noticeLetterMaxCeiling)}) |`
+    `| **Hạn mức / Khoản giải ngân ban đầu** | **${fmtVnd(input.skyoneLoan.creditLimit ?? input.skyoneLoan.loanAmount)}** | Khoản mở sổ: ${fmtVnd(input.skyoneLoan.loanAmount)} |`
   );
   lines.push(
     `| Ngân hàng & Tài khoản thu nợ | ${input.skyoneLoan.bankName} | TK \`${maskedLoanAccount}\` · Tính lãi \`${input.skyoneLoan.interestBasis ?? "ACTUAL_365"}\` |`
   );
   lines.push(
-    `| Lãi suất & Thời hạn ưu đãi | **${input.skyoneLoan.fixedInterestRate}%/năm · ${input.skyoneLoan.fixedRateMonths} tháng** | Giải ngân ${formatDateVN(input.skyoneLoan.disbursementDate)} · Hết cố định ${formatDateVN(facts.bidvLoan.fixedEndDate)} |`
+    `| Lãi suất & Thời hạn ưu đãi | **${input.skyoneLoan.fixedInterestRate}%/năm · ${input.skyoneLoan.fixedRateMonths} tháng** | Giải ngân ${formatDateVN(input.skyoneLoan.disbursementDate)} |`
   );
+  if (input.skyoneLoan.monthlyPrincipalOverride) {
+    lines.push(
+      `| Gốc cố định hàng tháng | ${fmtVnd(input.skyoneLoan.monthlyPrincipalOverride)} | Ngày thu nợ cố định: **ngày ${input.skyoneLoan.paymentDayOfMonth} hàng tháng** |`
+    );
+  }
   lines.push(
-    `| Gốc cố định hàng tháng | ${fmtVnd(input.skyoneLoan.monthlyPrincipalOverride ?? facts.bidvLoan.monthlyFixedPrincipal)} | Ngày thu nợ cố định: **ngày ${input.skyoneLoan.paymentDayOfMonth} hàng tháng** |`
-  );
-  lines.push(
-    `| **Dư nợ thực tế hiện tại** | **${fmtVnd(skyoneSchedule.remainingBalance)}** | Đã đóng ${skyoneSchedule.paidCount} kỳ (${skyoneSchedule.verifiedCount} kỳ xác thực sao kê BIDV) |`
+    `| **Dư nợ thực tế hiện tại** | **${fmtVnd(skyoneSchedule.remainingBalance)}** | Đã đóng ${skyoneSchedule.paidCount} kỳ (${skyoneSchedule.verifiedCount} kỳ đã xác thực sao kê) |`
   );
   lines.push(
     `| Kỳ trả nợ kế tiếp | Kỳ #${skyoneSchedule.nextUnpaidInstallment?.period ?? "-"} (${skyoneSchedule.nextUnpaidInstallment ? formatDateVN(skyoneSchedule.nextUnpaidInstallment.dueDate) : "Đã tất toán"}) | Dự kiến ${skyoneSchedule.nextUnpaidInstallment ? fmtVnd(skyoneSchedule.nextUnpaidInstallment.totalPayment) : "0 đ"} |`
   );
   lines.push("");
 
-  lines.push("### 2.2. Đối Chiếu 5 Đợt Vốn Tự Có (2024) & Các Mốc Thanh Toán Sắp Tới (Q3/2027)");
-  lines.push("");
-  for (const item of facts.actualSelfFundedTranches2024) {
-    lines.push(
-      `- Đợt ${item.tranche} (${formatDateVN(item.date)} · ${item.label}): **${fmtVnd(item.amount)}**`
-    );
-  }
-  lines.push(
-    `- **Đối chiếu khớp toán học Giải ngân Đợt 1**: ${fmtVnd(facts.bidvLoan.tranche1DisbursedAmount)} trừ 3 kỳ gốc chuyển tiếp (\`3 × 3.056.000 = 9.168.000 đ\`) = **698.898.194 đ**, khớp sát dư nợ mở sổ sao kê BIDV trước kỳ #4 (10/12/2025) là **${fmtVnd(facts.bidvLoan.openingBalanceBeforeDec2025Statement)}** (chênh 1đ làm tròn).`
-  );
   if (input.skyoneLoan.plannedDisbursements && input.skyoneLoan.plannedDisbursements.length > 0) {
+    lines.push("### Giải ngân bổ sung theo tiến độ");
     for (const d of input.skyoneLoan.plannedDisbursements) {
       lines.push(
-        `- **Lịch giải ngân bổ sung đang cài trong app**: Sau kỳ #${d.afterPeriod} (${formatDateVN(d.date)}) cộng **+${fmtVnd(d.amount)}** — ${d.note || "Giải ngân theo tiến độ"}.`
+        `- Sau kỳ #${d.afterPeriod} (${formatDateVN(d.date)}) cộng **+${fmtVnd(d.amount)}** — ${d.note || "Giải ngân theo tiến độ"}.`
       );
     }
-  } else {
-    lines.push(
-      `- **Giải ngân Đợt 2 (Dự kiến Quý III/2027 — nhận bàn giao)**: **+${fmtVnd(facts.bidvLoan.tranche2PlannedAmount)}** (chưa gắn vào lịch tự động của hợp đồng hiện tại).`
-    );
+    lines.push("");
   }
+
   lines.push(
-    `- **Mốc tiền mặt & Sổ hồng (Quý III/2027)**: Kinh phí bảo trì 2% (**${fmtVnd(facts.pricing.maintenanceFee2Pct)}**) + Đợt 4 nhận Giấy chứng nhận 5% (**${fmtVnd(facts.bidvLoan.pinkBook5PctAmount)}**) = **${fmtVnd(facts.bidvLoan.handoverAndPinkBookCashNeed)}** (chưa gồm lệ phí trước bạ & phí hành chính).`
+    `- **Ước tính nghĩa vụ bàn giao & Sổ hồng**: PBT 2% (~**${fmtVnd(estMaintenanceFee2Pct)}**) · Mốc 5% Sổ hồng (~**${fmtVnd(estPinkBook5Pct)}**).`
   );
   lines.push(
-    `- **Giả định thả nổi sau 08/2028 (Assumptions)**: Lãi cơ sở ${input.skyoneLoan.floatingBaseRate}% + biên độ ${input.skyoneLoan.floatingSpread}% = **${(input.skyoneLoan.floatingBaseRate + input.skyoneLoan.floatingSpread).toFixed(2)}%/năm** · Trần vay tối đa ${Math.round(input.skyoneLoan.termMonths / 12)} năm.`
+    `- **Giả định thả nổi (Assumptions)**: Lãi cơ sở ${input.skyoneLoan.floatingBaseRate}% + biên độ ${input.skyoneLoan.floatingSpread}% = **${(input.skyoneLoan.floatingBaseRate + input.skyoneLoan.floatingSpread).toFixed(2)}%/năm** · Trần vay ${Math.round(input.skyoneLoan.termMonths / 12)} năm.`
   );
   lines.push("");
 
@@ -258,7 +245,7 @@ export function generateAiContextMarkdown(
     `- **Tổng tài sản ròng (Net Worth)**: **${fmtVnd(netWorth)}**`
   );
   lines.push(
-    `- **Tiền mặt & Ngân hàng khả dụng**: ${fmtVnd(totalLiquidBalance)} · **Đầu tư đang mở**: ${fmtVnd(totalInvested)} · **Dư nợ thẻ tín dụng**: ${fmtVnd(totalCreditDebt)} · **Nợ ngoài SKYONE**: ${fmtVnd(totalExternalDebt)}`
+    `- **Tiền mặt & Ngân hàng khả dụng**: ${fmtVnd(totalLiquidBalance)} · **Đầu tư đang mở**: ${fmtVnd(totalInvested)} · **Dư nợ thẻ tín dụng**: ${fmtVnd(totalCreditDebt)} · **Nợ ngoài BĐS**: ${fmtVnd(totalExternalDebt)}`
   );
   lines.push("");
   lines.push("| Tài khoản / Ví | Loại | Chủ sở hữu | Số TK | Số dư / Dư nợ | Mốc thẻ |");
@@ -336,7 +323,7 @@ export function generateAiContextMarkdown(
   }
 
   if (input.debts.length > 0 || input.investments.length > 0) {
-    lines.push("### Nợ ngoài SKYONE & Danh mục đầu tư");
+    lines.push("### Nợ ngoài BĐS & Danh mục đầu tư");
     for (const d of input.debts) {
       const rem = Math.max(0, d.totalAmount - d.paidAmount);
       lines.push(
@@ -351,7 +338,6 @@ export function generateAiContextMarkdown(
     lines.push("");
   }
 
-  // Recent transactions slice
   const recentTxs = [...input.transactions]
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
     .slice(0, recentLimit);
@@ -374,9 +360,9 @@ export function generateAiContextMarkdown(
 
   lines.push("## 7. Quy Tắc Bắt Buộc Khi AI Đọc Context Này");
   lines.push("");
-  lines.push("1. **Phân tách Số Cứng (Facts) và Giả Định (Assumptions)**: Tuyệt đối không tự sửa hay làm tròn 12 kỳ sao kê BIDV (`662.226.193 đ`), giá HĐMB (`1.573.480.430 đ`), vốn tự có (`323.655.950 đ`), Đợt 2 Q3/2027 (`393.370.110 đ`), PBT 2% (`28.925.479 đ`) và 5% Sổ hồng (`72.313.698 đ`).");
+  lines.push("1. **Phân tách Số Cứng (Facts) và Giả Định (Assumptions)**: Tuyệt đối không tự sửa hay làm tròn các kỳ sao kê đã xác thực (`isVerified: true`), giá trị hợp đồng và các mốc giải ngân thực tế của hồ sơ.");
   lines.push("2. **Tuân thủ Schema `system_context.ts`**: Mọi tính năng mới phải giữ bất biến Event Sourcing số dư (`recalculateAccountBalances`), giữ lịch sử danh mục ẩn (`isHidden`), và chống trùng tự động ghi sổ.");
-  lines.push("3. **Bảo vệ dữ liệu người dùng**: Không ghi đè chỉnh sửa dòng tiền thủ công (`periodOverrides`) hoặc các kỳ trả góp SKYONE đã xác nhận.");
+  lines.push("3. **Bảo vệ dữ liệu người dùng**: Không ghi đè chỉnh sửa dòng tiền thủ công (`periodOverrides`) hoặc các kỳ trả góp đã xác nhận.");
   lines.push("");
 
   return lines.join("\n");

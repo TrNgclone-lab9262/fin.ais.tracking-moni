@@ -69,9 +69,10 @@ import {
   SavingsGoalSchema,
   TransactionSchema,
 } from "./validations";
-import { reconcileBidvSkyOneContract } from "./mortgageEngine";
 import { executeJsonbCasWrite } from "./jsonbCasSync";
 import { createSingleFlightAuthRetry, isSupabaseAuthError } from "./supabaseAuthRetry";
+
+export type AccessStatus = "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
 
 export interface CloudUser {
   id: string;
@@ -86,6 +87,23 @@ export interface CloudProfile {
   memberSlot: AuthMemberId;
   householdId: string | null;
   role: "OWNER" | "PARTNER" | null;
+  accessStatus: AccessStatus;
+  isSystemAdmin: boolean;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
+  updatedAt: string;
+}
+
+export interface AdminAccessRequestRow {
+  id: string;
+  email: string;
+  displayName: string;
+  memberSlot: AuthMemberId;
+  accessStatus: AccessStatus;
+  isSystemAdmin: boolean;
+  householdId: string | null;
+  approvedBy: string | null;
+  approvedAt: string | null;
   updatedAt: string;
 }
 
@@ -146,7 +164,35 @@ interface DbProfileRow {
   member_slot: string;
   household_id: string | null;
   role: string | null;
+  access_status?: string | null;
+  is_system_admin?: boolean | null;
+  approved_by?: string | null;
+  approved_at?: string | null;
   updated_at: string;
+}
+
+function normalizeAccessStatus(raw: unknown): AccessStatus {
+  if (raw === "APPROVED" || raw === "REJECTED" || raw === "SUSPENDED" || raw === "PENDING") {
+    return raw;
+  }
+  return "PENDING";
+}
+
+function mapDbProfileToCloudProfile(data: DbProfileRow): CloudProfile {
+  return {
+    id: data.id,
+    email: data.email || "",
+    displayName: data.display_name || "",
+    avatarUrl: data.avatar_url || undefined,
+    memberSlot: data.member_slot === "WIFE" ? "WIFE" : "HUSBAND",
+    householdId: data.household_id || null,
+    role: data.role === "OWNER" ? "OWNER" : data.role === "PARTNER" ? "PARTNER" : null,
+    accessStatus: normalizeAccessStatus(data.access_status),
+    isSystemAdmin: Boolean(data.is_system_admin),
+    approvedBy: data.approved_by || null,
+    approvedAt: data.approved_at || null,
+    updatedAt: data.updated_at,
+  };
 }
 
 function validateArrayWithZod<T>(
@@ -452,16 +498,7 @@ export const supabaseService = {
 
     if (error || !data) return null;
 
-    return {
-      id: data.id,
-      email: data.email || "",
-      displayName: data.display_name || "",
-      avatarUrl: data.avatar_url || undefined,
-      memberSlot: data.member_slot === "WIFE" ? "WIFE" : "HUSBAND",
-      householdId: data.household_id || null,
-      role: data.role === "OWNER" ? "OWNER" : data.role === "PARTNER" ? "PARTNER" : null,
-      updatedAt: data.updated_at,
-    };
+    return mapDbProfileToCloudProfile(data);
   },
 
   async updateMyProfile(
@@ -489,16 +526,105 @@ export const supabaseService = {
 
     if (error || !data) return null;
 
-    return {
-      id: data.id,
-      email: data.email || "",
-      displayName: data.display_name || "",
-      avatarUrl: data.avatar_url || undefined,
-      memberSlot: data.member_slot === "WIFE" ? "WIFE" : "HUSBAND",
-      householdId: data.household_id || null,
-      role: data.role === "OWNER" ? "OWNER" : data.role === "PARTNER" ? "PARTNER" : null,
-      updatedAt: data.updated_at,
+    return mapDbProfileToCloudProfile(data);
+  },
+
+  subscribeMyProfileChanges(
+    userId: string,
+    onProfileChange: (profile: CloudProfile | null) => void
+  ): () => void {
+    if (!isSupabaseConfigured || !supabase) return () => {};
+    const client = supabase;
+    const channel = client.channel(`profile_watch_${userId}`);
+    channel.on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "profiles",
+        filter: `id=eq.${userId}`,
+      },
+      async () => {
+        const latest = await supabaseService.fetchMyProfile(userId);
+        onProfileChange(latest);
+      }
+    );
+    channel.subscribe();
+    return () => {
+      void client.removeChannel(channel);
     };
+  },
+
+  async claimInitialAdminIfEligible(): Promise<{
+    claimed: boolean;
+    accessStatus: AccessStatus;
+    isSystemAdmin: boolean;
+  }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { claimed: false, accessStatus: "PENDING", isSystemAdmin: false };
+    }
+    const db = supabase;
+    const { data, error } = await withAuthRetry(async () =>
+      db.rpc("claim_initial_admin_if_eligible")
+    );
+    if (error || !data) {
+      return { claimed: false, accessStatus: "PENDING", isSystemAdmin: false };
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    return {
+      claimed: Boolean((row as Record<string, unknown>)?.claimed),
+      accessStatus: normalizeAccessStatus((row as Record<string, unknown>)?.access_status),
+      isSystemAdmin: Boolean((row as Record<string, unknown>)?.is_system_admin),
+    };
+  },
+
+  async adminListAccessRequests(): Promise<{
+    rows: AdminAccessRequestRow[];
+    error?: string;
+  }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { rows: [], error: "Supabase chưa được cấu hình." };
+    }
+    const db = supabase;
+    const { data, error } = await withAuthRetry(async () =>
+      db.rpc("admin_list_access_requests")
+    );
+    if (error) {
+      return { rows: [], error: error.message };
+    }
+    const list = ((data || []) as DbProfileRow[]).map((r) => ({
+      id: r.id,
+      email: r.email || "",
+      displayName: r.display_name || "",
+      memberSlot: (r.member_slot === "WIFE" ? "WIFE" : "HUSBAND") as AuthMemberId,
+      accessStatus: normalizeAccessStatus(r.access_status),
+      isSystemAdmin: Boolean(r.is_system_admin),
+      householdId: r.household_id || null,
+      approvedBy: r.approved_by || null,
+      approvedAt: r.approved_at || null,
+      updatedAt: r.updated_at,
+    }));
+    return { rows: list };
+  },
+
+  async adminSetUserAccessStatus(
+    targetUserId: string,
+    nextStatus: AccessStatus
+  ): Promise<{ success: boolean; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { success: false, error: "Supabase chưa được cấu hình." };
+    }
+    const db = supabase;
+    const { error } = await withAuthRetry(async () =>
+      db.rpc("admin_set_user_access_status", {
+        p_target_user_id: targetUserId,
+        p_next_status: nextStatus,
+      })
+    );
+    if (error) {
+      return { success: false, error: error.message };
+    }
+    return { success: true };
   },
 
   async fetchMyHousehold(userId: string): Promise<HouseholdInfo | null> {
@@ -542,7 +668,7 @@ export const supabaseService = {
         userId: m.user_id,
         role: m.role === "OWNER" ? "OWNER" : "PARTNER",
         memberSlot: m.member_slot === "WIFE" ? "WIFE" : "HUSBAND",
-        displayName: m.display_name || (m.member_slot === "WIFE" ? "Bé Mèo" : "Anh Chuột"),
+        displayName: m.display_name || (m.member_slot === "WIFE" ? "Thành viên 2" : "Thành viên 1"),
         joinedAt: m.joined_at,
       })
     );
@@ -783,9 +909,7 @@ export const supabaseService = {
       setKnownJsonbRevision(revKey(householdId, "skyone_loans", skyRow.id), skyRow.revision);
     }
     const rawSkyOne = skyRow ? mapDbToSkyOneLoan(skyRow) : null;
-    const skyoneLoan = rawSkyOne
-      ? reconcileBidvSkyOneContract(rawSkyOne).contract
-      : undefined;
+    const skyoneLoan = rawSkyOne ?? undefined;
 
     const goldRow = !goldRes.error
       ? ((goldRes.data || [])[0] as DbGoldPortfolio | undefined)
@@ -1141,9 +1265,7 @@ export const supabaseService = {
             setKnownJsonbRevision(revKey(householdId, "skyone_loans", row.id), row.revision);
           }
           const parsed = mapDbToSkyOneLoan(row);
-          return parsed
-            ? { table, skyoneLoan: reconcileBidvSkyOneContract(parsed).contract }
-            : null;
+          return parsed ? { table, skyoneLoan: parsed } : null;
         }
         case "gold_portfolios": {
           const { data, error } = await db
@@ -1443,8 +1565,7 @@ export const supabaseService = {
               .maybeSingle<{ id: string }>();
             return { revision: null, error: r.error };
           },
-          mergeDocs: (remoteDoc, localDoc) =>
-            reconcileBidvSkyOneContract(mergeSkyOneContracts(remoteDoc, localDoc)).contract,
+          mergeDocs: (remoteDoc, localDoc) => mergeSkyOneContracts(remoteDoc, localDoc),
         });
 
         if (typeof outcome.newRevision === "number") {

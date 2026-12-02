@@ -1,5 +1,5 @@
 -- ============================================================================
--- HOME MONI & PHU DONG SKYONE (v1.9+) — COMPLETE SUPABASE POSTGRESQL SCHEMA
+-- HOME MONI & PHU DONG SKYONE (v2.0) — CLOUD-FIRST + ADMIN APPROVAL SCHEMA
 -- Copy and run this script in Supabase Dashboard -> SQL Editor.
 -- 100% Idempotent & Backwards-Compatible: safe on both fresh & legacy DBs.
 -- ============================================================================
@@ -7,7 +7,7 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- ============================================================================
--- 1. CORE TABLES: HOUSEHOLDS, HOUSEHOLD_MEMBERS, PROFILES
+-- 1. CORE TABLES: HOUSEHOLDS, HOUSEHOLD_MEMBERS, PROFILES (+ ADMIN APPROVAL)
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS public.households (
@@ -37,6 +37,10 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   member_slot text NOT NULL DEFAULT 'HUSBAND' CHECK (member_slot IN ('HUSBAND', 'WIFE')),
   household_id uuid REFERENCES public.households(id) ON DELETE SET NULL,
   role text CHECK (role IN ('OWNER', 'PARTNER')),
+  access_status text NOT NULL DEFAULT 'PENDING' CHECK (access_status IN ('PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED')),
+  is_system_admin boolean NOT NULL DEFAULT false,
+  approved_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  approved_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -57,11 +61,28 @@ ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS avatar_url text;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS member_slot text NOT NULL DEFAULT 'HUSBAND';
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS household_id uuid REFERENCES public.households(id) ON DELETE SET NULL;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS role text;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS access_status text NOT NULL DEFAULT 'PENDING';
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS is_system_admin boolean NOT NULL DEFAULT false;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS approved_by uuid REFERENCES auth.users(id) ON DELETE SET NULL;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS approved_at timestamptz;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.profiles'::regclass AND conname = 'profiles_access_status_check'
+  ) THEN
+    ALTER TABLE public.profiles
+      ADD CONSTRAINT profiles_access_status_check
+      CHECK (access_status IN ('PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED'));
+  END IF;
+END $$;
+
 CREATE INDEX IF NOT EXISTS idx_household_members_user ON public.household_members(user_id);
 CREATE INDEX IF NOT EXISTS idx_profiles_household_id ON public.profiles(household_id);
+CREATE INDEX IF NOT EXISTS idx_profiles_access_status ON public.profiles(access_status);
 
 -- ============================================================================
 -- 2. SCOPED DATA TABLES (4 SUB-APPS: FINANCE, SKYONE, GOLD, INTERIOR)
@@ -209,7 +230,7 @@ CREATE TABLE IF NOT EXISTS public.gold_portfolios (
 
 CREATE TABLE IF NOT EXISTS public.interior_studios (
   household_id uuid NOT NULL REFERENCES public.households(id) ON DELETE CASCADE,
-  id text NOT NULL DEFAULT 'interior_a12a07',
+  id text NOT NULL DEFAULT 'interior_default',
   studio_data jsonb NOT NULL,
   revision bigint NOT NULL DEFAULT 1,
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -221,15 +242,14 @@ CREATE TABLE IF NOT EXISTS public.household_settings (
   theme_color text NOT NULL DEFAULT 'blue',
   currency text NOT NULL DEFAULT 'VND',
   notifications_enabled boolean NOT NULL DEFAULT true,
-  husband_name text NOT NULL DEFAULT 'Anh Chuột',
-  wife_name text NOT NULL DEFAULT 'Bé Mèo',
+  husband_name text NOT NULL DEFAULT 'Thành viên 1',
+  wife_name text NOT NULL DEFAULT 'Thành viên 2',
   shared_split_ratio_husband numeric NOT NULL DEFAULT 50,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 -- ============================================================================
--- 3. SAFE LEGACY COLUMN UPGRADES (INCLUDES household_id + NEW COLUMNS + UNIQUE INDEXES)
--- Ensures legacy single-user DBs never fail with 42703 or 42P10 on upsert
+-- 3. SAFE LEGACY COLUMN UPGRADES
 -- ============================================================================
 
 ALTER TABLE public.categories ADD COLUMN IF NOT EXISTS household_id uuid REFERENCES public.households(id) ON DELETE CASCADE;
@@ -303,12 +323,11 @@ ALTER TABLE public.household_settings ADD COLUMN IF NOT EXISTS household_id uuid
 ALTER TABLE public.household_settings ADD COLUMN IF NOT EXISTS theme_color text NOT NULL DEFAULT 'blue';
 ALTER TABLE public.household_settings ADD COLUMN IF NOT EXISTS currency text NOT NULL DEFAULT 'VND';
 ALTER TABLE public.household_settings ADD COLUMN IF NOT EXISTS notifications_enabled boolean NOT NULL DEFAULT true;
-ALTER TABLE public.household_settings ADD COLUMN IF NOT EXISTS husband_name text NOT NULL DEFAULT 'Anh Chuột';
-ALTER TABLE public.household_settings ADD COLUMN IF NOT EXISTS wife_name text NOT NULL DEFAULT 'Bé Mèo';
+ALTER TABLE public.household_settings ADD COLUMN IF NOT EXISTS husband_name text NOT NULL DEFAULT 'Thành viên 1';
+ALTER TABLE public.household_settings ADD COLUMN IF NOT EXISTS wife_name text NOT NULL DEFAULT 'Thành viên 2';
 ALTER TABLE public.household_settings ADD COLUMN IF NOT EXISTS shared_split_ratio_husband numeric NOT NULL DEFAULT 50;
 ALTER TABLE public.household_settings ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
--- Backfill legacy rows with NULL household_id if table previously used user_id
 DO $$
 DECLARE
   t text;
@@ -343,7 +362,6 @@ BEGIN
   END LOOP;
 END $$;
 
--- Unique indexes matching EVERY onConflict target used by supabaseService.ts
 CREATE UNIQUE INDEX IF NOT EXISTS uq_categories_hh_id ON public.categories(household_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_accounts_hh_id ON public.accounts(household_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_transactions_hh_id ON public.transactions(household_id, id);
@@ -360,7 +378,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_household_settings_hh ON public.household_s
 CREATE INDEX IF NOT EXISTS idx_transactions_hh_date ON public.transactions(household_id, date DESC);
 
 -- ============================================================================
--- 4. PROFILE AUTO-PROVISION TRIGGER & EXISTING USER BACKFILL
+-- 4. PROFILE AUTO-PROVISION TRIGGER & SAFE LEGACY BACKFILL
 -- ============================================================================
 
 CREATE OR REPLACE FUNCTION public.handle_new_user_profile()
@@ -372,6 +390,7 @@ AS $$
 DECLARE
   v_slot text;
   v_name text;
+  v_has_existing_admin boolean;
 BEGIN
   v_slot := CASE
     WHEN upper(coalesce(NEW.raw_user_meta_data ->> 'member_slot', '')) IN ('HUSBAND', 'WIFE')
@@ -385,8 +404,28 @@ BEGIN
     ''
   );
 
-  INSERT INTO public.profiles (id, email, display_name, member_slot)
-  VALUES (NEW.id, NEW.email, v_name, v_slot)
+  SELECT EXISTS (
+    SELECT 1 FROM public.profiles WHERE is_system_admin = true
+  ) INTO v_has_existing_admin;
+
+  INSERT INTO public.profiles (
+    id,
+    email,
+    display_name,
+    member_slot,
+    access_status,
+    is_system_admin,
+    approved_at
+  )
+  VALUES (
+    NEW.id,
+    NEW.email,
+    v_name,
+    v_slot,
+    CASE WHEN NOT v_has_existing_admin THEN 'APPROVED' ELSE 'PENDING' END,
+    CASE WHEN NOT v_has_existing_admin THEN true ELSE false END,
+    CASE WHEN NOT v_has_existing_admin THEN now() ELSE NULL END
+  )
   ON CONFLICT (id) DO UPDATE
     SET email = EXCLUDED.email,
         display_name = CASE
@@ -404,23 +443,46 @@ CREATE TRIGGER on_auth_user_created_profile
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user_profile();
 
-INSERT INTO public.profiles (id, email, display_name, member_slot, household_id, role)
+-- Backfill existing users safely:
+-- Existing OWNERs become APPROVED + System Admin; existing PARTNERs stay APPROVED.
+INSERT INTO public.profiles (
+  id,
+  email,
+  display_name,
+  member_slot,
+  household_id,
+  role,
+  access_status,
+  is_system_admin,
+  approved_at
+)
 SELECT
   u.id,
   u.email,
   coalesce(nullif(hm.display_name, ''), split_part(coalesce(u.email, ''), '@', 1), ''),
   coalesce(hm.member_slot, 'HUSBAND'),
   hm.household_id,
-  hm.role
+  hm.role,
+  CASE WHEN hm.household_id IS NOT NULL THEN 'APPROVED' ELSE 'PENDING' END,
+  CASE WHEN hm.role = 'OWNER' THEN true ELSE false END,
+  CASE WHEN hm.household_id IS NOT NULL THEN coalesce(hm.joined_at, now()) ELSE NULL END
 FROM auth.users u
 LEFT JOIN public.household_members hm ON hm.user_id = u.id
 ON CONFLICT (id) DO UPDATE
   SET email = coalesce(EXCLUDED.email, public.profiles.email),
       household_id = coalesce(public.profiles.household_id, EXCLUDED.household_id),
-      role = coalesce(public.profiles.role, EXCLUDED.role);
+      role = coalesce(public.profiles.role, EXCLUDED.role),
+      access_status = CASE
+        WHEN public.profiles.access_status IN ('REJECTED', 'SUSPENDED') THEN public.profiles.access_status
+        WHEN public.profiles.is_system_admin = true OR EXCLUDED.is_system_admin = true THEN 'APPROVED'
+        WHEN coalesce(public.profiles.household_id, EXCLUDED.household_id) IS NOT NULL THEN 'APPROVED'
+        ELSE public.profiles.access_status
+      END,
+      is_system_admin = (public.profiles.is_system_admin OR EXCLUDED.is_system_admin),
+      approved_at = coalesce(public.profiles.approved_at, EXCLUDED.approved_at);
 
 -- ============================================================================
--- 5. NON-RECURSIVE RLS HELPERS & HOUSEHOLD PAIRING RPC FUNCTIONS
+-- 5. NON-RECURSIVE RLS HELPERS & HOUSEHOLD + ADMIN APPROVAL RPC FUNCTIONS
 -- ============================================================================
 
 CREATE OR REPLACE FUNCTION public.current_user_household_id()
@@ -449,7 +511,53 @@ AS $$
   );
 $$;
 
-CREATE OR REPLACE FUNCTION public.is_household_member(p_household_id uuid)
+CREATE OR REPLACE FUNCTION public.current_user_access_status()
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT coalesce(
+    (SELECT p.access_status FROM public.profiles p WHERE p.id = auth.uid() LIMIT 1),
+    'PENDING'
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.current_user_is_system_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT coalesce(
+    (SELECT p.is_system_admin FROM public.profiles p WHERE p.id = auth.uid() LIMIT 1),
+    false
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.current_user_approved_by()
+RETURNS uuid
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT p.approved_by FROM public.profiles p WHERE p.id = auth.uid() LIMIT 1;
+$$;
+
+CREATE OR REPLACE FUNCTION public.current_user_approved_at()
+RETURNS timestamptz
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT p.approved_at FROM public.profiles p WHERE p.id = auth.uid() LIMIT 1;
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_approved_user()
 RETURNS boolean
 LANGUAGE sql
 STABLE
@@ -458,17 +566,46 @@ SET search_path = public
 AS $$
   SELECT EXISTS (
     SELECT 1
-    FROM public.household_members hm
-    WHERE hm.household_id = p_household_id
-      AND hm.user_id = auth.uid()
-  )
-  OR EXISTS (
-    SELECT 1
     FROM public.profiles p
     WHERE p.id = auth.uid()
-      AND p.household_id = p_household_id
+      AND p.access_status = 'APPROVED'
   );
 $$;
+
+CREATE OR REPLACE FUNCTION public.is_household_member(p_household_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT public.is_approved_user()
+  AND (
+    EXISTS (
+      SELECT 1
+      FROM public.household_members hm
+      WHERE hm.household_id = p_household_id
+        AND hm.user_id = auth.uid()
+    )
+    OR EXISTS (
+      SELECT 1
+      FROM public.profiles p
+      WHERE p.id = auth.uid()
+        AND p.household_id = p_household_id
+    )
+  );
+$$;
+
+CREATE TABLE IF NOT EXISTS public.household_join_attempts (
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  attempted_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_household_join_attempts_user_time
+  ON public.household_join_attempts(user_id, attempted_at DESC);
+
+ALTER TABLE public.household_join_attempts ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.household_join_attempts FROM PUBLIC, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.generate_household_invite_code()
 RETURNS text
@@ -478,13 +615,18 @@ SET search_path = public
 AS $$
 DECLARE
   chars text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  code text := 'MONI-';
+  bytes bytea := gen_random_bytes(8);
+  part1 text := '';
+  part2 text := '';
   i int;
 BEGIN
-  FOR i IN 1..4 LOOP
-    code := code || substr(chars, floor(random() * length(chars) + 1)::int, 1);
+  FOR i IN 0..3 LOOP
+    part1 := part1 || substr(chars, (get_byte(bytes, i) % length(chars)) + 1, 1);
   END LOOP;
-  RETURN code;
+  FOR i IN 4..7 LOOP
+    part2 := part2 || substr(chars, (get_byte(bytes, i) % length(chars)) + 1, 1);
+  END LOOP;
+  RETURN 'MONI-' || part1 || '-' || part2;
 END;
 $$;
 
@@ -507,6 +649,10 @@ DECLARE
 BEGIN
   IF v_uid IS NULL THEN
     RAISE EXCEPTION 'Bạn cần đăng nhập trước khi tạo Tổ ấm.';
+  END IF;
+
+  IF NOT public.is_approved_user() THEN
+    RAISE EXCEPTION 'Tài khoản của bạn chưa được Quản trị viên phê duyệt quyền sử dụng.';
   END IF;
 
   v_slot := CASE WHEN p_member_slot IN ('HUSBAND', 'WIFE') THEN p_member_slot ELSE 'HUSBAND' END;
@@ -536,14 +682,14 @@ BEGIN
     v_uid,
     'OWNER',
     v_slot,
-    coalesce(nullif(trim(p_display_name), ''), CASE WHEN v_slot = 'HUSBAND' THEN 'Anh Chuột' ELSE 'Bé Mèo' END)
+    coalesce(nullif(trim(p_display_name), ''), CASE WHEN v_slot = 'HUSBAND' THEN 'Thành viên 1' ELSE 'Thành viên 2' END)
   );
 
   INSERT INTO public.profiles (id, email, display_name, member_slot, household_id, role, updated_at)
   VALUES (
     v_uid,
     (SELECT u.email FROM auth.users u WHERE u.id = v_uid),
-    coalesce(nullif(trim(p_display_name), ''), CASE WHEN v_slot = 'HUSBAND' THEN 'Anh Chuột' ELSE 'Bé Mèo' END),
+    coalesce(nullif(trim(p_display_name), ''), CASE WHEN v_slot = 'HUSBAND' THEN 'Thành viên 1' ELSE 'Thành viên 2' END),
     v_slot,
     v_household.id,
     'OWNER',
@@ -572,27 +718,48 @@ SET search_path = public
 AS $$
 DECLARE
   v_uid uuid := auth.uid();
-  v_clean_code text := upper(trim(coalesce(p_invite_code, '')));
+  v_clean_code text := upper(regexp_replace(trim(coalesce(p_invite_code, '')), '\s+', '', 'g'));
   v_household public.households;
   v_member_count int;
   v_slot text;
+  v_recent_failures int;
 BEGIN
   IF v_uid IS NULL THEN
     RAISE EXCEPTION 'Bạn cần đăng nhập trước khi tham gia Tổ ấm.';
   END IF;
 
-  IF length(v_clean_code) < 4 THEN
-    RAISE EXCEPTION 'Mã mời gia đình không hợp lệ.';
+  IF NOT public.is_approved_user() THEN
+    RAISE EXCEPTION 'Tài khoản của bạn chưa được Quản trị viên phê duyệt quyền sử dụng.';
+  END IF;
+
+  DELETE FROM public.household_join_attempts
+  WHERE attempted_at < now() - interval '24 hours';
+
+  SELECT count(*) INTO v_recent_failures
+  FROM public.household_join_attempts
+  WHERE user_id = v_uid
+    AND attempted_at > now() - interval '15 minutes';
+
+  IF v_recent_failures >= 5 THEN
+    RAISE EXCEPTION 'Bạn đã nhập sai mã mời quá nhiều lần. Vui lòng thử lại sau 15 phút.';
+  END IF;
+
+  IF length(v_clean_code) < 8 THEN
+    INSERT INTO public.household_join_attempts (user_id) VALUES (v_uid);
+    RAISE EXCEPTION 'Mã mời gia đình không hợp lệ hoặc đã hết hạn.';
   END IF;
 
   SELECT * INTO v_household
   FROM public.households
-  WHERE invite_code = v_clean_code
+  WHERE upper(replace(invite_code, '-', '')) = upper(replace(v_clean_code, '-', ''))
   LIMIT 1;
 
   IF v_household.id IS NULL THEN
-    RAISE EXCEPTION 'Không tìm thấy Tổ ấm nào khớp mã mời "%".', v_clean_code;
+    INSERT INTO public.household_join_attempts (user_id) VALUES (v_uid);
+    RAISE EXCEPTION 'Mã mời gia đình không hợp lệ hoặc đã hết hạn.';
   END IF;
+
+  DELETE FROM public.household_join_attempts WHERE user_id = v_uid;
 
   IF EXISTS (
     SELECT 1 FROM public.household_members
@@ -621,14 +788,14 @@ BEGIN
     v_uid,
     'PARTNER',
     v_slot,
-    coalesce(nullif(trim(p_display_name), ''), CASE WHEN v_slot = 'HUSBAND' THEN 'Anh Chuột' ELSE 'Bé Mèo' END)
+    coalesce(nullif(trim(p_display_name), ''), CASE WHEN v_slot = 'HUSBAND' THEN 'Thành viên 1' ELSE 'Thành viên 2' END)
   );
 
   INSERT INTO public.profiles (id, email, display_name, member_slot, household_id, role, updated_at)
   VALUES (
     v_uid,
     (SELECT u.email FROM auth.users u WHERE u.id = v_uid),
-    coalesce(nullif(trim(p_display_name), ''), CASE WHEN v_slot = 'HUSBAND' THEN 'Anh Chuột' ELSE 'Bé Mèo' END),
+    coalesce(nullif(trim(p_display_name), ''), CASE WHEN v_slot = 'HUSBAND' THEN 'Thành viên 1' ELSE 'Thành viên 2' END),
     v_slot,
     v_household.id,
     'PARTNER',
@@ -655,7 +822,7 @@ DECLARE
   v_uid uuid := auth.uid();
   v_new_code text;
 BEGIN
-  IF v_uid IS NULL THEN
+  IF v_uid IS NULL OR NOT public.is_approved_user() THEN
     RAISE EXCEPTION 'Unauthorized';
   END IF;
 
@@ -709,6 +876,145 @@ BEGIN
 END;
 $$;
 
+-- ADMIN APPROVAL CONSOLE RPCS (STRICTLY SECURITY DEFINER + VERIFIED ADMIN)
+
+CREATE OR REPLACE FUNCTION public.admin_list_access_requests()
+RETURNS TABLE (
+  id uuid,
+  email text,
+  display_name text,
+  member_slot text,
+  household_id uuid,
+  role text,
+  access_status text,
+  is_system_admin boolean,
+  approved_at timestamptz,
+  created_at timestamptz
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+BEGIN
+  IF v_uid IS NULL OR NOT public.current_user_is_system_admin() OR NOT public.is_approved_user() THEN
+    RAISE EXCEPTION 'Chỉ Quản trị viên hệ thống mới có quyền xem danh sách yêu cầu truy cập.';
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    p.id,
+    p.email,
+    p.display_name,
+    p.member_slot,
+    p.household_id,
+    p.role,
+    p.access_status,
+    p.is_system_admin,
+    p.approved_at,
+    p.created_at
+  FROM public.profiles p
+  ORDER BY
+    CASE p.access_status
+      WHEN 'PENDING' THEN 0
+      WHEN 'APPROVED' THEN 1
+      WHEN 'SUSPENDED' THEN 2
+      ELSE 3
+    END,
+    p.created_at DESC;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.admin_set_user_access_status(
+  p_target_user_id uuid,
+  p_status text
+)
+RETURNS public.profiles
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_status text := upper(trim(coalesce(p_status, '')));
+  v_target public.profiles;
+  v_updated public.profiles;
+BEGIN
+  IF v_uid IS NULL OR NOT public.current_user_is_system_admin() OR NOT public.is_approved_user() THEN
+    RAISE EXCEPTION 'Chỉ Quản trị viên hệ thống mới có quyền phê duyệt hoặc thu hồi quyền.';
+  END IF;
+
+  IF v_status NOT IN ('PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED') THEN
+    RAISE EXCEPTION 'Trạng thái phê duyệt không hợp lệ: %', p_status;
+  END IF;
+
+  IF p_target_user_id = v_uid AND v_status <> 'APPROVED' THEN
+    RAISE EXCEPTION 'Quản trị viên không thể tự thu hồi quyền của chính mình.';
+  END IF;
+
+  SELECT * INTO v_target FROM public.profiles WHERE id = p_target_user_id LIMIT 1;
+  IF v_target.id IS NULL THEN
+    RAISE EXCEPTION 'Không tìm thấy tài khoản mục tiêu.';
+  END IF;
+
+  IF v_target.is_system_admin = true AND v_status <> 'APPROVED' THEN
+    RAISE EXCEPTION 'Không thể khóa tài khoản Quản trị viên hệ thống.';
+  END IF;
+
+  UPDATE public.profiles
+  SET access_status = v_status,
+      approved_by = CASE WHEN v_status = 'APPROVED' THEN v_uid ELSE approved_by END,
+      approved_at = CASE WHEN v_status = 'APPROVED' THEN coalesce(approved_at, now()) ELSE approved_at END,
+      updated_at = now()
+  WHERE id = p_target_user_id
+  RETURNING * INTO v_updated;
+
+  RETURN v_updated;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.claim_initial_admin_if_eligible()
+RETURNS public.profiles
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_has_admin boolean;
+  v_is_owner boolean;
+  v_profile public.profiles;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Unauthorized';
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1 FROM public.profiles WHERE is_system_admin = true AND id <> v_uid
+  ) INTO v_has_admin;
+
+  SELECT EXISTS (
+    SELECT 1 FROM public.household_members WHERE user_id = v_uid AND role = 'OWNER'
+  ) INTO v_is_owner;
+
+  IF NOT v_has_admin OR v_is_owner THEN
+    UPDATE public.profiles
+    SET is_system_admin = true,
+        access_status = 'APPROVED',
+        approved_by = coalesce(approved_by, v_uid),
+        approved_at = coalesce(approved_at, now()),
+        updated_at = now()
+    WHERE id = v_uid
+    RETURNING * INTO v_profile;
+    RETURN v_profile;
+  END IF;
+
+  SELECT * INTO v_profile FROM public.profiles WHERE id = v_uid LIMIT 1;
+  RETURN v_profile;
+END;
+$$;
+
 -- ============================================================================
 -- 6. OPTIMISTIC CONCURRENCY TRIGGER FOR JSONB SUB-APP TABLES
 -- ============================================================================
@@ -741,7 +1047,7 @@ CREATE TRIGGER trg_bump_revision_interior_studios
   FOR EACH ROW EXECUTE FUNCTION public.bump_jsonb_revision();
 
 -- ============================================================================
--- 7. ROW LEVEL SECURITY (RLS) — STRICTLY SCOPED TO AUTHENTICATED
+-- 7. ROW LEVEL SECURITY (RLS) — STRICTLY SCOPED TO APPROVED AUTHENTICATED USERS
 -- ============================================================================
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
@@ -766,8 +1072,13 @@ CREATE POLICY profiles_select_same_household ON public.profiles
   USING (
     auth.uid() = id
     OR (
-      household_id IS NOT NULL
+      public.is_approved_user()
+      AND household_id IS NOT NULL
       AND household_id = public.current_user_household_id()
+    )
+    OR (
+      public.is_approved_user()
+      AND public.current_user_is_system_admin()
     )
   );
 
@@ -778,6 +1089,10 @@ CREATE POLICY profiles_insert_self ON public.profiles
     auth.uid() = id
     AND household_id IS NULL
     AND role IS NULL
+    AND access_status = 'PENDING'
+    AND is_system_admin = false
+    AND approved_by IS NULL
+    AND approved_at IS NULL
   );
 
 DROP POLICY IF EXISTS profiles_update_self_safe ON public.profiles;
@@ -788,6 +1103,10 @@ CREATE POLICY profiles_update_self_safe ON public.profiles
     auth.uid() = id
     AND household_id IS NOT DISTINCT FROM public.current_user_household_id()
     AND role IS NOT DISTINCT FROM public.current_user_household_role()
+    AND access_status IS NOT DISTINCT FROM public.current_user_access_status()
+    AND is_system_admin IS NOT DISTINCT FROM public.current_user_is_system_admin()
+    AND approved_by IS NOT DISTINCT FROM public.current_user_approved_by()
+    AND approved_at IS NOT DISTINCT FROM public.current_user_approved_at()
   );
 
 DROP POLICY IF EXISTS households_member_select ON public.households;
@@ -799,13 +1118,15 @@ DROP POLICY IF EXISTS households_owner_update ON public.households;
 CREATE POLICY households_owner_update ON public.households
   FOR UPDATE TO authenticated
   USING (
-    EXISTS (
+    public.is_approved_user()
+    AND EXISTS (
       SELECT 1 FROM public.household_members hm
       WHERE hm.household_id = id AND hm.user_id = auth.uid() AND hm.role = 'OWNER'
     )
   )
   WITH CHECK (
-    EXISTS (
+    public.is_approved_user()
+    AND EXISTS (
       SELECT 1 FROM public.household_members hm
       WHERE hm.household_id = id AND hm.user_id = auth.uid() AND hm.role = 'OWNER'
     )
@@ -873,16 +1194,32 @@ REVOKE ALL ON FUNCTION public.join_household_by_code(text, text, text) FROM PUBL
 REVOKE ALL ON FUNCTION public.regenerate_invite_code(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.leave_household(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.is_household_member(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.is_approved_user() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.current_user_household_id() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.current_user_household_role() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.current_user_access_status() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.current_user_is_system_admin() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.current_user_approved_by() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.current_user_approved_at() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.admin_list_access_requests() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.admin_set_user_access_status(uuid, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.claim_initial_admin_if_eligible() FROM PUBLIC, anon;
 
 GRANT EXECUTE ON FUNCTION public.create_household(text, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.join_household_by_code(text, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.regenerate_invite_code(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.leave_household(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.is_household_member(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_approved_user() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.current_user_household_id() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.current_user_household_role() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.current_user_access_status() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.current_user_is_system_admin() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.current_user_approved_by() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.current_user_approved_at() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_list_access_requests() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_set_user_access_status(uuid, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_initial_admin_if_eligible() TO authenticated;
 
 -- ============================================================================
 -- 9. SUPABASE REALTIME PUBLICATION & REPLICA IDENTITY FULL

@@ -18,16 +18,15 @@ import {
   formatVNDMasked,
 } from "@/lib/formatters";
 import {
+  getPlannedDisbursementSummary,
   getTodayIsoDate,
   hasPinkBook5PctEnabled,
-  isRealBidvProfileSynced,
   MAX_MORTGAGE_TERM_MONTHS,
   MAX_MORTGAGE_TERM_YEARS,
   MortgageScheduleSummary,
   SkyOneTabSpecificMetrics,
 } from "@/lib/mortgageEngine";
 import { MortgageContract } from "@/types/finance";
-import { SKYONE_A12A07_VERIFIED_FACTS } from "@/system_context";
 
 interface SkyOneContractTabProps {
   contract: MortgageContract;
@@ -78,7 +77,13 @@ export function SkyOneContractTab({
   }, [contract, isFormUnlocked, isDirty]);
 
   const pinkBookEnabled = hasPinkBook5PctEnabled(contract);
-  const syncedWithA12A07 = isRealBidvProfileSynced(contract);
+  const plannedSummary = getPlannedDisbursementSummary(contract);
+  const maintenanceFee2Pct = Math.round(contract.propertyValue * 0.02);
+  const pinkBook5PctAmount = Math.round(contract.propertyValue * 0.05);
+  const tranche2BaseAmount = Math.max(
+    0,
+    plannedSummary.totalAmount - (pinkBookEnabled ? pinkBook5PctAmount : 0)
+  );
 
   const updateDraftField = <K extends keyof MortgageContract>(
     key: K,
@@ -150,73 +155,9 @@ export function SkyOneContractTab({
     );
   };
 
-  const facts = SKYONE_A12A07_VERIFIED_FACTS;
-
   return (
-    <div className="space-y-5">
-      {/* Contract Terms 4-KPI Strip */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
-            <span>Tỷ lệ đã giải ngân</span>
-            <span className="text-[11px] font-bold text-blue-700 dark:text-blue-400 tabular-nums">
-              {formatShortVNDMasked(contract.loanAmount, isPrivacyMode)} /{" "}
-              {formatShortVNDMasked(tabMetrics.creditLimit, isPrivacyMode)}
-            </span>
-          </div>
-          <p className="text-lg sm:text-xl font-black text-[#1E3A8A] dark:text-blue-300 tabular-nums">
-            {tabMetrics.disbursedRatioPct}% hạn mức
-          </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            Chờ Đợt 2: {formatShortVNDMasked(tabMetrics.remainingCreditHeadroom, isPrivacyMode)}
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
-            <span>Chuẩn tính lãi &amp; Ngày thu</span>
-            <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 tabular-nums">
-              Ngày {contract.paymentDayOfMonth}
-            </span>
-          </div>
-          <p className="text-lg sm:text-xl font-black text-[#0F172A] dark:text-slate-100 tabular-nums">
-            {contract.interestBasis === "THIRTY_360" ? "30 / 360" : "Actual / 365"}
-          </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            Giải ngân đầu: {formatDateVN(contract.disbursementDate)} · {contract.termMonths} tháng
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
-            <span>Ưu đãi cố định còn lại</span>
-            <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-              {contract.fixedInterestRate.toFixed(2)}%/năm
-            </span>
-          </div>
-          <p className="text-lg sm:text-xl font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
-            {schedule.remainingFixedMonths}/{contract.fixedRateMonths} tháng
-          </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Giai đoạn: {schedule.currentStage === "FIXED" ? "Ưu đãi cố định" : "Thả nổi"}
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
-            <span>Lãi thả nổi dự kiến</span>
-            <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300">Sau ưu đãi</span>
-          </div>
-          <p className="text-lg sm:text-xl font-black text-amber-700 dark:text-amber-300 tabular-nums">
-            {(contract.floatingBaseRate + contract.floatingSpread).toFixed(2)}%/năm
-          </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            Cơ sở {contract.floatingBaseRate.toFixed(2)}% + Biên độ {contract.floatingSpread.toFixed(2)}%
-          </p>
-        </div>
-      </section>
-
-      {/* LEGAL DOSSIER & BIDV DISBURSEMENT PROGRESS (A.12A.07) */}
+    <div className="space-y-6">
+      {/* LEGAL DOSSIER & BIDV DISBURSEMENT PROGRESS */}
       <section className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-5 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-start gap-2.5 min-w-0">
@@ -225,10 +166,10 @@ export function SkyOneContractTab({
             </div>
             <div className="min-w-0">
               <h3 className="text-sm sm:text-base font-bold text-[#172B4D] dark:text-slate-100">
-                Hồ sơ Pháp lý HĐMB &amp; Tiến độ Giải ngân BIDV
+                Hồ sơ Hợp đồng Mua bán &amp; Tiến độ Giải ngân
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {facts.property.unitDisplayLabel} · {facts.property.developerName}
+                {contract.unitCode || "Căn hộ"} · {contract.projectName}
               </p>
             </div>
           </div>
@@ -240,106 +181,59 @@ export function SkyOneContractTab({
             className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>
-              {syncedWithA12A07
-                ? "Khôi phục chuẩn HĐMB A.12A.07"
-                : "Nạp chuẩn HĐMB A.12A.07 & BIDV"}
-            </span>
+            <span>Đặt lại thông số hợp đồng</span>
           </button>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 text-xs">
-          {/* Left: HDMB Pricing + 5 Self-Funded Tranches */}
+          {/* Left: HDMB Pricing Summary */}
           <div className="lg:col-span-6 space-y-4">
             <div className="space-y-2">
               <h4 className="font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                 <Building2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                <span>Cấu trúc giá bán theo Điều 3 HĐMB</span>
+                <span>Cấu trúc giá trị Hợp đồng &amp; Vốn đối ứng</span>
               </h4>
               <dl className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200/80 dark:border-slate-800 rounded-lg px-3.5 tabular-nums">
-                <div className="py-2 flex justify-between gap-2">
-                  <dt className="text-slate-500 dark:text-slate-400">Giá bán chưa VAT</dt>
-                  <dd className="font-semibold text-slate-800 dark:text-slate-200">
-                    {formatVNDMasked(facts.pricing.priceBeforeVat, isPrivacyMode)}
-                  </dd>
-                </div>
-                <div className="py-2 flex justify-between gap-2">
-                  <dt className="text-slate-500 dark:text-slate-400">Thuế GTGT (VAT tạm tính)</dt>
-                  <dd className="font-semibold text-slate-800 dark:text-slate-200">
-                    {formatVNDMasked(facts.pricing.vatEstimated, isPrivacyMode)}
-                  </dd>
-                </div>
                 <div className="py-2 flex justify-between gap-2">
                   <dt className="font-bold text-slate-800 dark:text-slate-100">
                     Tổng giá trị HĐMB (gồm VAT)
                   </dt>
                   <dd className="font-black text-[#1E3A8A] dark:text-blue-300">
-                    {formatVNDMasked(facts.pricing.totalContractPriceWithVat, isPrivacyMode)}
+                    {formatVNDMasked(contract.propertyValue, isPrivacyMode)}
                   </dd>
                 </div>
                 <div className="py-2 flex justify-between gap-2">
-                  <dt className="text-slate-500 dark:text-slate-400">Kinh phí bảo trì 2% (nộp Q3/2027)</dt>
+                  <dt className="text-slate-500 dark:text-slate-400">Vốn tự có đã đóng</dt>
+                  <dd className="font-bold text-emerald-700 dark:text-emerald-400">
+                    {formatVNDMasked(contract.downPayment, isPrivacyMode)}
+                  </dd>
+                </div>
+                <div className="py-2 flex justify-between gap-2">
+                  <dt className="text-slate-500 dark:text-slate-400">Kinh phí bảo trì 2% (dự kiến)</dt>
                   <dd className="font-bold text-amber-700 dark:text-amber-300">
-                    {formatVNDMasked(facts.pricing.maintenanceFee2Pct, isPrivacyMode)}
+                    {formatVNDMasked(maintenanceFee2Pct, isPrivacyMode)}
+                  </dd>
+                </div>
+                <div className="py-2 flex justify-between gap-2">
+                  <dt className="text-slate-500 dark:text-slate-400">Đợt cuối 5% Sổ hồng</dt>
+                  <dd className="font-semibold text-slate-800 dark:text-slate-200">
+                    {formatVNDMasked(pinkBook5PctAmount, isPrivacyMode)}
                   </dd>
                 </div>
               </dl>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                Bảo lãnh: {facts.property.guaranteeBank} · {facts.property.eligibilityNotice}.
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h4 className="font-bold text-slate-700 dark:text-slate-200">
-                  5 đợt vốn tự có đã đóng (2024)
-                </h4>
-                <span className="font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                  {formatVNDMasked(facts.totalActualDownPayment, isPrivacyMode)}
-                </span>
-              </div>
-              <div className="overflow-x-auto rounded-lg border border-slate-200/80 dark:border-slate-800">
-                <table className="w-full text-left border-collapse text-[11px]">
-                  <thead>
-                    <tr className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
-                      <th className="py-2 px-3 font-semibold">Đợt</th>
-                      <th className="py-2 px-3 font-semibold">Ngày nộp</th>
-                      <th className="py-2 px-3 font-semibold">Nội dung</th>
-                      <th className="py-2 px-3 font-semibold text-right">Số tiền</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
-                    {facts.actualSelfFundedTranches2024.map((item) => (
-                      <tr key={item.tranche}>
-                        <td className="py-1.5 px-3 font-bold text-slate-700 dark:text-slate-200">
-                          Đợt {item.tranche}
-                        </td>
-                        <td className="py-1.5 px-3 text-slate-600 dark:text-slate-300">
-                          {formatDateVN(item.date)}
-                        </td>
-                        <td className="py-1.5 px-3 text-slate-600 dark:text-slate-300">
-                          {item.label}
-                        </td>
-                        <td className="py-1.5 px-3 text-right font-bold text-slate-800 dark:text-slate-100">
-                          {formatVNDMasked(item.amount, isPrivacyMode)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
             </div>
           </div>
 
-          {/* Right: BIDV Disbursement Tranches + 5% Pink Book Toggle */}
+          {/* Right: Bank Disbursement Tranches + 5% Pink Book Toggle */}
           <div className="lg:col-span-6 space-y-4">
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h4 className="font-bold text-slate-700 dark:text-slate-200">
-                  Tiến độ giải ngân BIDV (TK ****{facts.bidvLoan.accountMasked.slice(-4)})
+                  Tiến độ giải ngân {contract.bankName}
+                  {contract.accountNumber ? ` (TK ****${contract.accountNumber.slice(-4)})` : ""}
                 </h4>
                 <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
-                  Trần thông báo: {formatShortVNDMasked(facts.bidvLoan.noticeLetterMaxCeiling, isPrivacyMode)}
+                  Hạn mức: {formatShortVNDMasked(tabMetrics.creditLimit, isPrivacyMode)}
                 </span>
               </div>
 
@@ -347,28 +241,29 @@ export function SkyOneContractTab({
                 <div className="p-3 rounded-lg bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/70 flex items-center justify-between gap-3">
                   <div>
                     <p className="font-bold text-slate-900 dark:text-slate-100">
-                      Đợt 1 · Đã giải ngân ({formatDateVN(facts.bidvLoan.disbursementDate)})
+                      Đợt 1 · Đã giải ngân ({formatDateVN(contract.disbursementDate)})
                     </p>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
-                      Gốc đều 3,056tr/tháng · 3 kỳ đầu + 12 kỳ sao kê → Dư nợ 662,23tr
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 tabular-nums">
+                      Đã trả {formatShortVNDMasked(schedule.totalPrincipalPaid, isPrivacyMode)} gốc qua{" "}
+                      {schedule.paidCount} kỳ · Dư nợ {formatShortVNDMasked(schedule.remainingBalance, isPrivacyMode)}
                     </p>
                   </div>
                   <span className="font-black text-emerald-700 dark:text-emerald-300 tabular-nums whitespace-nowrap">
-                    {formatVNDMasked(facts.bidvLoan.tranche1DisbursedAmount, isPrivacyMode)}
+                    {formatVNDMasked(contract.loanAmount, isPrivacyMode)}
                   </span>
                 </div>
 
                 <div className="p-3 rounded-lg bg-blue-50/50 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-800/70 flex items-center justify-between gap-3">
                   <div>
                     <p className="font-bold text-slate-900 dark:text-slate-100">
-                      Đợt 2 · Kế hoạch bàn giao (Quý III/2027 · Kỳ #{facts.bidvLoan.tranche2PlannedAfterPeriod})
+                      Đợt 2 · Kế hoạch bàn giao (Kỳ #{plannedSummary.primaryPeriod})
                     </p>
                     <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
                       Tự động cộng vào dư nợ trên Lịch trả nợ, Biểu đồ &amp; Cố vấn
                     </p>
                   </div>
                   <span className="font-black text-[#1E3A8A] dark:text-blue-300 tabular-nums whitespace-nowrap">
-                    +{formatVNDMasked(facts.bidvLoan.tranche2PlannedAmount, isPrivacyMode)}
+                    +{formatVNDMasked(tranche2BaseAmount, isPrivacyMode)}
                   </span>
                 </div>
 
@@ -377,12 +272,12 @@ export function SkyOneContractTab({
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-bold text-slate-900 dark:text-slate-100">
-                        Mốc 5% nhận Sổ hồng ({formatVNDMasked(facts.bidvLoan.pinkBook5PctAmount, isPrivacyMode)})
+                        Mốc 5% nhận Sổ hồng ({formatVNDMasked(pinkBook5PctAmount, isPrivacyMode)})
                       </p>
                       <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
                         {pinkBookEnabled
-                          ? "Đang BẬT: gộp thêm +72,31tr vào lịch giải ngân Q3/2027 (tổng giải ngân bổ sung 465,68tr)."
-                          : "Đang TẮT: giữ riêng như khoản tiền mặt gia đình tự chuẩn bị cùng PBT 2% (tổng 101,24tr)."}
+                          ? `Đang BẬT: gộp thêm +${formatShortVNDMasked(pinkBook5PctAmount, isPrivacyMode)} vào lịch giải ngân Q3/2027.`
+                          : "Đang TẮT: giữ riêng như khoản tiền mặt gia đình tự chuẩn bị cùng PBT 2%."}
                       </p>
                     </div>
                     <button
@@ -394,7 +289,7 @@ export function SkyOneContractTab({
                         onTogglePinkBook5Pct(!pinkBookEnabled);
                         onShowToast(
                           !pinkBookEnabled
-                            ? "Đã bật gộp mốc 5% Sổ hồng (+72,31tr) vào lịch giải ngân Q3/2027."
+                            ? "Đã bật gộp mốc 5% Sổ hồng vào lịch giải ngân Q3/2027."
                             : "Đã tắt mốc 5% Sổ hồng khỏi dư nợ vay (chuyển về dự phòng tiền mặt)."
                         );
                       }}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Check,
@@ -8,11 +8,21 @@ import {
   EyeOff,
   Lock,
   Mail,
+  Plus,
   RefreshCw,
   User,
+  X,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { AuthMemberId } from "@/types/finance";
+import {
+  SavedCloudEmailEntry,
+  getRememberCloudEmailPreference,
+  loadSavedCloudEmails,
+  removeSavedCloudEmail,
+  saveRememberedCloudEmail,
+  setRememberCloudEmailPreference,
+} from "@/lib/savedCloudEmails";
 
 interface CloudAuthFormProps {
   defaultMode?: "SIGNIN" | "SIGNUP";
@@ -47,6 +57,8 @@ export function CloudAuthForm({
   const [memberSlot, setMemberSlot] = useState<AuthMemberId>(
     settings.authActiveProfile || "HUSBAND"
   );
+  const [savedEmails, setSavedEmails] = useState<SavedCloudEmailEntry[]>([]);
+  const [rememberEmail, setRememberEmail] = useState<boolean>(true);
   const [isBusy, setIsBusy] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [pendingConfirmEmail, setPendingConfirmEmail] = useState<string | null>(null);
@@ -56,6 +68,14 @@ export function CloudAuthForm({
     type: "error" | "info";
     text: string;
   } | null>(null);
+
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setSavedEmails(loadSavedCloudEmails());
+    setRememberEmail(getRememberCloudEmailPreference());
+  }, []);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -103,6 +123,9 @@ export function CloudAuthForm({
       if (mode === "SIGNIN") {
         const ok = await signInCloud(trimmedEmail, password);
         if (ok) {
+          if (rememberEmail) {
+            setSavedEmails(saveRememberedCloudEmail({ email: trimmedEmail }));
+          }
           setPassword("");
           setPendingConfirmEmail(null);
           onStatusToast?.("Đã đăng nhập Supabase Cloud.");
@@ -241,6 +264,84 @@ export function CloudAuthForm({
           </button>
         </div>
       </div>
+
+      {mode === "SIGNIN" && savedEmails.length > 0 && (
+        <div
+          className="space-y-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-[#DCE4EE] dark:border-slate-700"
+          data-testid="saved-cloud-emails-chooser"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+              Chọn nhanh Email đã dùng trên thiết bị (bắt buộc nhập mật khẩu)
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {savedEmails.map((entry) => {
+              const isSelected = email.trim().toLowerCase() === entry.email;
+              return (
+                <div
+                  key={entry.email}
+                  className={`inline-flex items-center rounded-xl border text-xs transition-colors max-w-full ${
+                    isSelected
+                      ? "bg-blue-50 dark:bg-blue-950/70 border-blue-500 text-blue-800 dark:text-blue-200"
+                      : "bg-white dark:bg-slate-900 border-[#DCE4EE] dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-blue-400"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmail(entry.email);
+                      setPassword("");
+                      clearCloudError();
+                      setLocalMessage(null);
+                      window.setTimeout(() => passwordInputRef.current?.focus(), 0);
+                    }}
+                    className="px-2.5 py-1.5 text-left min-w-0 cursor-pointer"
+                  >
+                    <span className="font-bold block truncate max-w-[200px]">
+                      {entry.email}
+                    </span>
+                    {(entry.displayName || entry.householdName) && (
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate max-w-[200px]">
+                        {[entry.displayName, entry.householdName].filter(Boolean).join(" · ")}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Xóa email ${entry.email} khỏi danh sách gợi ý`}
+                    onClick={() => {
+                      setSavedEmails(removeSavedCloudEmail(entry.email));
+                      if (email.trim().toLowerCase() === entry.email) {
+                        setEmail("");
+                        setPassword("");
+                      }
+                    }}
+                    className="pr-2 pl-1 py-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => {
+                setEmail("");
+                setPassword("");
+                clearCloudError();
+                setLocalMessage(null);
+                window.setTimeout(() => emailInputRef.current?.focus(), 0);
+              }}
+              className="px-2.5 py-1.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Dùng Email khác</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {cloudError && (
         <div
@@ -450,6 +551,7 @@ export function CloudAuthForm({
             <div className="relative">
               <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                ref={emailInputRef}
                 id="cloud-auth-email"
                 type="email"
                 required
@@ -472,6 +574,7 @@ export function CloudAuthForm({
             <div className="relative">
               <Lock className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                ref={passwordInputRef}
                 id="cloud-auth-password"
                 type={showPassword ? "text" : "password"}
                 required
@@ -497,6 +600,20 @@ export function CloudAuthForm({
             </div>
           </div>
         </div>
+
+        <label className="inline-flex items-center gap-2 text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={rememberEmail}
+            onChange={(e) => {
+              const checked = e.target.checked;
+              setRememberEmail(checked);
+              setRememberCloudEmailPreference(checked);
+            }}
+            className="rounded accent-blue-600 w-3.5 h-3.5"
+          />
+          <span>Ghi nhớ Email trên máy này (luôn yêu cầu nhập lại mật khẩu)</span>
+        </label>
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <button

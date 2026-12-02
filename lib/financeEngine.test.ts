@@ -12,10 +12,13 @@ import {
   resolveCategorySlugToId,
 } from "./financeEngine";
 import { DEFAULT_CATEGORIES } from "@/constants/defaultCategories";
-import { DEFAULT_ACCOUNTS, DEFAULT_TRANSACTIONS } from "@/constants/mockData";
+import {
+  DEFAULT_ACCOUNTS,
+  DEFAULT_TRANSACTIONS,
+  createTestGoldPortfolio,
+  createTestSkyOneLoan,
+} from "@/constants/testFixtures";
 import { recalculateAccountBalances } from "./storage";
-import { createDefaultSkyOneLoan } from "./mortgageEngine";
-import { createDefaultGoldPortfolio } from "./goldEngine";
 import { Account, DebtItem, InvestmentItem, Transaction } from "@/types/finance";
 
 test("calculateDaysRemainingInMonth computes dynamic days for active & historical months", () => {
@@ -245,7 +248,7 @@ test("computeUnifiedHouseholdNetWorth aggregates 4 sub-apps and deduplicates leg
     },
   ];
 
-  const goldPortfolio = createDefaultGoldPortfolio();
+  const goldPortfolio = createTestGoldPortfolio();
   goldPortfolio.lots = [
     {
       id: "lot_test_1",
@@ -263,7 +266,7 @@ test("computeUnifiedHouseholdNetWorth aggregates 4 sub-apps and deduplicates leg
       updatedAt: "2026-06-01T00:00:00Z",
     },
   ];
-  const skyoneLoan = createDefaultSkyOneLoan();
+  const skyoneLoan = createTestSkyOneLoan();
 
   const nw = computeUnifiedHouseholdNetWorth({
     accounts,

@@ -6,6 +6,7 @@ import { HandoverChecklistItem, HandoverChecklistStatus } from "@/types/finance"
 
 interface SnagListPrintPortalProps {
   apartmentCode: string;
+  ownerLabel?: string;
   targetHandoverDate?: string;
   items: HandoverChecklistItem[];
   photoMap: Record<string, string | null>;
@@ -28,6 +29,7 @@ const STATUS_PRINT_LABEL: Record<HandoverChecklistStatus, string> = {
 
 export function SnagListPrintPortal({
   apartmentCode,
+  ownerLabel,
   targetHandoverDate,
   items,
   photoMap,
@@ -108,7 +110,8 @@ export function SnagListPrintPortal({
               Căn hộ {apartmentCode}
             </h1>
             <p className="text-xs text-slate-600 mt-1">
-              Mốc bàn giao dự kiến: <strong>{targetHandoverDate || "2027-08-31"}</strong> · Chủ căn hộ: Anh Chuột &amp; Bé Mèo
+              Mốc bàn giao dự kiến: <strong>{targetHandoverDate || "2027-08-31"}</strong> · Chủ căn hộ:{" "}
+              {ownerLabel || "Chủ sở hữu căn hộ"}
             </p>
           </div>
           <div className="text-right text-xs tabular-nums shrink-0">

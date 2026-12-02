@@ -50,7 +50,7 @@ const SCOPE_TABS: { id: GuideFilter; label: string }[] = [
 ];
 
 export function GuideView({ initialSubApp, embeddedMode = false }: GuideViewProps = {}) {
-  const { activeApp } = useFinance();
+  const { activeApp, settings } = useFinance();
 
   const defaultFilter: GuideFilter = useMemo(() => {
     if (initialSubApp) return initialSubApp;
@@ -75,7 +75,7 @@ export function GuideView({ initialSubApp, embeddedMode = false }: GuideViewProp
         scope: "FINANCE",
         scopeLabel: "HOME MONI",
         badgeClass: "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300",
-        title: "Cơ chế quản lý tài chính Tổ Ấm (Anh Chuột & Bé Mèo)",
+        title: "Cơ chế quản lý tài chính Tổ Ấm (Vợ & Chồng)",
         icon: Users,
         content: (
           <div className="space-y-3 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -91,7 +91,7 @@ export function GuideView({ initialSubApp, embeddedMode = false }: GuideViewProp
               <li>
                 <strong>Bộ lọc góc nhìn (TopBar / Mobile Drawer):</strong> Chọn{" "}
                 <strong>Chung</strong> để xem bức tranh tổ ấm, hoặc chọn{" "}
-                <strong>Anh Chuột</strong> / <strong>Bé Mèo</strong> để lọc riêng ví và chi tiêu.
+                <strong>{settings.husbandName}</strong> / <strong>{settings.wifeName}</strong> để lọc riêng ví và chi tiêu.
               </li>
               <li>
                 <strong>Phân loại mục đích:</strong> Chọn <strong>Chung gia đình</strong> (tiền nhà,
@@ -107,16 +107,15 @@ export function GuideView({ initialSubApp, embeddedMode = false }: GuideViewProp
         scope: "FINANCE",
         scopeLabel: "HOME MONI",
         badgeClass: "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300",
-        title: "Kỷ luật 2 thẻ tín dụng BIDV Credit (50tr & 20tr) & 6 ví gia đình",
+        title: "Kỷ luật thẻ tín dụng & ví tài khoản gia đình",
         icon: CreditCard,
         content: (
           <div className="space-y-3 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
                 <strong>Ngưỡng an toàn tín dụng:</strong> Giữ tỷ lệ sử dụng dưới{" "}
-                <strong className="tabular-nums">30%</strong> (tối đa{" "}
-                <strong className="tabular-nums">15tr</strong> thẻ Chuột và{" "}
-                <strong className="tabular-nums">6tr</strong> thẻ Mèo), tránh vượt ngưỡng{" "}
+                <strong className="tabular-nums">30%</strong> hạn mức từng thẻ (của{" "}
+                <strong>{settings.husbandName}</strong> và <strong>{settings.wifeName}</strong>), tránh vượt ngưỡng{" "}
                 <strong className="tabular-nums">70%</strong> gây áp lực cuối kỳ.
               </li>
               <li>
@@ -155,7 +154,7 @@ export function GuideView({ initialSubApp, embeddedMode = false }: GuideViewProp
         scope: "SKYONE",
         scopeLabel: "SKYONE LOAN",
         badgeClass: "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300",
-        title: "Quản trị khoản vay căn hộ Phú Đông SKYONE A.12A.07 (BIDV)",
+        title: "Quản trị khoản vay căn hộ Phú Đông SKYONE (BIDV)",
         icon: Building2,
         content: (
           <div className="space-y-3 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -253,7 +252,7 @@ export function GuideView({ initialSubApp, embeddedMode = false }: GuideViewProp
           <div className="space-y-3 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
-                <strong>2 phương án căn A.12A.07:</strong> Chuyển nhanh giữa{" "}
+                <strong>2 phương án bố trí căn hộ:</strong> Chuyển nhanh giữa{" "}
                 <strong>PA-A (Phòng Ngủ 2 Linh Hoạt)</strong> và{" "}
                 <strong>PA-B (Dual Growth Studio 2 bàn PC/Laptop)</strong> ngay trên mặt bằng 1:1.
               </li>
@@ -365,7 +364,7 @@ export function GuideView({ initialSubApp, embeddedMode = false }: GuideViewProp
         ),
       },
     ],
-    []
+    [settings.husbandName, settings.wifeName]
   );
 
   const visibleSections = useMemo(

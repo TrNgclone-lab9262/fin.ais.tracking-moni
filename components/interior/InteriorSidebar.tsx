@@ -71,7 +71,7 @@ export function InteriorSidebar() {
         },
         {
           id: "CHECKLIST",
-          label: "Nghiệm Thu A.12A.07",
+          label: "Nghiệm Thu Bàn Giao",
           icon: CheckSquare,
           isActive: interiorTab === "CHECKLIST",
           onClick: () => setInteriorTab("CHECKLIST"),
@@ -130,7 +130,7 @@ export function InteriorSidebar() {
     <UnifiedSidebar
       appId="INTERIOR"
       brandTitle="SKYONE STUDIO"
-      brandSubtitle="Nội thất 3D · A.12A.07 (51m²)"
+      brandSubtitle={`Nội thất 3D · ${interiorStudio.apartmentCode || "51m²"}`}
       liveMetricCard={liveMetricCard}
       groups={groups}
       bridges={bridges}

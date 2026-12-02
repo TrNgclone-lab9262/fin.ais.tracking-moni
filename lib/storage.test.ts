@@ -3,17 +3,27 @@ import assert from 'node:assert/strict';
 import {
   recalculateAccountBalances,
   buildSyncBundleJson,
+  escapeCsvCell,
   parseSyncBundleText,
   previewMergeDiff,
   mergeFinanceData,
+  setActiveStorageScope,
+  getActiveStorageScope,
+  getScopedStorageKey,
+  loadStoredDataV3,
+  saveStoredDataV3,
+  purgeUserScopedStorage,
+  STORAGE_KEY_V3,
   StoredAppStateV3,
 } from './storage';
 import { Account, Transaction } from '@/types/finance';
 import { DEFAULT_CATEGORIES } from '@/constants/defaultCategories';
-import { DEFAULT_SETTINGS } from '@/constants/mockData';
-import { createDefaultSkyOneLoan } from './mortgageEngine';
-import { createDefaultGoldPortfolio } from './goldEngine';
-import { createDefaultInteriorStudio } from './interiorFloorplan';
+import {
+  DEFAULT_SETTINGS,
+  createTestGoldPortfolio,
+  createTestInteriorStudio,
+  createTestSkyOneLoan,
+} from '@/constants/testFixtures';
 import { mapDbToGoldPortfolio } from './supabaseMappers';
 
 test('recalculateAccountBalances calculates bank and credit card balances accurately', () => {
@@ -117,9 +127,9 @@ function createBaseState(): StoredAppStateV3 {
         webauthnCredentialId: 'cred_local',
       },
     },
-    skyoneLoan: createDefaultSkyOneLoan('2026-11-13'),
-    goldPortfolio: createDefaultGoldPortfolio(),
-    interiorStudio: createDefaultInteriorStudio(),
+    skyoneLoan: createTestSkyOneLoan('2026-11-13'),
+    goldPortfolio: createTestGoldPortfolio(),
+    interiorStudio: createTestInteriorStudio(),
   };
 }
 
@@ -497,7 +507,7 @@ test('mergeFinanceData merges 2-device Interior BOQ payments[] tranches without 
                 date: '2026-11-18',
                 accountId: 'acc_h',
                 memberId: 'HUSBAND' as const,
-                note: 'Anh Chuột đặt cọc xưởng gỗ',
+                note: 'TV1 đặt cọc xưởng gỗ',
               },
             ],
           }
@@ -520,7 +530,7 @@ test('mergeFinanceData merges 2-device Interior BOQ payments[] tranches without 
                 date: '2026-11-20',
                 accountId: 'acc_h',
                 memberId: 'WIFE' as const,
-                note: 'Bé Mèo thanh toán đợt giao mộc',
+                note: 'TV2 thanh toán đợt giao mộc',
               },
             ],
           }
@@ -540,5 +550,102 @@ test('mergeFinanceData merges 2-device Interior BOQ payments[] tranches without 
   assert.ok(paymentIds.has('pay_deposit_husband'));
   assert.ok(paymentIds.has('pay_delivery_wife'));
 });
+
+test('escapeCsvCell vô hiệu hóa công thức Excel/Sheets và giữ nguyên nội dung an toàn', () => {
+  assert.equal(escapeCsvCell('=cmd|"/C calc"!A0'), '"\'=cmd|""/C calc""!A0"');
+  assert.equal(escapeCsvCell('+1+2'), '"\'+1+2"');
+  assert.equal(escapeCsvCell('-2*3'), '"\'-2*3"');
+  assert.equal(escapeCsvCell('@SUM(A1:A2)'), '"\'@SUM(A1:A2)"');
+  assert.equal(escapeCsvCell('  =HYPERLINK("http://evil")'), '"\'  =HYPERLINK(""http://evil"")"');
+  assert.equal(escapeCsvCell('\t=1+1'), '"\'\t=1+1"');
+  assert.equal(escapeCsvCell('Mua rau ở "CoopMart"'), '"Mua rau ở ""CoopMart"""');
+});
+
+test('parseSyncBundleText loại bỏ khóa __proto__/constructor gây prototype pollution', () => {
+  const base = createBaseState();
+  const safeJson = buildSyncBundleJson(base);
+  // Inject a malicious __proto__ key into raw JSON string
+  const injected = safeJson.replace('"version": "4.0",', '"version": "4.0", "__proto__": { "polluted": true },');
+  const parsed = parseSyncBundleText(injected);
+  assert.equal(parsed.success, true, parsed.error);
+  assert.equal(({} as Record<string, unknown>).polluted, undefined);
+});
+
+test('scoped localStorage partitioning isolates users/households and purgeUserScopedStorage preserves saved email chooser', () => {
+  const store = new Map<string, string>();
+  const mockLocalStorage = {
+    get length() {
+      return store.size;
+    },
+    key(idx: number) {
+      return Array.from(store.keys())[idx] ?? null;
+    },
+    getItem(k: string) {
+      return store.get(k) ?? null;
+    },
+    setItem(k: string, v: string) {
+      store.set(k, v);
+    },
+    removeItem(k: string) {
+      store.delete(k);
+    },
+    clear() {
+      store.clear();
+    },
+  };
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window?: unknown }).window = { localStorage: mockLocalStorage };
+
+  try {
+    // 1. Unscoped: must NOT read global legacy keys and returns empty state
+    store.set(STORAGE_KEY_V3, JSON.stringify(createBaseState()));
+    setActiveStorageScope(null);
+    assert.equal(getActiveStorageScope(), null);
+    assert.equal(getScopedStorageKey(STORAGE_KEY_V3), null);
+    const unscopedState = loadStoredDataV3();
+    assert.equal(unscopedState.accounts.length, 0);
+    assert.equal(unscopedState.transactions.length, 0);
+
+    // 2. Save state under userA/hh1 vs userB/hh2 -> completely isolated
+    const stateA = createBaseState();
+    stateA.accounts[0].name = 'Ví Tổ ấm A';
+    setActiveStorageScope({ userId: 'userA', householdId: 'hh1' });
+    assert.equal(saveStoredDataV3(stateA), true);
+
+    const stateB = createBaseState();
+    stateB.accounts[0].name = 'Ví Tổ ấm B';
+    setActiveStorageScope({ userId: 'userB', householdId: 'hh2' });
+    assert.equal(saveStoredDataV3(stateB), true);
+
+    setActiveStorageScope({ userId: 'userA', householdId: 'hh1' });
+    assert.equal(loadStoredDataV3().accounts[0]?.name, 'Ví Tổ ấm A');
+
+    setActiveStorageScope({ userId: 'userB', householdId: 'hh2' });
+    assert.equal(loadStoredDataV3().accounts[0]?.name, 'Ví Tổ ấm B');
+
+    // 3. Preserve non-sensitive saved emails while purging userA + legacy keys
+    store.set('HOME_MONI_SAVED_CLOUD_EMAILS_V1', '[{"email":"a@example.com","lastSignedInAt":"2026-11-22T00:00:00Z"}]');
+    store.set('HOME_MONI_OUTBOX_V1::userA::hh1', '[]');
+    store.set('HOME_MONI_OUTBOX_V1::userB::hh2', '[]');
+
+    purgeUserScopedStorage('userA');
+
+    assert.equal(store.has(STORAGE_KEY_V3), false);
+    assert.equal(store.has(`${STORAGE_KEY_V3}::userA::hh1`), false);
+    assert.equal(store.has('HOME_MONI_OUTBOX_V1::userA::hh1'), false);
+    assert.equal(store.has(`${STORAGE_KEY_V3}::userB::hh2`), true);
+    assert.equal(store.has('HOME_MONI_OUTBOX_V1::userB::hh2'), true);
+    assert.equal(store.has('HOME_MONI_SAVED_CLOUD_EMAILS_V1'), true);
+  } finally {
+    setActiveStorageScope(null);
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
 
 

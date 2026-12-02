@@ -47,6 +47,7 @@ import {
   InteriorArchTarget,
   InteriorInteractionMode,
 } from "@/lib/three/interiorSceneController";
+import { useProtectedAssetUrl } from "@/lib/protectedAssets";
 
 interface Interior2DBlueprintProps {
   scenario: InteriorDesignScenario;
@@ -156,6 +157,14 @@ export function Interior2DBlueprint({
   const [toolMode, setToolMode] = useState<CadToolMode>("SELECT");
   const [newMepKind, setNewMepKind] = useState<InteriorMepPointKind>("OUTLET_DOUBLE");
   const [selectedMepId, setSelectedMepId] = useState<string | null>(null);
+
+  const cadAsset = useProtectedAssetUrl("image_25391d5d.png", underlay === "CAD_A2");
+  const topRenderAsset = useProtectedAssetUrl(
+    "mat-bang-noi-that-2D_6b5776c8.jpg",
+    underlay === "TOP_RENDER"
+  );
+  const underlayBlobUrl =
+    underlay === "CAD_A2" ? cadAsset.url : underlay === "TOP_RENDER" ? topRenderAsset.url : null;
 
   // Zoom & Pan (viewBox centered)
   const [zoom, setZoom] = useState<number>(1);
@@ -903,14 +912,10 @@ export function Interior2DBlueprint({
             );
           })}
 
-          {/* Optional Underlay Reference Image */}
-          {underlay !== "NONE" && (
+          {/* Optional Underlay Reference Image (Authenticated Blob URL) */}
+          {underlay !== "NONE" && underlayBlobUrl && (
             <image
-              href={
-                underlay === "CAD_A2"
-                  ? "/assets/aistudio/image_25391d5d.png"
-                  : "/assets/aistudio/mat-bang-noi-that-2D_6b5776c8.jpg"
-              }
+              href={underlayBlobUrl}
               x={PAD - 16}
               y={PAD - 14}
               width={SKYONE_A2_BOUNDS.totalWidth * SCALE + 32}

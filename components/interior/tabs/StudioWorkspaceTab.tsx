@@ -1085,7 +1085,7 @@ export function StudioWorkspaceTab({
           <div className="shrink-0 h-12 px-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 overflow-x-auto">
             <div className="flex items-center gap-2 shrink-0">
               <span className="text-xs font-black text-slate-900 dark:text-white whitespace-nowrap">
-                SKYONE A.12A.07 · {activeScenario.shortLabel}
+                SKYONE STUDIO · {activeScenario.shortLabel}
               </span>
               <span className="hidden md:inline text-xs font-bold text-teal-700 dark:text-teal-300 tabular-nums">
                 ({formatShortVNDMasked(activeBoq.grandTotalWithContingency, isPrivacyMode)})

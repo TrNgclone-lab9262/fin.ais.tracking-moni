@@ -32,19 +32,16 @@ import {
   formatDateVN,
 } from "@/lib/formatters";
 import {
-  REAL_BIDV_SKYONE_SNAPSHOT,
   SkyOneDtiStatus,
   analyzeSkyOneStrategy,
   calculateFamilyMonthlyIncome,
   generateMortgageSchedule,
   getPlannedDisbursementSummary,
   hasPinkBook5PctEnabled,
-  isRealBidvProfileSynced,
 } from "@/lib/mortgageEngine";
 import { SkyOneTermReductionPanel } from "@/components/skyone/SkyOneTermReductionPanel";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { computeResponsiveXAxisInterval } from "@/lib/viewport";
-import { SKYONE_A12A07_VERIFIED_FACTS } from "@/system_context";
 
 function getDtiStatusMeta(status: SkyOneDtiStatus): {
   label: string;
@@ -76,26 +73,6 @@ function getDtiStatusMeta(status: SkyOneDtiStatus): {
   };
 }
 
-const TRANCHE_PRESETS = [
-  { label: "Không vay thêm", amount: 0 },
-  {
-    label: "+393,4tr (Đợt 2 Q3/2027)",
-    amount: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.tranche2PlannedAmount,
-  },
-  {
-    label: "+465,7tr (Đợt 2 + 5% Sổ hồng)",
-    amount:
-      SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.tranche2PlannedAmount +
-      SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.pinkBook5PctAmount,
-  },
-  {
-    label: "+538tr (Chạm trần 1,246 tỷ)",
-    amount:
-      SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.noticeLetterMaxCeiling -
-      SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.tranche1DisbursedAmount,
-  },
-];
-
 const FLOATING_RATE_PRESETS = [8.5, 9.5, 10.0, 11.0];
 
 export function SkyOneAdvisorView({
@@ -113,13 +90,12 @@ export function SkyOneAdvisorView({
     selectedMonth,
     themeMode,
     isPrivacyMode,
-    updateSkyOneContract,
     toggleSkyOnePinkBook5Pct,
+    updateSkyOneContract,
   } = useFinance();
 
   const isDark = themeMode === "dark";
   const { isMobile } = useResponsive();
-  const isSyncedWithRealBidv = isRealBidvProfileSynced(skyoneLoan);
   const pinkBookEnabled = hasPinkBook5PctEnabled(skyoneLoan);
   const plannedSummary = useMemo(
     () => getPlannedDisbursementSummary(skyoneLoan),
@@ -132,25 +108,51 @@ export function SkyOneAdvisorView({
     [transactions, selectedMonth]
   );
 
-  // Interactive Strategy Parameters grounded in verified HDMB A.12A.07 + BIDV Loan Notice
+  const maintenanceFee2Pct = Math.round(skyoneLoan.propertyValue * 0.02);
+  const pinkBook5PctAmount = Math.round(skyoneLoan.propertyValue * 0.05);
+  const handoverAndPinkBookCashNeed = maintenanceFee2Pct + pinkBook5PctAmount;
+  const tranche2BaseAmount = Math.max(
+    0,
+    plannedSummary.totalAmount - (pinkBookEnabled ? pinkBook5PctAmount : 0)
+  );
+  const maxRemainingHeadroom = Math.max(
+    0,
+    (skyoneLoan.creditLimit ?? skyoneLoan.loanAmount) - skyoneLoan.loanAmount
+  );
+
+  const tranchePresets = useMemo(
+    () => [
+      { label: "Không vay thêm", amount: 0 },
+      {
+        label: "Đợt 2 bàn giao",
+        amount: tranche2BaseAmount,
+      },
+      {
+        label: "Đợt 2 + 5% Sổ hồng",
+        amount: tranche2BaseAmount + pinkBook5PctAmount,
+      },
+      {
+        label: "Chạm trần hạn mức",
+        amount: maxRemainingHeadroom,
+      },
+    ],
+    [tranche2BaseAmount, pinkBook5PctAmount, maxRemainingHeadroom]
+  );
+
+  // Interactive Strategy Parameters grounded in live contract state
   const [nextTrancheAmount, setNextTrancheAmount] = useState<number>(
-    plannedSummary.totalAmount > 0
-      ? plannedSummary.totalAmount
-      : SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.tranche2PlannedAmount
+    plannedSummary.totalAmount
   );
   const [nextTranchePeriod, setNextTranchePeriod] = useState<number>(
-    SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.tranche2PlannedAfterPeriod
-  ); // Tháng 08/2027 (Quý III/2027 bàn giao căn A.12A.07)
+    plannedSummary.primaryPeriod || 24
+  );
   const [projectedFloatingRate, setProjectedFloatingRate] = useState<number>(10.0);
   const [safeYieldRate, setSafeYieldRate] = useState<number>(6.2);
 
   // Sync nextTrancheAmount whenever the shared 5% Pink Book contract toggle changes
   useEffect(() => {
-    const syncedTotal =
-      SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.tranche2PlannedAmount +
-      (pinkBookEnabled ? SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.pinkBook5PctAmount : 0);
-    setNextTrancheAmount(syncedTotal);
-  }, [pinkBookEnabled]);
+    setNextTrancheAmount(plannedSummary.totalAmount);
+  }, [plannedSummary.totalAmount]);
 
   // Default buffer contribution anchored to family monthly surplus (safe 40% of surplus or 8tr)
   const defaultContribution = useMemo(() => {
@@ -231,7 +233,7 @@ export function SkyOneAdvisorView({
               {skyoneLoan.bankName}
               {skyoneLoan.accountNumber ? ` · TK nguồn ****${skyoneLoan.accountNumber.slice(-4)}` : ""}
               <span aria-hidden="true"> · </span>
-              Căn {SKYONE_A12A07_VERIFIED_FACTS.property.unitCode}
+              {skyoneLoan.unitCode || "Căn hộ"}
               <span aria-hidden="true"> · </span>
               Ưu đãi {skyoneLoan.fixedInterestRate}% đến{" "}
               {formatDateVN(strategy.fixedEndDate)}
@@ -241,17 +243,17 @@ export function SkyOneAdvisorView({
             <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
               Mốc tiền mặt bàn giao Q3/2027 (HĐMB): PBT 2%{" "}
               <strong className="text-slate-700 dark:text-slate-200">
-                {formatVNDMasked(SKYONE_A12A07_VERIFIED_FACTS.pricing.maintenanceFee2Pct, isPrivacyMode)}
+                {formatVNDMasked(maintenanceFee2Pct, isPrivacyMode)}
               </strong>
               <span aria-hidden="true"> · </span>
               5% nhận Sổ hồng{" "}
               <strong className="text-slate-700 dark:text-slate-200">
-                {formatVNDMasked(SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.pinkBook5PctAmount, isPrivacyMode)}
+                {formatVNDMasked(pinkBook5PctAmount, isPrivacyMode)}
               </strong>
               <span aria-hidden="true"> · </span>
               Tổng chuẩn bị{" "}
               <strong className="text-indigo-700 dark:text-indigo-300">
-                {formatVNDMasked(SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.handoverAndPinkBookCashNeed, isPrivacyMode)}
+                {formatVNDMasked(handoverAndPinkBookCashNeed, isPrivacyMode)}
               </strong>
             </p>
           </div>
@@ -280,20 +282,19 @@ export function SkyOneAdvisorView({
         <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-0.5 min-w-0">
             <p className="text-xs font-extrabold text-[#0F172A] dark:text-slate-100">
-              Tính gộp mốc 5% nhận Sổ hồng (+{formatShortVNDMasked(SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.pinkBook5PctAmount, isPrivacyMode)}) vào dư nợ vay Q3/2027
+              Tính gộp mốc 5% nhận Sổ hồng (+{formatShortVNDMasked(pinkBook5PctAmount, isPrivacyMode)}) vào dư nợ vay Q3/2027
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
               {pinkBookEnabled
                 ? `Đang bật: Tổng giải ngân dự kiến Q3/2027 là ${formatVNDMasked(
-                    SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.tranche2PlannedAmount +
-                      SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.pinkBook5PctAmount,
+                    tranche2BaseAmount + pinkBook5PctAmount,
                     isPrivacyMode
                   )} (Đợt 2 + 5% Sổ hồng), đồng bộ trực tiếp với tab Hợp đồng & Lịch trả nợ.`
                 : `Đang tắt (mặc định): Trả 5% Sổ hồng (${formatVNDMasked(
-                    SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.pinkBook5PctAmount,
+                    pinkBook5PctAmount,
                     isPrivacyMode
-                  )}) bằng tiền mặt tự có; BIDV chỉ giải ngân Đợt 2 đúng ${formatVNDMasked(
-                    SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.tranche2PlannedAmount,
+                  )}) bằng tiền mặt tự có; giải ngân Đợt 2 ${formatVNDMasked(
+                    tranche2BaseAmount,
                     isPrivacyMode
                   )}.`}
             </p>
@@ -343,63 +344,44 @@ export function SkyOneAdvisorView({
           </div>
         )}
 
-        {!isSyncedWithRealBidv ? (
-          <div className="p-3.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-              <p className="leading-relaxed">
-                Hồ sơ đang lưu khác với bộ chuẩn HĐMB A.12A.07 &amp; sao kê BIDV ({" "}
-                <strong className="tabular-nums">662.226.194 VND</strong>, lãi{" "}
-                <strong className="tabular-nums">5,5%/năm</strong>, 15 kỳ đã trả). Mở tab{" "}
-                <strong>Hợp đồng &amp; HĐMB</strong> nếu bạn muốn nạp lại hồ sơ chuẩn.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSkyoneTab("CONTRACT")}
-              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Mở tab Hợp đồng
-            </button>
+        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+          <div>
+            <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1">
+              <BadgeCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>Đã trả ({schedule.paidCount} kỳ · {schedule.verifiedCount} xác thực)</span>
+            </span>
+            <span className="font-extrabold text-[#0F172A] dark:text-slate-100 tabular-nums mt-0.5 block">
+              {formatVNDMasked(schedule.totalPrincipalPaid + schedule.totalInterestPaid, isPrivacyMode)}
+            </span>
           </div>
-        ) : (
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-            <div>
-              <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                <BadgeCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>Đã xác thực ({schedule.verifiedCount} kỳ sao kê)</span>
-              </span>
-              <span className="font-extrabold text-[#0F172A] dark:text-slate-100 tabular-nums mt-0.5 block">
-                {formatVNDMasked(REAL_BIDV_SKYONE_SNAPSHOT.verifiedTotalCashPaid12M, isPrivacyMode)}
-              </span>
-            </div>
-            <div>
-              <span className="text-slate-500 dark:text-slate-400 block">
-                Tổng gốc đã trả (15 kỳ)
-              </span>
-              <span className="font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums mt-0.5 block">
-                {formatVNDMasked(REAL_BIDV_SKYONE_SNAPSHOT.verifiedPaidPrincipal15M, isPrivacyMode)}
-              </span>
-            </div>
-            <div>
-              <span className="text-slate-500 dark:text-slate-400 block">
-                Hồ sơ BIDV · Hạn mức
-              </span>
-              <span className="font-extrabold text-slate-800 dark:text-slate-200 tabular-nums mt-0.5 block">
-                TK ****{REAL_BIDV_SKYONE_SNAPSHOT.accountNumber.slice(-4)} · 5,5% / 36T
-              </span>
-            </div>
-            <div>
-              <span className="text-slate-500 dark:text-slate-400 block">
-                Kỳ tiếp theo · Tháng 12/2026
-              </span>
-              <span className="font-extrabold text-indigo-700 dark:text-indigo-300 tabular-nums mt-0.5 block">
-                {formatDateVN(REAL_BIDV_SKYONE_SNAPSHOT.nextDueDate)} ·{" "}
-                {formatShortVNDMasked(strategy.currentMonthlyPayment, isPrivacyMode)}
-              </span>
-            </div>
+          <div>
+            <span className="text-slate-500 dark:text-slate-400 block">
+              Tổng gốc đã trả
+            </span>
+            <span className="font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums mt-0.5 block">
+              {formatVNDMasked(schedule.totalPrincipalPaid, isPrivacyMode)}
+            </span>
           </div>
-        )}
+          <div>
+            <span className="text-slate-500 dark:text-slate-400 block">
+              Hồ sơ ngân hàng · Ưu đãi
+            </span>
+            <span className="font-extrabold text-slate-800 dark:text-slate-200 tabular-nums mt-0.5 block">
+              {skyoneLoan.accountNumber ? `TK ****${skyoneLoan.accountNumber.slice(-4)} · ` : ""}
+              {skyoneLoan.fixedInterestRate}% / {skyoneLoan.fixedRateMonths}T
+            </span>
+          </div>
+          <div>
+            <span className="text-slate-500 dark:text-slate-400 block">
+              Kỳ tiếp theo
+            </span>
+            <span className="font-extrabold text-indigo-700 dark:text-indigo-300 tabular-nums mt-0.5 block">
+              {schedule.nextUnpaidInstallment
+                ? `${formatDateVN(schedule.nextUnpaidInstallment.dueDate)} · ${formatShortVNDMasked(strategy.currentMonthlyPayment, isPrivacyMode)}`
+                : "Đã tất toán"}
+            </span>
+          </div>
+        </div>
       </section>
 
       {/* 2. 4-KPI QUANTITATIVE DIAGNOSIS STRIP */}
@@ -723,7 +705,7 @@ export function SkyOneAdvisorView({
               className="w-full accent-indigo-600 cursor-pointer"
             />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-              {TRANCHE_PRESETS.map((preset) => (
+              {tranchePresets.map((preset) => (
                 <button
                   key={preset.label}
                   type="button"

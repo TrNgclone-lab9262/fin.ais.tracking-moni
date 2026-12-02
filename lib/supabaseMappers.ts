@@ -505,8 +505,8 @@ export function mapDbToSharedSettings(row: DbHouseholdSettings): SharedHousehold
     themeColor: (row.theme_color as ThemeColor) || "blue",
     currency: "VND",
     notificationsEnabled: Boolean(row.notifications_enabled),
-    husbandName: row.husband_name || "Anh Chuột",
-    wifeName: row.wife_name || "Bé Mèo",
+    husbandName: row.husband_name || "Thành viên 1",
+    wifeName: row.wife_name || "Thành viên 2",
     sharedSplitRatioHusband: Number(row.shared_split_ratio_husband) || 50,
   };
 }

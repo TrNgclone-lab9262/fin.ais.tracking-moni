@@ -80,7 +80,7 @@ export function SkyOnePrepaymentTab({
     [contract, prepayAmount, effectiveAfterPeriod, prepayStrategy, prepayDate]
   );
 
-  // Strategic A.12A.07 execution milestones
+  // Strategic execution milestones
   const milestonePresets = useMemo(
     () => [
       {
@@ -234,7 +234,7 @@ export function SkyOnePrepaymentTab({
             </div>
           </div>
 
-          {/* A.12A.07 Strategic Timing Selector */}
+          {/* Strategic Timing Selector */}
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs">
               <label className="font-bold text-slate-700 dark:text-slate-200">

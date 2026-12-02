@@ -8,7 +8,6 @@ import {
   MortgageStage,
   Transaction,
 } from "@/types/finance";
-import { SKYONE_A12A07_VERIFIED_FACTS } from "@/system_context";
 
 export const MAX_MORTGAGE_TERM_YEARS = 30;
 export const MAX_MORTGAGE_TERM_MONTHS = MAX_MORTGAGE_TERM_YEARS * 12;
@@ -805,8 +804,8 @@ export function calculateFamilyMonthlyIncome(
   const monthTotals = Array.from(byMonth.values()).filter((v) => v > 0);
   if (monthTotals.length === 0) {
     return {
-      monthlyIncome: 50_000_000,
-      sourceLabel: "Ước tính mặc định gia đình (chưa có dữ liệu thu)",
+      monthlyIncome: 0,
+      sourceLabel: "Chưa có dữ liệu thu nhập gia đình",
     };
   }
 
@@ -1081,84 +1080,7 @@ export function calculateSkyOneTabMetrics(
 
 export const SKYONE_TRANCHE2_ID = "skyone_tranche2_q3_2027";
 export const SKYONE_PINKBOOK_5PCT_ID = "skyone_pinkbook_5pct_q3_2027";
-export const SKYONE_SHORT_UNIT_LABEL = "Căn hộ A.12A.07";
-
-export const REAL_BIDV_SKYONE_SNAPSHOT = {
-  accountNumber: "8866102943",
-  branchName: "PGD Nguyễn Đình Chiểu · 181 Nguyễn Đình Chiểu, TP.HCM",
-  unitCode: SKYONE_A12A07_VERIFIED_FACTS.property.unitCode,
-  shortUnitLabel: SKYONE_SHORT_UNIT_LABEL,
-  propertyValueHdmb: SKYONE_A12A07_VERIFIED_FACTS.pricing.totalContractPriceWithVat,
-  maintenanceFee2Pct: SKYONE_A12A07_VERIFIED_FACTS.pricing.maintenanceFee2Pct,
-  downPaymentActual5Tranches: SKYONE_A12A07_VERIFIED_FACTS.totalActualDownPayment,
-  tranche1DisbursedAmount: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.tranche1DisbursedAmount,
-  tranche2PlannedAmount: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.tranche2PlannedAmount,
-  tranche2PlannedAfterPeriod: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.tranche2PlannedAfterPeriod,
-  tranche2PlannedDate: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.tranche2PlannedDate,
-  pinkBook5PctAmount: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.pinkBook5PctAmount,
-  openingBalanceBeforeDec2025: 698_898_194,
-  verifiedRemainingBalanceNov2026: 662_226_194,
-  initial3PeriodsPrincipal: 9_168_000,
-  verifiedPaidPrincipal12M: 36_672_000,
-  verifiedPaidPrincipal15M: 45_840_000,
-  verifiedPaidInterest12M: 37_501_005,
-  verifiedTotalCashPaid12M: 74_173_005,
-  fixedInterestRate: 5.5,
-  fixedRateMonths: 36,
-  monthlyPrincipal: 3_056_000,
-  creditLimit: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.totalPlannedDisbursementCap,
-  noticeLetterMaxCeiling: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.noticeLetterMaxCeiling,
-  verifiedInstallmentsCount: 12,
-  firstVerifiedPeriod: 4,
-  lastVerifiedPeriod: 15,
-  nextDuePeriod: 16,
-  nextDueDate: "2026-12-10",
-  fixedEndDate: "2028-08-10",
-} as const;
-
-export const VERIFIED_BIDV_PAID_RECORDS: MortgagePaidInstallmentRecord[] = [
-  // 3 kỳ gốc đều 3.056.000đ sau giải ngân Đợt 1 (708.066.194 đ - 9.168.000 đ = 698.898.194 đ đầu kỳ #4)
-  {
-    period: 1,
-    paidAt: "2025-09-10",
-    paidPrincipal: 3_056_000,
-    paidInterest: 0,
-    appliedRate: 5.5,
-    isVerified: false,
-    note: "Kỳ #1 sau giải ngân Đợt 1 (26/08/2025 · Gốc cố định 3.056.000đ/tháng)",
-  },
-  {
-    period: 2,
-    paidAt: "2025-10-10",
-    paidPrincipal: 3_056_000,
-    paidInterest: 0,
-    appliedRate: 5.5,
-    isVerified: false,
-    note: "Kỳ #2 sau giải ngân Đợt 1 (Gốc cố định 3.056.000đ/tháng)",
-  },
-  {
-    period: 3,
-    paidAt: "2025-11-10",
-    paidPrincipal: 3_056_000,
-    paidInterest: 0,
-    appliedRate: 5.5,
-    isVerified: false,
-    note: "Kỳ #3 sau giải ngân Đợt 1 · Dư nợ chuyển sang kỳ #4: 698.898.194 đ",
-  },
-  // 12 kỳ sao kê BIDV SmartBanking thực tế từ 10/12/2025 đến 10/11/2026
-  { period: 4, paidAt: "2025-12-10", paidPrincipal: 3_056_000, paidInterest: 3_159_403, appliedRate: 5.5, isVerified: true, verifiedSource: "BIDV SmartBanking · TK 8866102943", note: "Sao kê BIDV TK 8866102943 · Gốc cố định 3.056.000 đ" },
-  { period: 5, paidAt: "2026-01-12", paidPrincipal: 3_056_000, paidInterest: 3_460_146, appliedRate: 5.5, isVerified: true, verifiedSource: "BIDV SmartBanking · TK 8866102943", note: "Sao kê BIDV TK 8866102943 · Gốc cố định 3.056.000 đ" },
-  { period: 6, paidAt: "2026-02-10", paidPrincipal: 3_056_000, paidInterest: 3_027_381, appliedRate: 5.5, isVerified: true, verifiedSource: "BIDV SmartBanking · TK 8866102943", note: "Sao kê BIDV TK 8866102943 · Gốc cố định 3.056.000 đ" },
-  { period: 7, paidAt: "2026-03-10", paidPrincipal: 3_056_000, paidInterest: 2_910_095, appliedRate: 5.5, isVerified: true, verifiedSource: "BIDV SmartBanking · TK 8866102943", note: "Sao kê BIDV TK 8866102943 · Gốc cố định 3.056.000 đ" },
-  { period: 8, paidAt: "2026-04-11", paidPrincipal: 3_056_000, paidInterest: 3_194_351, appliedRate: 5.5, isVerified: true, verifiedSource: "BIDV SmartBanking · TK 8866102943", note: "Sao kê BIDV TK 8866102943 · Gốc cố định 3.056.000 đ" },
-  { period: 9, paidAt: "2026-05-11", paidPrincipal: 3_056_000, paidInterest: 3_193_800, appliedRate: 5.5, isVerified: true, verifiedSource: "BIDV SmartBanking · TK 8866102943", note: "Sao kê BIDV TK 8866102943 · Gốc cố định 3.056.000 đ" },
-  { period: 10, paidAt: "2026-06-10", paidPrincipal: 3_056_000, paidInterest: 3_076_514, appliedRate: 5.5, isVerified: true, verifiedSource: "BIDV SmartBanking · TK 8866102943", note: "Sao kê BIDV TK 8866102943 · Gốc cố định 3.056.000 đ" },
-  { period: 11, paidAt: "2026-07-10", paidPrincipal: 3_056_000, paidInterest: 3_062_699, appliedRate: 5.5, isVerified: true, verifiedSource: "BIDV SmartBanking · TK 8866102943", note: "Sao kê BIDV TK 8866102943 · Gốc cố định 3.056.000 đ" },
-  { period: 12, paidAt: "2026-08-10", paidPrincipal: 3_056_000, paidInterest: 3_150_514, appliedRate: 5.5, isVerified: true, verifiedSource: "BIDV SmartBanking · TK 8866102943", note: "Sao kê BIDV TK 8866102943 · Gốc cố định 3.056.000 đ" },
-  { period: 13, paidAt: "2026-09-10", paidPrincipal: 3_056_000, paidInterest: 3_136_239, appliedRate: 5.5, isVerified: true, verifiedSource: "BIDV SmartBanking · TK 8866102943", note: "Sao kê BIDV TK 8866102943 · Gốc cố định 3.056.000 đ" },
-  { period: 14, paidAt: "2026-10-12", paidPrincipal: 3_056_000, paidInterest: 3_222_671, appliedRate: 5.5, isVerified: true, verifiedSource: "BIDV SmartBanking · TK 8866102943", note: "Sao kê BIDV TK 8866102943 · Gốc cố định 3.056.000 đ" },
-  { period: 15, paidAt: "2026-11-10", paidPrincipal: 3_056_000, paidInterest: 2_907_192, appliedRate: 5.5, isVerified: true, verifiedSource: "BIDV SmartBanking · TK 8866102943", note: "Sao kê BIDV TK 8866102943 · Dư nợ sau kỳ: 662.226.194 đ" },
-];
+export const SKYONE_SHORT_UNIT_LABEL = "Chưa thiết lập";
 
 export function hasPinkBook5PctEnabled(contract: MortgageContract): boolean {
   return (contract.plannedDisbursements || []).some(
@@ -1168,23 +1090,28 @@ export function hasPinkBook5PctEnabled(contract: MortgageContract): boolean {
 
 export function togglePinkBook5PctDisbursement(
   contract: MortgageContract,
-  enabled?: boolean
+  enabled?: boolean,
+  override?: { afterPeriod?: number; date?: string; amount?: number }
 ): MortgageContract {
   const currentlyEnabled = hasPinkBook5PctEnabled(contract);
   const nextEnabled = enabled !== undefined ? enabled : !currentlyEnabled;
   const existing = (contract.plannedDisbursements || []).filter(
     (d) => d.id !== SKYONE_PINKBOOK_5PCT_ID
   );
+  const tranche2 = existing.find((d) => d.id === SKYONE_TRANCHE2_ID) || existing[0];
+  const computed5PctAmount =
+    override?.amount ??
+    (contract.propertyValue > 0 ? Math.round((contract.propertyValue / 1.088) * 0.05) : 0);
 
   const nextDisbursements = nextEnabled
     ? [
         ...existing,
         {
           id: SKYONE_PINKBOOK_5PCT_ID,
-          afterPeriod: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.tranche2PlannedAfterPeriod,
-          date: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.tranche2PlannedDate,
-          amount: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.pinkBook5PctAmount,
-          note: "Giải ngân bổ sung 5% nhận Giấy chứng nhận QSHNƠ (Sổ hồng · Q3/2027)",
+          afterPeriod: override?.afterPeriod ?? tranche2?.afterPeriod ?? 24,
+          date: override?.date ?? tranche2?.date ?? "2027-08-10",
+          amount: computed5PctAmount,
+          note: "Giải ngân bổ sung 5% nhận Giấy chứng nhận QSHNƠ (Sổ hồng)",
         },
       ]
     : existing;
@@ -1206,10 +1133,7 @@ export function getPlannedDisbursementSummary(contract: MortgageContract): {
   const totalAmount = list.reduce((sum, item) => sum + Math.max(0, item.amount), 0);
   const tranche2 = list.find((d) => d.id === SKYONE_TRANCHE2_ID);
   const pinkBook = list.find((d) => d.id === SKYONE_PINKBOOK_5PCT_ID);
-  const primaryPeriod =
-    tranche2?.afterPeriod ??
-    list[0]?.afterPeriod ??
-    SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.tranche2PlannedAfterPeriod;
+  const primaryPeriod = tranche2?.afterPeriod ?? list[0]?.afterPeriod ?? 24;
 
   return {
     totalAmount,
@@ -1221,32 +1145,10 @@ export function getPlannedDisbursementSummary(contract: MortgageContract): {
 }
 
 export function isRealBidvProfileSynced(contract: MortgageContract): boolean {
-  const verifiedPeriods = new Set(
-    contract.paidRecords.filter((r) => r.isVerified).map((r) => r.period)
-  );
-  let hasAll12Verified = true;
-  for (let p = 4; p <= 15; p++) {
-    if (!verifiedPeriods.has(p)) {
-      hasAll12Verified = false;
-      break;
-    }
-  }
-  const hasInitial3Principals = [1, 2, 3].every((p) => {
-    const rec = contract.paidRecords.find((r) => r.period === p);
-    return Boolean(rec && rec.paidPrincipal > 0);
-  });
-
-  return (
-    contract.accountNumber === REAL_BIDV_SKYONE_SNAPSHOT.accountNumber &&
-    contract.disbursementDate === "2025-08-26" &&
-    contract.loanAmount === REAL_BIDV_SKYONE_SNAPSHOT.tranche1DisbursedAmount &&
-    contract.propertyValue === REAL_BIDV_SKYONE_SNAPSHOT.propertyValueHdmb &&
-    contract.downPayment === REAL_BIDV_SKYONE_SNAPSHOT.downPaymentActual5Tranches &&
-    contract.fixedRateMonths === 36 &&
-    Math.abs(contract.fixedInterestRate - 5.5) < 0.01 &&
-    contract.paidRecords.length >= 15 &&
-    hasInitial3Principals &&
-    hasAll12Verified
+  return Boolean(
+    contract.accountNumber &&
+      contract.loanAmount > 0 &&
+      contract.paidRecords.some((r) => r.isVerified)
   );
 }
 
@@ -1255,100 +1157,9 @@ export function reconcileBidvSkyOneContract(
   referenceDate: string = getTodayIsoDate()
 ): { contract: MortgageContract; didAutoSync: boolean } {
   if (!contract) {
-    return { contract: createDefaultSkyOneLoan(referenceDate), didAutoSync: true };
+    return { contract: createDefaultSkyOneLoan(referenceDate), didAutoSync: false };
   }
-
-  // Bảo toàn tuyệt đối các chỉnh sửa dòng tiền thủ công hoặc trạng thái đang mở điều chỉnh
-  const hasManualCashflowAdjustments =
-    (contract.periodOverrides && contract.periodOverrides.length > 0) ||
-    contract.cashflowLocked === false;
-  if (hasManualCashflowAdjustments) {
-    // Vẫn rút gọn nhãn hiển thị dài cũ nếu trùng chính xác chuỗi dài A.12A.07 trước đây
-    if (contract.unitCode === SKYONE_A12A07_VERIFIED_FACTS.property.unitDisplayLabel) {
-      return {
-        contract: { ...contract, unitCode: SKYONE_SHORT_UNIT_LABEL },
-        didAutoSync: false,
-      };
-    }
-    return { contract, didAutoSync: false };
-  }
-
-  const isLegacyMockDefault =
-    contract.id === "skyone_apartment_loan" &&
-    ((contract.loanAmount === 1_505_000_000 &&
-      Math.abs(contract.fixedInterestRate - 6.8) < 0.01 &&
-      contract.disbursementDate === "2025-11-15") ||
-      (!contract.accountNumber &&
-        contract.disbursementDate === "2025-11-15" &&
-        contract.paidRecords.length <= 3));
-
-  const isLegacyEstimatedSkyOneProperty =
-    contract.accountNumber === REAL_BIDV_SKYONE_SNAPSHOT.accountNumber &&
-    contract.propertyValue === 2_150_000_000 &&
-    contract.downPayment === 645_000_000 &&
-    contract.unitCode.includes("68m²");
-
-  const isLegacyZeroInitialPeriodsProfile =
-    contract.accountNumber === REAL_BIDV_SKYONE_SNAPSHOT.accountNumber &&
-    (contract.loanAmount === 698_898_193 ||
-      contract.loanAmount === REAL_BIDV_SKYONE_SNAPSHOT.openingBalanceBeforeDec2025) &&
-    contract.paidRecords.some((r) => r.period === 1 && r.paidPrincipal === 0);
-
-  const isLegacyPeriod1RoundingProfile =
-    contract.accountNumber === REAL_BIDV_SKYONE_SNAPSHOT.accountNumber &&
-    contract.paidRecords.some((r) => r.period === 1 && r.paidPrincipal === 3_056_001);
-
-  const hasLongUnitCodeLabel =
-    contract.accountNumber === REAL_BIDV_SKYONE_SNAPSHOT.accountNumber &&
-    contract.unitCode === SKYONE_A12A07_VERIFIED_FACTS.property.unitDisplayLabel;
-
-  const isBidvUnverifiedOrIncomplete =
-    contract.accountNumber === REAL_BIDV_SKYONE_SNAPSHOT.accountNumber &&
-    (!isRealBidvProfileSynced(contract) ||
-      isLegacyEstimatedSkyOneProperty ||
-      isLegacyZeroInitialPeriodsProfile ||
-      isLegacyPeriod1RoundingProfile ||
-      hasLongUnitCodeLabel);
-
-  if (!isLegacyMockDefault && !isBidvUnverifiedOrIncomplete) {
-    return { contract, didAutoSync: false };
-  }
-
-  const base = createDefaultSkyOneLoan(referenceDate);
-  const existingByPeriod = new Map(contract.paidRecords.map((r) => [r.period, r]));
-
-  const reconciledBaseRecords = VERIFIED_BIDV_PAID_RECORDS.map((rec) => {
-    const existing = existingByPeriod.get(rec.period);
-    return existing?.linkedTransactionId
-      ? { ...rec, linkedTransactionId: existing.linkedTransactionId }
-      : rec;
-  });
-
-  // Preserve any future paid periods (>= 16) that the user may have already recorded
-  const extraFuturePaid = contract.paidRecords.filter((r) => r.period >= 16);
-  const mergedPaidRecords = [...reconciledBaseRecords, ...extraFuturePaid].sort(
-    (a, b) => a.period - b.period
-  );
-
-  const mergedPlannedDisbursements =
-    !isLegacyMockDefault &&
-    contract.plannedDisbursements &&
-    contract.plannedDisbursements.length > 0
-      ? contract.plannedDisbursements
-      : base.plannedDisbursements;
-
-  const mergedContract: MortgageContract = {
-    ...base,
-    paidRecords: mergedPaidRecords,
-    prepayments: isLegacyMockDefault ? [] : contract.prepayments,
-    rateAdjustments: isLegacyMockDefault ? [] : contract.rateAdjustments,
-    plannedDisbursements: mergedPlannedDisbursements,
-    cashflowLocked: contract.cashflowLocked ?? true,
-    periodOverrides: contract.periodOverrides || [],
-    updatedAt: `${referenceDate}T08:00:00.000Z`,
-  };
-
-  return { contract: mergedContract, didAutoSync: true };
+  return { contract, didAutoSync: false };
 }
 
 export function createDefaultSkyOneLoan(
@@ -1356,24 +1167,23 @@ export function createDefaultSkyOneLoan(
 ): MortgageContract {
   return {
     id: "skyone_apartment_loan",
-    projectName: SKYONE_A12A07_VERIFIED_FACTS.property.projectName,
+    projectName: "Hợp đồng vay mua nhà",
     unitCode: SKYONE_SHORT_UNIT_LABEL,
-    bankName: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.bankName,
-    accountNumber: REAL_BIDV_SKYONE_SNAPSHOT.accountNumber,
-    branchName: REAL_BIDV_SKYONE_SNAPSHOT.branchName,
-    propertyValue: SKYONE_A12A07_VERIFIED_FACTS.pricing.totalContractPriceWithVat,
-    currentMarketValue: SKYONE_A12A07_VERIFIED_FACTS.pricing.estimatedMarketValue,
-    downPayment: SKYONE_A12A07_VERIFIED_FACTS.totalActualDownPayment,
-    creditLimit: REAL_BIDV_SKYONE_SNAPSHOT.creditLimit,
-    loanAmount: REAL_BIDV_SKYONE_SNAPSHOT.tranche1DisbursedAmount,
+    bankName: "Chưa thiết lập",
+    accountNumber: "",
+    branchName: "",
+    propertyValue: 0,
+    currentMarketValue: 0,
+    downPayment: 0,
+    creditLimit: 0,
+    loanAmount: 0,
     termMonths: MAX_MORTGAGE_TERM_MONTHS,
-    disbursementDate: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.disbursementDate,
-    paymentDayOfMonth: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.paymentDayOfMonth,
-    fixedRateMonths: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.fixedRateMonths,
-    fixedInterestRate: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.fixedRatePercent,
+    disbursementDate: referenceDate,
+    paymentDayOfMonth: 10,
+    fixedRateMonths: 36,
+    fixedInterestRate: 5.5,
     floatingBaseRate: 6.5,
     floatingSpread: 3.5,
-    monthlyPrincipalOverride: REAL_BIDV_SKYONE_SNAPSHOT.monthlyPrincipal,
     interestBasis: "ACTUAL_365",
     prepayStrategyDefault: "REDUCE_MONTHLY",
     prepaymentPenaltyTiers: [
@@ -1383,17 +1193,9 @@ export function createDefaultSkyOneLoan(
       { fromYear: 4, toYear: MAX_MORTGAGE_TERM_YEARS, feePercent: 0 },
     ],
     rateAdjustments: [],
-    paidRecords: [...VERIFIED_BIDV_PAID_RECORDS],
+    paidRecords: [],
     prepayments: [],
-    plannedDisbursements: [
-      {
-        id: SKYONE_TRANCHE2_ID,
-        afterPeriod: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.tranche2PlannedAfterPeriod,
-        date: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.tranche2PlannedDate,
-        amount: SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.tranche2PlannedAmount,
-        note: "Giải ngân Đợt 2 (Quý III/2027 · Bàn giao căn hộ A.12A.07)",
-      },
-    ],
+    plannedDisbursements: [],
     cashflowLocked: true,
     periodOverrides: [],
     updatedAt: `${referenceDate}T08:00:00.000Z`,

@@ -37,6 +37,7 @@ import {
   upsertGoldPriceSnapshot,
   verifyGoldPortfolioIntegrity,
 } from "./goldEngine";
+import { createTestGoldPortfolio } from "@/constants/testFixtures";
 import { computeMonthsUntilHandover } from "./interiorBoqEngine";
 import {
   GoldLotSchema,
@@ -46,8 +47,12 @@ import {
   parseGoldPortfolioSafely,
 } from "./validations";
 
-test("createDefaultGoldPortfolio seeds Nhẫn 9999 holdings and Bid valuation", () => {
-  const portfolio = createDefaultGoldPortfolio();
+test("createDefaultGoldPortfolio returns zero-exposure empty portfolio while createTestGoldPortfolio seeds Nhẫn 9999 holdings", () => {
+  const emptyPortfolio = createDefaultGoldPortfolio();
+  assert.equal(emptyPortfolio.lots.length, 0);
+  assert.equal(emptyPortfolio.alerts?.length ?? 0, 0);
+
+  const portfolio = createTestGoldPortfolio();
   const metrics = computeGoldPortfolioMetrics(portfolio);
 
   assert.ok(metrics.totalRemainingChi > 0);
@@ -61,7 +66,7 @@ test("createDefaultGoldPortfolio seeds Nhẫn 9999 holdings and Bid valuation", 
 });
 
 test("allocateFifoGoldSale consumes oldest lots first and updates remaining chỉ accurately", () => {
-  const portfolio = createDefaultGoldPortfolio();
+  const portfolio = createTestGoldPortfolio();
   const totalBefore = portfolio.lots.reduce((sum, l) => sum + l.remainingChi, 0);
   const sellQty = 3;
 
@@ -83,13 +88,13 @@ test("allocateFifoGoldSale consumes oldest lots first and updates remaining ch�
 });
 
 test("allocateSpecificLotSale rejects overselling a single lot", () => {
-  const portfolio = createDefaultGoldPortfolio();
+  const portfolio = createTestGoldPortfolio();
   const res = allocateSpecificLotSale(portfolio.lots, "gold_lot_nhan_2025_09", 99);
   assert.equal(res.ok, false);
 });
 
 test("computeDomesticPremium calculates domestic vs XAU/USD spread accurately", () => {
-  const portfolio = createDefaultGoldPortfolio();
+  const portfolio = createTestGoldPortfolio();
   const res = computeDomesticPremium(portfolio.quotes.NHAN_9999, portfolio.macro);
   assert.ok(res.worldPricePerChiVnd > 7_000_000);
   assert.equal(res.domesticAskPerChiVnd, portfolio.quotes.NHAN_9999.sellPricePerChi);
@@ -100,7 +105,7 @@ test("computeDomesticPremium calculates domestic vs XAU/USD spread accurately", 
 });
 
 test("simulateGoldLiquidation calculates chỉ needed for Q3/2027 handover target", () => {
-  const portfolio = createDefaultGoldPortfolio();
+  const portfolio = createTestGoldPortfolio();
   const sim = simulateGoldLiquidation(portfolio, 45_000_000, "MIN_SPREAD_FIRST");
 
   assert.ok(sim.totalSellChi > 0);
@@ -110,7 +115,7 @@ test("simulateGoldLiquidation calculates chỉ needed for Q3/2027 handover targe
 });
 
 test("buildGoldNavHistorySeries constructs deterministic chronological NAV points and overlays daily snapshots", () => {
-  const portfolio = createDefaultGoldPortfolio();
+  const portfolio = createTestGoldPortfolio();
   const snap = createGoldPriceSnapshot(portfolio, "2026-10-01T08:00:00.000Z");
   portfolio.priceHistory = upsertGoldPriceSnapshot(portfolio.priceHistory, snap);
 
@@ -127,7 +132,7 @@ test("buildGoldNavHistorySeries constructs deterministic chronological NAV point
 });
 
 test("evaluateGoldAlerts triggers TARGET_BID_ABOVE and SPREAD_ABOVE_PCT when quotes cross thresholds", () => {
-  const portfolio = createDefaultGoldPortfolio();
+  const portfolio = createTestGoldPortfolio();
   portfolio.quotes.NHAN_9999.buyPricePerChi = 9_750_000;
   portfolio.quotes.NHAN_9999.sellPricePerChi = 9_920_000;
   portfolio.quotes.SJC_BAR.buyPricePerChi = 9_000_000;
@@ -144,7 +149,7 @@ test("evaluateGoldAlerts triggers TARGET_BID_ABOVE and SPREAD_ABOVE_PCT when quo
 });
 
 test("computeGoldVsMortgageBenchmark computes break-even rate and switches verdict cleanly", () => {
-  const portfolio = createDefaultGoldPortfolio();
+  const portfolio = createTestGoldPortfolio();
   const metrics = computeGoldPortfolioMetrics(portfolio);
 
   const holdCase = computeGoldVsMortgageBenchmark(portfolio, metrics, null, {
@@ -180,7 +185,7 @@ test("computeNetWorthAllocationGuardrail classifies UNDERWEIGHT, BALANCED, and O
 });
 
 test("allocateWacGoldSale allocates weighted-average cost basis accurately across category lots", () => {
-  const portfolio = createDefaultGoldPortfolio();
+  const portfolio = createTestGoldPortfolio();
   const metrics = computeGoldPortfolioMetrics(portfolio);
 
   const wacRes = allocateWacGoldSale(portfolio.lots, "NHAN_9999", 2.5);
@@ -191,7 +196,7 @@ test("allocateWacGoldSale allocates weighted-average cost basis accurately acros
 });
 
 test("allocateBatchGoldSale + revertGoldSaleAllocation restores lot remainingChi and status identically", () => {
-  const portfolio = createDefaultGoldPortfolio();
+  const portfolio = createTestGoldPortfolio();
   const sim = simulateGoldLiquidation(portfolio, 40_000_000, "FIFO");
   assert.ok(sim.steps.length >= 2);
 
@@ -235,7 +240,7 @@ test("allocateBatchGoldSale + revertGoldSaleAllocation restores lot remainingChi
 });
 
 test("computeGoldStressTestMatrix produces adverse, base, and bullish scenarios", () => {
-  const portfolio = createDefaultGoldPortfolio();
+  const portfolio = createTestGoldPortfolio();
   const matrix = computeGoldStressTestMatrix(portfolio);
   assert.ok(matrix.length >= 5);
   const bear = matrix.find((m) => m.xauShockPct < 0);
@@ -281,7 +286,7 @@ test("zero-double-rounding unit conversions, LY decomposition, and NaN/negative 
 });
 
 test("verifyGoldPortfolioIntegrity detects all 7 invariants and reconcileGoldPortfolioIntegrity repairs lot drift", () => {
-  const base = createDefaultGoldPortfolio();
+  const base = createTestGoldPortfolio();
   const cleanAudit = verifyGoldPortfolioIntegrity(base);
   assert.equal(cleanAudit.ok, true);
   assert.equal(cleanAudit.errorCount, 0);
@@ -339,7 +344,7 @@ test("verifyGoldPortfolioIntegrity detects all 7 invariants and reconcileGoldPor
 });
 
 test("buildGoldVaultCsvContent defends against CWE-1236 CSV formula injection and supports maskSensitive & includeSoldLots", () => {
-  const portfolio = createDefaultGoldPortfolio();
+  const portfolio = createTestGoldPortfolio();
   portfolio.lots[0].serialNumber = "=CMD|' /C calc'!A0";
   portfolio.lots[0].storeName = "+SUM(A1:A5)";
   portfolio.lots[0].invoiceNote = "-1+1";
@@ -380,7 +385,7 @@ test("buildGoldVaultCsvContent defends against CWE-1236 CSV formula injection an
 });
 
 test("GoldLotSchema normalizes null/blank strings and parseGoldPortfolioSafely recovers valid lots when 1 lot is corrupted", () => {
-  const base = createDefaultGoldPortfolio();
+  const base = createTestGoldPortfolio();
 
   // Null / whitespace-only optional fields normalize cleanly to undefined
   const normalizedLot = GoldLotSchema.parse({
@@ -455,7 +460,7 @@ test("6x6 gold unit round-trip matrix (LUONG, CHI, PHAN, LY, GRAM, TROY_OZ) pres
 });
 
 test("multi-event Ledger Conservation lifecycle (FIFO + WAC + Specific-Lot + Undo) maintains 0 errors and 0 warnings", () => {
-  let portfolio = createDefaultGoldPortfolio();
+  let portfolio = createTestGoldPortfolio();
   const baseBid = portfolio.quotes.NHAN_9999.buyPricePerChi;
 
   // 1) FIFO sale of 1.5 chỉ
@@ -542,7 +547,7 @@ test("multi-event Ledger Conservation lifecycle (FIFO + WAC + Specific-Lot + Und
 });
 
 test("GoldPriceQuoteSchema strictly rejects Bid > Ask while parseGoldPortfolioSafely & reconcile gently repair legacy quotes", () => {
-  const base = createDefaultGoldPortfolio();
+  const base = createTestGoldPortfolio();
   const invertedQuote = {
     ...base.quotes.SJC_BAR,
     buyPricePerChi: 9_850_000,
@@ -599,7 +604,7 @@ test("scaled-integer micro-chi arithmetic, roundGoldDecimal IEEE-754 edge cases,
 });
 
 test("calculateLedgerIntegrity reconciles book ledger and physical vault stocktake (MATCHED, BOOK_DRIFT, SURPLUS, SHORTAGE)", () => {
-  const base = createDefaultGoldPortfolio();
+  const base = createTestGoldPortfolio();
   const totalBookChi = sumChiExact(base.lots.map((l) => l.remainingChi));
 
   // 1) Clean book without physical counts
@@ -672,7 +677,7 @@ test("optionalTrimmedString, GoldPriceSnapshotSchema Bid<=Ask guard, and 3-layer
   assert.equal(GoldPriceSnapshotSchema.safeParse(badSnap).success, false);
 
   // Strict GoldLotSchema rejects status inconsistent with remainingChi
-  const base = createDefaultGoldPortfolio();
+  const base = createTestGoldPortfolio();
   assert.equal(
     GoldLotSchema.safeParse({
       ...base.lots[0],

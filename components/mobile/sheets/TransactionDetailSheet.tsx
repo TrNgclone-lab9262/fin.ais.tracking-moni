@@ -28,7 +28,7 @@ export function TransactionDetailSheet({
   onEdit,
   onDelete,
 }: TransactionDetailSheetProps) {
-  const { getCategoryById, getAccountById, isPrivacyMode } = useFinance();
+  const { getCategoryById, getAccountById, isPrivacyMode, settings } = useFinance();
 
   if (!isOpen || !transaction) return null;
 
@@ -123,7 +123,11 @@ export function TransactionDetailSheet({
                     : "bg-[#FDF2F8] dark:bg-pink-500/15 border border-[#FBCFE8] dark:border-pink-500/30 text-[#BE185D] dark:text-pink-300"
                 }`}
               >
-                <span>{transaction.memberId === "HUSBAND" ? "👨 Anh Chuột" : "👩 Bé Mèo"}</span>
+                <span>
+                  {transaction.memberId === "HUSBAND"
+                    ? `👨 ${settings.husbandName}`
+                    : `👩 ${settings.wifeName}`}
+                </span>
               </span>
             </div>
 

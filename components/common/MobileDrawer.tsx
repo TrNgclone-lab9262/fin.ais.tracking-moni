@@ -134,7 +134,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     { id: "STUDIO", label: "Không gian 3D & 2D", icon: Box },
     { id: "BOQ", label: "Dự toán BOQ & Mua sắm", icon: Calculator },
     { id: "READINESS", label: "Cầu Nối Nhận Nhà", icon: Wallet },
-    { id: "CHECKLIST", label: "Nghiệm Thu A.12A.07", icon: ClipboardCheck },
+    { id: "CHECKLIST", label: "Nghiệm Thu Bàn Giao", icon: ClipboardCheck },
   ];
 
   const activeNavList =

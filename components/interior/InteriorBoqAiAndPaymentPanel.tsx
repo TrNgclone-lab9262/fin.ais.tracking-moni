@@ -20,6 +20,7 @@ export function InteriorBoqAiAndPaymentPanel() {
   const {
     interiorStudio,
     accounts,
+    settings,
     isPrivacyMode,
     addInteriorExtraBoqItem,
     recordBoqPaymentToFinance,
@@ -325,8 +326,8 @@ export function InteriorBoqAiAndPaymentPanel() {
                   onChange={(e) => setPayMemberId(e.target.value as FamilyMember)}
                   className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100"
                 >
-                  <option value="HUSBAND">Anh Chuột</option>
-                  <option value="WIFE">Bé Mèo</option>
+                  <option value="HUSBAND">{settings.husbandName}</option>
+                  <option value="WIFE">{settings.wifeName}</option>
                   <option value="SHARED">Quỹ Chung</option>
                 </select>
               </div>
@@ -476,7 +477,7 @@ export function InteriorBoqAiAndPaymentPanel() {
           </div>
         ) : (
           <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30 px-4 py-5 text-center text-xs text-slate-500 dark:text-slate-400">
-            Tải ảnh chụp bảng báo giá từ xưởng mộc / điện máy (JPG, PNG, PDF) để tự động trích xuất đơn giá và so sánh với dự toán căn A.12A.07.
+            Tải ảnh chụp bảng báo giá từ xưởng mộc / điện máy (JPG, PNG, PDF) để tự động trích xuất đơn giá và so sánh với dự toán căn hộ.
           </div>
         )}
       </div>

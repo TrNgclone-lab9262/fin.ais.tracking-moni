@@ -39,7 +39,6 @@ import {
   RealEstateMetrics,
 } from "@/lib/mortgageEngine";
 import { MortgageContract } from "@/types/finance";
-import { SKYONE_A12A07_VERIFIED_FACTS } from "@/system_context";
 
 interface SkyOneOverviewTabProps {
   contract: MortgageContract;
@@ -186,12 +185,12 @@ export function SkyOneOverviewTab({
         />
       </section>
 
-      {/* A.12A.07 FUNDING PROGRESS & STRATEGY BRIDGE */}
+      {/* FUNDING PROGRESS & STRATEGY BRIDGE */}
       <section className="bg-[var(--surface)] rounded-xl border border-[var(--border-subtle)] shadow-xs p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-[var(--border-hairline)]">
           <div className="min-w-0">
             <h3 className="font-display text-sm sm:text-base font-bold text-[var(--heading)]">
-              Tiến độ nguồn vốn Căn hộ {SKYONE_A12A07_VERIFIED_FACTS.property.unitCode} &amp; Lộ trình chiến lược
+              Tiến độ nguồn vốn {contract.unitCode || "Căn hộ"} &amp; Lộ trình chiến lược
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
               HĐMB {formatVNDMasked(contract.propertyValue, isPrivacyMode)} · Hạn mức kế hoạch BIDV{" "}
@@ -260,7 +259,7 @@ export function SkyOneOverviewTab({
 
           <div className="p-3 rounded-lg bg-[var(--surface-muted)] border border-[var(--border-hairline)] space-y-1">
             <span className="text-slate-500 dark:text-slate-400 font-medium block">
-              Mốc 5% Sổ hồng ({formatShortVNDMasked(SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.pinkBook5PctAmount, isPrivacyMode)})
+              Mốc 5% Sổ hồng ({formatShortVNDMasked(Math.round(contract.propertyValue * 0.05), isPrivacyMode)})
             </span>
             <span
               className={`text-sm font-extrabold block ${

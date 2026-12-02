@@ -5,9 +5,9 @@
  * hoặc phân tích tài chính trên HOME MONI & Sub-app Phú Đông SKYONE.
  *
  * Quy ước bảo mật:
- * - Giữ nguyên mã căn hộ A.12A.07, chi nhánh ngân hàng và toàn bộ số liệu tài chính/mốc ngày.
- * - Ẩn họ tên cá nhân thực tế (dùng biệt danh trong app: Anh Chuột / Bé Mèo / Bên Mua).
- * - Che số tài khoản ngân hàng khi xuất ngữ cảnh (chỉ hiển thị 4 số cuối, VD: ****2943).
+ * - Không nhúng dữ liệu cá nhân, số tài khoản, hoặc thông số hợp đồng thực tế vào mã nguồn client.
+ * - Mọi dữ liệu gia đình thật chỉ được đồng bộ sau khi đăng nhập Cloud & được Admin phê duyệt.
+ * - Che số tài khoản ngân hàng khi xuất ngữ cảnh (chỉ hiển thị 4 số cuối, VD: ****XXXX).
  */
 
 import type {
@@ -426,42 +426,41 @@ const MORTGAGE_CONTRACT_SCHEMA: EntitySchemaSpec<MortgageContract> = {
   entityName: "MortgageContract",
   storageKey: "HOME_MONI_DATA_V4.skyoneLoan",
   primaryKey: "id",
-  summary: "Hợp đồng vay mua căn hộ Phú Đông SKYONE A.12A.07 (BIDV) kèm lịch trả nợ, trả trước hạn, giải ngân đợt 2 và dòng tiền khóa/mở.",
+  summary: "Hợp đồng vay mua bất động sản kèm lịch trả nợ, trả trước hạn, giải ngân theo tiến độ và dòng tiền khóa/mở.",
   fields: [
-    { name: "id", type: "string", required: true, description: "Định danh hợp đồng (skyone_apartment_loan)." },
-    { name: "projectName", type: "string", required: true, description: "Tên dự án (Phú Đông SKYONE)." },
-    { name: "unitCode", type: "string", required: true, description: "Mã căn & diện tích (A.12A.07 · ~51,9m² thông thủy / 55,9m² tim tường)." },
-    { name: "bankName", type: "string", required: true, description: "Ngân hàng giải ngân (BIDV · PGD Nguyễn Đình Chiểu)." },
-    { name: "accountNumber", type: "string", required: false, description: "Số tài khoản thu nợ BIDV (ẩn còn ****2943 khi xuất ngữ cảnh)." },
+    { name: "id", type: "string", required: true, description: "Định danh hợp đồng vay." },
+    { name: "projectName", type: "string", required: true, description: "Tên dự án bất động sản." },
+    { name: "unitCode", type: "string", required: true, description: "Mã căn & diện tích." },
+    { name: "bankName", type: "string", required: true, description: "Ngân hàng giải ngân." },
+    { name: "accountNumber", type: "string", required: false, description: "Số tài khoản thu nợ (ẩn còn ****XXXX khi xuất ngữ cảnh)." },
     { name: "branchName", type: "string", required: false, description: "Địa chỉ phòng giao dịch." },
-    { name: "propertyValue", type: "number", required: true, description: "Giá bán HĐMB đã gồm VAT (1.573.480.430 đ)." },
+    { name: "propertyValue", type: "number", required: true, description: "Giá bán HĐMB đã gồm VAT." },
     { name: "currentMarketValue", type: "number", required: true, description: "Giá thị trường ước tính hiện tại." },
-    { name: "downPayment", type: "number", required: true, description: "Tổng vốn tự có thực chi (323.655.950 đ qua 5 đợt 2024)." },
-    { name: "creditLimit", type: "number", required: false, description: "Tổng hạn mức giải ngân chuẩn 70% HĐMB (1.101.436.304 đ)." },
-    { name: "loanAmount", type: "number", required: true, description: "Dư nợ mở sổ lịch trả nợ trước sao kê T12/2025 (698.898.193 đ)." },
+    { name: "downPayment", type: "number", required: true, description: "Tổng vốn tự có đã góp." },
+    { name: "creditLimit", type: "number", required: false, description: "Tổng hạn mức giải ngân tối đa." },
+    { name: "loanAmount", type: "number", required: true, description: "Dư nợ giải ngân ban đầu." },
     { name: "termMonths", type: "number", required: true, description: "Thời hạn vay tối đa (trần 360 tháng / 30 năm)." },
-    { name: "disbursementDate", type: "string", required: true, description: "Ngày giải ngân gốc (2025-08-26)." },
-    { name: "paymentDayOfMonth", type: "number", required: true, description: "Ngày thu nợ hàng tháng (ngày 10)." },
-    { name: "fixedRateMonths", type: "number", required: true, description: "Số tháng ưu đãi lãi suất cố định (36 tháng đến 10/08/2028)." },
-    { name: "fixedInterestRate", type: "number", required: true, description: "Lãi suất cố định %/năm (5.5%)." },
+    { name: "disbursementDate", type: "string", required: true, description: "Ngày giải ngân gốc." },
+    { name: "paymentDayOfMonth", type: "number", required: true, description: "Ngày thu nợ hàng tháng." },
+    { name: "fixedRateMonths", type: "number", required: true, description: "Số tháng ưu đãi lãi suất cố định." },
+    { name: "fixedInterestRate", type: "number", required: true, description: "Lãi suất cố định %/năm." },
     { name: "floatingBaseRate", type: "number", required: true, description: "Lãi suất cơ sở thả nổi giả định (%/năm)." },
     { name: "floatingSpread", type: "number", required: true, description: "Biên độ thả nổi giả định (%/năm)." },
-    { name: "monthlyPrincipalOverride", type: "number", required: false, description: "Gốc trả đều hàng tháng theo sao kê BIDV (3.056.000 đ)." },
-    { name: "interestBasis", type: "'ACTUAL_365' | 'THIRTY_360'", required: false, description: "Quy ước tính lãi (BIDV áp dụng ACTUAL_365)." },
+    { name: "monthlyPrincipalOverride", type: "number", required: false, description: "Gốc trả đều hàng tháng theo sao kê (nếu có)." },
+    { name: "interestBasis", type: "'ACTUAL_365' | 'THIRTY_360'", required: false, description: "Quy ước tính lãi." },
     { name: "prepayStrategyDefault", type: "'SHORTEN_TERM' | 'REDUCE_MONTHLY'", required: true, description: "Chiến lược mặc định khi trả trước gốc." },
     { name: "prepaymentPenaltyTiers", type: "MortgagePrepaymentPenaltyTier[]", required: true, description: "Biểu phí phạt trả nợ trước hạn theo năm vay." },
     { name: "rateAdjustments", type: "MortgageRateAdjustment[]", required: true, description: "Các mốc điều chỉnh lãi suất thực tế theo kỳ." },
-    { name: "paidRecords", type: "MortgagePaidInstallmentRecord[]", required: true, description: "Danh sách kỳ đã đóng (gồm 12 kỳ isVerified = true từ sao kê BIDV)." },
+    { name: "paidRecords", type: "MortgagePaidInstallmentRecord[]", required: true, description: "Danh sách kỳ đã đóng." },
     { name: "prepayments", type: "MortgagePrepaymentEvent[]", required: true, description: "Lịch sử trả trước gốc." },
-    { name: "plannedDisbursements", type: "MortgagePlannedDisbursement[]", required: false, description: "Các đợt giải ngân tiếp theo (Đợt 2 Q3/2027: +393.370.110 đ)." },
+    { name: "plannedDisbursements", type: "MortgagePlannedDisbursement[]", required: false, description: "Các đợt giải ngân tiếp theo theo tiến độ." },
     { name: "cashflowLocked", type: "boolean", required: false, description: "Khóa/mở chế độ sửa dòng tiền thủ công từng kỳ." },
-    { name: "periodOverrides", type: "MortgagePeriodCashflowOverride[]", required: false, description: "Ghi đè gốc/lãi/lãi suất thủ công từng kỳ (được reconcile bảo toàn tuyệt đối)." },
+    { name: "periodOverrides", type: "MortgagePeriodCashflowOverride[]", required: false, description: "Ghi đè gốc/lãi/lãi suất thủ công từng kỳ." },
     { name: "updatedAt", type: "string", required: true, description: "ISO timestamp cập nhật cuối." },
   ],
   invariants: [
     "Trần thời hạn vay tối đa: MAX_MORTGAGE_TERM_YEARS = 30 (360 tháng).",
-    "12 kỳ sao kê BIDV (kỳ #4 10/12/2025 -> kỳ #15 10/11/2026) là dữ liệu xác thực cứng (isVerified = true), dư nợ sau kỳ #15 chính xác 662.226.193 đ.",
-    "reconcileBidvSkyOneContract TUYỆT ĐỐI không ghi đè nếu người dùng đã chỉnh periodOverrides hoặc đang mở cashflowLocked === false, và luôn bảo toàn các kỳ đã đóng >= 16.",
+    "Bảo toàn tuyệt đối các kỳ đã xác thực sao kê (isVerified = true) và các tùy chỉnh periodOverrides.",
     "DTI an toàn <= 30%, Cảnh báo 31–40%, Áp lực cao > 40% thu nhập gia đình.",
   ],
 };
@@ -476,8 +475,8 @@ const SETTINGS_SCHEMA: EntitySchemaSpec<AppSettings> = {
     { name: "themeMode", type: "'light' | 'dark'", required: false, description: "Chế độ sáng/tối (đồng bộ qua @custom-variant dark)." },
     { name: "currency", type: "'VND'", required: true, description: "Đơn vị tiền tệ chuẩn (VND)." },
     { name: "notificationsEnabled", type: "boolean", required: true, description: "Bật/tắt nhắc nhở nội bộ." },
-    { name: "husbandName", type: "string", required: true, description: "Biệt danh thành viên HUSBAND (mặc định: Anh Chuột)." },
-    { name: "wifeName", type: "string", required: true, description: "Biệt danh thành viên WIFE (mặc định: Bé Mèo)." },
+    { name: "husbandName", type: "string", required: true, description: "Tên hiển thị thành viên 1 (mặc định: Thành viên 1)." },
+    { name: "wifeName", type: "string", required: true, description: "Tên hiển thị thành viên 2 (mặc định: Thành viên 2)." },
     { name: "sharedSplitRatioHusband", type: "number", required: false, description: "Tỷ lệ % đóng góp quỹ chung của HUSBAND (0–100, mặc định 50)." },
     { name: "privacyMode", type: "boolean", required: false, description: "Ẩn toàn bộ số tiền trên giao diện bằng •••." },
     { name: "dismissedRecurringSuggestionKeys", type: "string[]", required: false, description: "Danh sách chữ ký gợi ý định kỳ từ lịch sử mà người dùng đã bấm Bỏ qua." },
@@ -520,8 +519,6 @@ export const SYSTEM_CONTEXT = {
     "Nhắc nhở định kỳ & Tự động ghi sổ: Nhắc trước 3 ngày đến hạn và các khoản quá hạn chưa ghi; khoản bật autoPost tự tạo giao dịch khi đến ngày và tự bỏ qua nếu tháng đó đã có giao dịch nhập tay trùng khớp.",
     "Chế độ Riêng tư & Bảo mật: Tất cả số tiền hiển thị qua formatVNDMasked / formatShortVNDMasked; tài liệu ngữ cảnh AI mặc định ẩn họ tên thật và che số tài khoản (****XXXX).",
   ],
-
-  skyoneVerifiedFacts: SKYONE_A12A07_VERIFIED_FACTS,
 } as const;
 
 export type SystemContextDefinition = typeof SYSTEM_CONTEXT;

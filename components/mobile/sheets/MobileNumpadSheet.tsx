@@ -24,7 +24,7 @@ export function MobileNumpadSheet({
   onClose,
   onSuccess,
 }: MobileNumpadSheetProps) {
-  const { accounts, categories, addTransaction, addTransactionsBatch, activePerspective } = useFinance();
+  const { accounts, categories, addTransaction, addTransactionsBatch, activePerspective, settings } = useFinance();
   const haptic = useHaptic();
 
   const [type, setType] = useState<TransactionType>("EXPENSE");
@@ -228,7 +228,7 @@ export function MobileNumpadSheet({
             }`}
           >
             <span>👨</span>
-            <span>Anh Chuột</span>
+            <span>{settings.husbandName}</span>
           </button>
 
           <button
@@ -241,7 +241,7 @@ export function MobileNumpadSheet({
             }`}
           >
             <span>👩</span>
-            <span>Bé Mèo</span>
+            <span>{settings.wifeName}</span>
           </button>
 
           <button

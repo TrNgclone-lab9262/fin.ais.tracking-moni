@@ -867,7 +867,7 @@ const sharedGltfLoader = new GLTFLoader();
 
 /**
  * Nạp file .glb / .gltf từ IndexedDB Vault và tự động chuẩn hóa kích thước về đúng W×D×H (cm),
- * căn đáy-tâm tại (0, 0, 0) để đặt chuẩn xác vào căn hộ A.12A.07.
+ * căn đáy-tâm tại (0, 0, 0) để đặt chuẩn xác vào mặt bằng căn hộ.
  */
 export async function loadCustomGlbNormalized(
   customGlbId: string,

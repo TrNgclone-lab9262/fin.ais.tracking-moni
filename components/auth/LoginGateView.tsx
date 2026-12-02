@@ -24,21 +24,24 @@ import { CloudAuthForm } from "@/components/auth/CloudAuthForm";
 import { useHaptic } from "@/src/hooks/useHaptic";
 import {
   BiometricAvailability,
+  MAX_AUTH_FAILED_ATTEMPTS,
   MemberWallpaperMap,
   checkBiometricAvailability,
+  clearAuthLockout,
   compressDeviceWallpaper,
+  getAuthLockoutState,
   getMemberAuthConfig,
   hasAnyAppPasscode,
   isValidPasscodeFormat,
   loadMemberWallpapers,
+  recordFailedAuthAttempt,
   registerMemberBiometric,
   removeMemberWallpaper,
   saveMemberWallpaper,
   verifyMemberBiometric,
 } from "@/lib/authSecurity";
 
-const MAX_FAILED_ATTEMPTS = 5;
-const LOCKOUT_SECONDS = 30;
+const LOGIN_LOCKOUT_SCOPE = "login";
 
 function getTimeGreeting(): string {
   const hour = new Date().getHours();
@@ -68,6 +71,7 @@ export function LoginGateView() {
   const {
     settings,
     hasPasscodeProtection,
+    hasAuthCredential,
     unlockWithPasscode,
     unlockWithBiometricSuccess,
     setMemberPasscode,
@@ -96,8 +100,12 @@ export function LoginGateView() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authInfo, setAuthInfo] = useState<string | null>(null);
-  const [failedCount, setFailedCount] = useState(0);
-  const [lockoutRemaining, setLockoutRemaining] = useState(0);
+  const [failedCount, setFailedCount] = useState(() =>
+    typeof window !== "undefined" ? getAuthLockoutState(LOGIN_LOCKOUT_SCOPE).failedCount : 0
+  );
+  const [lockoutRemaining, setLockoutRemaining] = useState(() =>
+    typeof window !== "undefined" ? getAuthLockoutState(LOGIN_LOCKOUT_SCOPE).remainingSeconds : 0
+  );
   const [switchPerspectiveOnUnlock, setSwitchPerspectiveOnUnlock] = useState(true);
 
   // Biometric capability
@@ -118,28 +126,32 @@ export function LoginGateView() {
   const activeWallpaper = wallpapers[selectedMember];
   const wallpaperBlur = memberConfig.wallpaperBlur ?? 4;
   const wallpaperDim = memberConfig.wallpaperDim ?? 55;
-  const isLockedMode = hasPasscodeProtection || hasAnyAppPasscode(settings);
+  const hasPasscodeConfigured = hasPasscodeProtection || hasAnyAppPasscode(settings);
+  const isLockedMode = hasAuthCredential || hasPasscodeConfigured;
   const hasBiometricRegistered = Boolean(memberConfig.webauthnCredentialId);
 
   useEffect(() => {
     setWallpapers(loadMemberWallpapers());
     void checkBiometricAvailability().then(setBioAvailability);
+    const lockState = getAuthLockoutState(LOGIN_LOCKOUT_SCOPE);
+    setFailedCount(lockState.failedCount);
+    setLockoutRemaining(lockState.remainingSeconds);
+    if (lockState.remainingSeconds > 0) {
+      setAuthError(`Nhập sai nhiều lần. Vui lòng chờ ${lockState.remainingSeconds} giây.`);
+    }
     const timer = window.setInterval(() => setNow(new Date()), 15000);
     return () => window.clearInterval(timer);
   }, []);
 
-  // Countdown cooldown khi nhập sai 5 lần
+  // Countdown cooldown bền vững qua reload khi nhập sai liên tiếp
   useEffect(() => {
     if (lockoutRemaining <= 0) return;
     const timer = window.setInterval(() => {
-      setLockoutRemaining((prev) => {
-        if (prev <= 1) {
-          setFailedCount(0);
-          setAuthError(null);
-          return 0;
-        }
-        return prev - 1;
-      });
+      const next = getAuthLockoutState(LOGIN_LOCKOUT_SCOPE);
+      setLockoutRemaining(next.remainingSeconds);
+      if (next.remainingSeconds <= 0) {
+        setAuthError(null);
+      }
     }, 1000);
     return () => window.clearInterval(timer);
   }, [lockoutRemaining]);
@@ -189,28 +201,36 @@ export function LoginGateView() {
           return;
         }
 
+        if (isLockedMode && !hasPasscodeConfigured) {
+          setAuthError("Hồ sơ đang bảo vệ bằng Face ID. Vui lòng xác thực Face ID để mở khóa.");
+          setCodeInput("");
+          return;
+        }
+
         const ok = await unlockWithPasscode(selectedMember, candidateCode);
         if (ok) {
           haptic.success();
+          clearAuthLockout(LOGIN_LOCKOUT_SCOPE);
           if (switchPerspectiveOnUnlock) {
             unlockWithBiometricSuccess(selectedMember, true);
           }
           setFailedCount(0);
+          setLockoutRemaining(0);
           setCodeInput("");
         } else {
           haptic.error();
-          const nextFailed = failedCount + 1;
-          setFailedCount(nextFailed);
+          const lockState = recordFailedAuthAttempt(LOGIN_LOCKOUT_SCOPE);
+          setFailedCount(lockState.failedCount);
+          setLockoutRemaining(lockState.remainingSeconds);
           setCodeInput("");
-          if (nextFailed >= MAX_FAILED_ATTEMPTS) {
-            setLockoutRemaining(LOCKOUT_SECONDS);
+          if (lockState.isLocked) {
             setAuthError(
-              `Nhập sai ${MAX_FAILED_ATTEMPTS} lần. Vui lòng chờ ${LOCKOUT_SECONDS} giây.`
+              `Nhập sai ${lockState.failedCount} lần. Vui lòng chờ ${lockState.remainingSeconds} giây.`
             );
           } else {
-            setAuthError(
-              `Mã Code chưa đúng (còn ${MAX_FAILED_ATTEMPTS - nextFailed} lần thử).`
-            );
+            const remainingInBatch =
+              MAX_AUTH_FAILED_ATTEMPTS - (lockState.failedCount % MAX_AUTH_FAILED_ATTEMPTS);
+            setAuthError(`Mã Code chưa đúng (còn ${remainingInBatch} lần thử trước khi tạm khóa).`);
           }
         }
       } finally {
@@ -218,7 +238,7 @@ export function LoginGateView() {
       }
     },
     [
-      failedCount,
+      hasPasscodeConfigured,
       haptic,
       isLockedMode,
       isSetupStepConfirm,
@@ -280,7 +300,7 @@ export function LoginGateView() {
 
     if (!memberConfig.webauthnCredentialId) {
       setAuthInfo(
-        `Hồ sơ ${memberName} chưa đăng ký Face ID trên máy này. Hãy bấm "Đăng ký Face ID" bên dưới hoặc dùng mã Code.`
+        `Hồ sơ ${memberName} chưa đăng ký Face ID trên máy này. Vui lòng mở khóa bằng mã Code hoặc chọn hồ sơ đã đăng ký Face ID.`
       );
       return;
     }
@@ -290,6 +310,9 @@ export function LoginGateView() {
       const res = await verifyMemberBiometric(memberConfig.webauthnCredentialId);
       if (res.success) {
         haptic.success();
+        clearAuthLockout(LOGIN_LOCKOUT_SCOPE);
+        setFailedCount(0);
+        setLockoutRemaining(0);
         unlockWithBiometricSuccess(selectedMember, switchPerspectiveOnUnlock);
       } else {
         haptic.error();
@@ -302,6 +325,10 @@ export function LoginGateView() {
 
   const handleRegisterBiometric = async () => {
     if (isBioBusy) return;
+    if (isLockedMode) {
+      setAuthError("Không thể đăng ký Face ID mới khi màn hình đang khóa. Hãy mở khóa trước.");
+      return;
+    }
     setIsBioBusy(true);
     setAuthError(null);
     setAuthInfo(null);
@@ -581,11 +608,11 @@ export function LoginGateView() {
 
                       <button
                         type="button"
-                        onClick={() => void signOutCloud()}
+                        onClick={() => void signOutCloud({ purgeLocalDeviceCache: false })}
                         className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-[#DCE4EE] dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-rose-600 dark:hover:text-rose-400 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                       >
                         <LogOut className="w-3.5 h-3.5" />
-                        <span>Đăng xuất</span>
+                        <span>Đăng xuất / Đổi Email</span>
                       </button>
                     </div>
                   </div>
@@ -617,7 +644,7 @@ export function LoginGateView() {
               </div>
             ) : (
               <>
-            {/* Bộ chuyển đổi hồ sơ Anh Chuột / Bé Mèo */}
+            {/* Bộ chuyển đổi hồ sơ thành viên gia đình */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-semibold">
                 <span>Hồ sơ đăng nhập</span>
@@ -766,25 +793,17 @@ export function LoginGateView() {
                 {isLockedMode && (
                   <button
                     type="button"
-                    onClick={() =>
-                      !hasBiometricRegistered && bioAvailability.supported
-                        ? void handleRegisterBiometric()
-                        : void handleBiometricUnlock()
-                    }
-                    disabled={isBioBusy || lockoutRemaining > 0}
+                    onClick={() => void handleBiometricUnlock()}
+                    disabled={isBioBusy || lockoutRemaining > 0 || !hasBiometricRegistered}
                     aria-label={
                       hasBiometricRegistered
                         ? "Mở khóa bằng Face ID"
-                        : bioAvailability.supported
-                        ? "Kích hoạt Face ID"
-                        : "Xem trạng thái Face ID"
+                        : "Chưa kích hoạt Face ID cho hồ sơ này"
                     }
-                    className={`min-h-[48px] px-3.5 sm:px-4 rounded-2xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-60 shrink-0 active:scale-95 ${
+                    className={`min-h-[48px] px-3.5 sm:px-4 rounded-2xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 shrink-0 active:scale-95 ${
                       hasBiometricRegistered
                         ? "bg-[#1E3A8A] hover:bg-[#1E40AF] text-white shadow-md"
-                        : bioAvailability.supported
-                        ? "bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/25 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30"
-                        : "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
                     }`}
                   >
                     <ScanFace className="w-5 h-5 shrink-0" />
@@ -793,16 +812,19 @@ export function LoginGateView() {
                         ? "Đang quét..."
                         : hasBiometricRegistered
                         ? "Face ID"
-                        : bioAvailability.supported
-                        ? "Bật Face ID"
-                        : "Face ID"}
+                        : "Chưa bật Face ID"}
                     </span>
                   </button>
                 )}
 
                 <button
                   type="button"
-                  disabled={codeInput.length < 4 || lockoutRemaining > 0 || isSubmitting}
+                  disabled={
+                    codeInput.length < 4 ||
+                    lockoutRemaining > 0 ||
+                    isSubmitting ||
+                    (isLockedMode && !hasPasscodeConfigured)
+                  }
                   onClick={() => void handleVerifyCode(codeInput)}
                   className="min-h-[48px] flex-1 px-4 rounded-2xl bg-[#2563EB] hover:bg-blue-700 active:scale-[0.99] text-white text-xs sm:text-sm font-extrabold shadow-md inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
@@ -816,6 +838,8 @@ export function LoginGateView() {
                         : "Tiếp tục"
                       : lockoutRemaining > 0
                       ? `Chờ (${lockoutRemaining}s)`
+                      : !hasPasscodeConfigured
+                      ? "Dùng Face ID để mở"
                       : "Xác nhận"}
                   </span>
                 </button>
@@ -851,8 +875,17 @@ export function LoginGateView() {
       </main>
 
       {/* Footer chỉ hiện từ tablet/desktop để nhường chiều cao cho iPhone SE / Mini */}
-      <footer className="hidden sm:block relative z-10 text-center pb-2 px-4 text-[11px] text-slate-300/80">
-        Dữ liệu tài chính & ảnh nền cá nhân được lưu an toàn ngay trên thiết bị của gia đình.
+      <footer className="hidden sm:flex relative z-10 items-center justify-center gap-3 pb-2 px-4 text-[11px] text-slate-300/80">
+        <span>Dữ liệu tài chính & ảnh nền cá nhân được phân vùng theo tài khoản Cloud.</span>
+        {cloudUser && (
+          <button
+            type="button"
+            onClick={() => void signOutCloud({ purgeLocalDeviceCache: false })}
+            className="font-bold text-sky-300 hover:text-white underline cursor-pointer"
+          >
+            Đổi Email ({cloudUser.email})
+          </button>
+        )}
       </footer>
 
       {/* 4. Modal / Sheet Tùy chỉnh Hình Nền & Sinh Trắc Học cho Từng Người */}
@@ -991,30 +1024,36 @@ export function LoginGateView() {
                   </p>
                 )}
 
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={isBioBusy}
-                    onClick={() => void handleRegisterBiometric()}
-                    className="min-h-[44px] flex-1 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer"
-                  >
-                    {hasBiometricRegistered ? "Đăng ký lại Face ID máy này" : "Đăng ký Face ID ngay"}
-                  </button>
-                  {hasBiometricRegistered && (
+                {isLockedMode ? (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Vì lý do bảo mật, việc đăng ký mới hoặc gỡ Face ID chỉ thực hiện được sau khi mở khóa trong Cài đặt → Bảo mật.
+                  </p>
+                ) : (
+                  <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() =>
-                        updateMemberAuthConfig(selectedMember, {
-                          webauthnCredentialId: undefined,
-                          webauthnDeviceLabel: undefined,
-                        })
-                      }
-                      className="min-h-[44px] px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-bold cursor-pointer"
+                      disabled={isBioBusy}
+                      onClick={() => void handleRegisterBiometric()}
+                      className="min-h-[44px] flex-1 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer"
                     >
-                      Tắt
+                      {hasBiometricRegistered ? "Đăng ký lại Face ID máy này" : "Đăng ký Face ID ngay"}
                     </button>
-                  )}
-                </div>
+                    {hasBiometricRegistered && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateMemberAuthConfig(selectedMember, {
+                            webauthnCredentialId: undefined,
+                            webauthnDeviceLabel: undefined,
+                          })
+                        }
+                        className="min-h-[44px] px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-bold cursor-pointer"
+                      >
+                        Tắt
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </div>

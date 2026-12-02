@@ -7,8 +7,7 @@ import {
   computeEcosystemAlertBadges,
   getEcosystemAppByShortcutDigit,
 } from "./appRegistry";
-import { createDefaultSkyOneLoan } from "./mortgageEngine";
-import { createDefaultGoldPortfolio } from "./goldEngine";
+import { createTestGoldPortfolio, createTestSkyOneLoan } from "@/constants/testFixtures";
 import { createDefaultInteriorStudio } from "./interiorFloorplan";
 
 test("parseAppRoute & buildAppPath round-trip GOLD ?target= and INTERIOR ?scenario= deep links", () => {
@@ -44,8 +43,8 @@ test("SUB_APP_REGISTRY registers all 4 top-level apps and resolves Alt+1..4 shor
 });
 
 test("computeEcosystemAlertBadges aggregates privacy-safe alerts across FINANCE, SKYONE, GOLD, and INTERIOR", () => {
-  const skyoneLoan = createDefaultSkyOneLoan("2026-11-21");
-  const goldPortfolio = createDefaultGoldPortfolio();
+  const skyoneLoan = createTestSkyOneLoan("2026-11-21");
+  const goldPortfolio = createTestGoldPortfolio();
   const interiorStudio = createDefaultInteriorStudio();
 
   // Trigger a GOLD alert (TARGET_BID_ABOVE)

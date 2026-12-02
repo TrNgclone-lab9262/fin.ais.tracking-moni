@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFinance } from "@/context/FinanceContext";
+import { getScopedStorageKey } from "@/lib/storage";
 import {
   InteriorCameraSnapshot,
   InteriorDesignScenario,
@@ -189,6 +190,8 @@ export interface UseInteriorStateResult {
  */
 export function useInteriorState(): UseInteriorStateResult {
   const {
+    cloudUser,
+    household,
     interiorStudio,
     updateInteriorScenarioMeta,
     updateInteriorFurnitureItem,
@@ -199,16 +202,39 @@ export function useInteriorState(): UseInteriorStateResult {
     updateInteriorCurtainOpenRatio,
   } = useFinance();
 
+  const scopedViewKey = useMemo(
+    () =>
+      getScopedStorageKey(
+        INTERIOR_VIEW_STORAGE_KEY,
+        cloudUser
+          ? { userId: cloudUser.id, householdId: household?.id ?? null }
+          : null
+      ),
+    [cloudUser, household?.id]
+  );
+
   const [viewState, setViewState] = useState<InteriorPersistedViewState>(() => {
-    if (typeof window === "undefined") {
+    if (typeof window === "undefined" || !scopedViewKey) {
       return { ...DEFAULT_INTERIOR_VIEW_STATE, camerasByScenario: {} };
     }
     try {
-      return parseInteriorViewState(window.localStorage.getItem(INTERIOR_VIEW_STORAGE_KEY));
+      return parseInteriorViewState(window.localStorage.getItem(scopedViewKey));
     } catch {
       return { ...DEFAULT_INTERIOR_VIEW_STATE, camerasByScenario: {} };
     }
   });
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !scopedViewKey) {
+      setViewState({ ...DEFAULT_INTERIOR_VIEW_STATE, camerasByScenario: {} });
+      return;
+    }
+    try {
+      setViewState(parseInteriorViewState(window.localStorage.getItem(scopedViewKey)));
+    } catch {
+      setViewState({ ...DEFAULT_INTERIOR_VIEW_STATE, camerasByScenario: {} });
+    }
+  }, [scopedViewKey]);
 
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectedArchTarget, setSelectedArchTarget] = useState<InteriorArchTarget | null>(null);
@@ -245,23 +271,26 @@ export function useInteriorState(): UseInteriorStateResult {
   );
 
   // Debounced write of workspace view & camera state to localStorage (prevents 60fps jitter)
-  const scheduleLocalPersist = useCallback((next: InteriorPersistedViewState) => {
-    if (typeof window === "undefined") return;
-    if (localWriteTimerRef.current !== null) {
-      window.clearTimeout(localWriteTimerRef.current);
-    }
-    localWriteTimerRef.current = window.setTimeout(() => {
-      try {
-        window.localStorage.setItem(
-          INTERIOR_VIEW_STORAGE_KEY,
-          serializeInteriorViewState(next)
-        );
-      } catch {
-        // Ignore storage quota / private mode errors gracefully
+  const scheduleLocalPersist = useCallback(
+    (next: InteriorPersistedViewState) => {
+      if (typeof window === "undefined" || !scopedViewKey) return;
+      if (localWriteTimerRef.current !== null) {
+        window.clearTimeout(localWriteTimerRef.current);
       }
-      localWriteTimerRef.current = null;
-    }, 250);
-  }, []);
+      localWriteTimerRef.current = window.setTimeout(() => {
+        try {
+          window.localStorage.setItem(
+            scopedViewKey,
+            serializeInteriorViewState(next)
+          );
+        } catch {
+          // Ignore storage quota / private mode errors gracefully
+        }
+        localWriteTimerRef.current = null;
+      }, 250);
+    },
+    [scopedViewKey]
+  );
 
   useEffect(() => {
     return () => {

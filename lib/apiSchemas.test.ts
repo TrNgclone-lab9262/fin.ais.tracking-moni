@@ -49,7 +49,7 @@ test("ScanLoanStatementRequestSchema and ScanBoqQuoteRequestSchema enforce MIME 
 
 test("SkyOneStrategyRequestSchema validates numeric bounds and optional fields", () => {
   const valid = SkyOneStrategyRequestSchema.safeParse({
-    projectName: "Phú Đông SKYONE A.12A.07",
+    projectName: "Phú Đông SKYONE Test",
     remainingBalanceVnd: 1_540_000_000,
     currentInterestRatePct: 5.5,
     projectedFloatingRatePct: 9.8,
@@ -69,7 +69,7 @@ test("SkyOneStrategyRequestSchema validates numeric bounds and optional fields",
   assert.equal(valid.success, true);
 
   const invalidRate = SkyOneStrategyRequestSchema.safeParse({
-    projectName: "Phú Đông SKYONE A.12A.07",
+    projectName: "Phú Đông SKYONE Test",
     remainingBalanceVnd: 1_540_000_000,
     currentInterestRatePct: 45, // unrealistic > 30%
     projectedFloatingRatePct: 10,

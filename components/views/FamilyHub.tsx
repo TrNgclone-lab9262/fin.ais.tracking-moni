@@ -19,10 +19,15 @@ import {
   Mail,
   ChevronDown,
   ChevronUp,
+  ShieldCheck,
+  ShieldAlert,
+  Trash2,
+  Server,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { AuthMemberId } from "@/types/finance";
 import { CloudAuthForm } from "@/components/auth/CloudAuthForm";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import schemaSql from "@/supabase/schema.sql?raw";
 
 interface FamilyHubProps {
@@ -35,12 +40,17 @@ export function FamilyHub({ onStatusToast }: FamilyHubProps) {
     cloudUser,
     cloudProfile,
     household,
+    accessRequests,
     isCloudConnected,
     isSyncing,
     pendingOutboxCount,
     cloudError,
     clearCloudError,
     syncWithCloud,
+    refreshAccessRequests,
+    approveUserAccess,
+    rejectOrSuspendUserAccess,
+    bootstrapFamilyDataToCloud,
     updateCloudProfile,
     signOutCloud,
     createCloudHousehold,
@@ -59,6 +69,11 @@ export function FamilyHub({ onStatusToast }: FamilyHubProps) {
   );
   const [isBusy, setIsBusy] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmPurgeSignOut, setConfirmPurgeSignOut] = useState(false);
+  const [confirmBootstrapSeed, setConfirmBootstrapSeed] = useState(false);
+  const [isLoadingRequests, setIsLoadingRequests] = useState(false);
+  const [mutatingUserId, setMutatingUserId] = useState<string | null>(null);
+  const [isBootstrappingSeed, setIsBootstrappingSeed] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [copiedHouseholdId, setCopiedHouseholdId] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
@@ -85,6 +100,10 @@ export function FamilyHub({ onStatusToast }: FamilyHubProps) {
     }
   };
 
+  const canManageAccess = Boolean(
+    cloudProfile?.isSystemAdmin || household?.myRole === "OWNER"
+  );
+
   useEffect(() => {
     if (cloudProfile?.memberSlot) {
       setPairingSlot(cloudProfile.memberSlot);
@@ -94,8 +113,71 @@ export function FamilyHub({ onStatusToast }: FamilyHubProps) {
     }
   }, [cloudProfile?.memberSlot, cloudProfile?.displayName]);
 
+  useEffect(() => {
+    if (!canManageAccess || !cloudUser) return;
+    setIsLoadingRequests(true);
+    void refreshAccessRequests().finally(() => {
+      setIsLoadingRequests(false);
+    });
+  }, [canManageAccess, cloudUser?.id, refreshAccessRequests]);
+
   const notify = (msg: string) => {
     onStatusToast?.(msg);
+  };
+
+  const handleRefreshRequests = async () => {
+    setIsLoadingRequests(true);
+    try {
+      await refreshAccessRequests();
+      notify("Đã cập nhật danh sách yêu cầu truy cập Cloud.");
+    } finally {
+      setIsLoadingRequests(false);
+    }
+  };
+
+  const handleApproveUser = async (targetUserId: string, label: string) => {
+    setMutatingUserId(targetUserId);
+    try {
+      const ok = await approveUserAccess(targetUserId);
+      if (ok) {
+        notify(`Đã phê duyệt quyền truy cập cho ${label}.`);
+      }
+    } finally {
+      setMutatingUserId(null);
+    }
+  };
+
+  const handleRejectOrSuspendUser = async (
+    targetUserId: string,
+    status: "REJECTED" | "SUSPENDED",
+    label: string
+  ) => {
+    setMutatingUserId(targetUserId);
+    try {
+      const ok = await rejectOrSuspendUserAccess(targetUserId, status);
+      if (ok) {
+        notify(
+          status === "REJECTED"
+            ? `Đã từ chối truy cập của ${label}.`
+            : `Đã tạm khóa truy cập của ${label}.`
+        );
+      }
+    } finally {
+      setMutatingUserId(null);
+    }
+  };
+
+  const handleBootstrapFamilySeed = async () => {
+    setConfirmBootstrapSeed(false);
+    setIsBootstrappingSeed(true);
+    try {
+      const ok = await bootstrapFamilyDataToCloud();
+      if (ok) {
+        notify("Đã nạp dữ liệu chuẩn gia đình từ máy chủ lên Tổ ấm Cloud.");
+      }
+    } finally {
+      setIsBootstrappingSeed(false);
+    }
   };
 
   const handleCopySqlSchema = async () => {
@@ -419,14 +501,24 @@ export function FamilyHub({ onStatusToast }: FamilyHubProps) {
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => void signOutCloud()}
-              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-[#DCE4EE] dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-rose-600 dark:hover:text-rose-400 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Đăng xuất</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => void signOutCloud({ purgeLocalDeviceCache: false })}
+                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-[#DCE4EE] dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Đổi Email Cloud</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmPurgeSignOut(true)}
+                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-rose-200 dark:border-rose-900/70 text-xs font-bold text-rose-600 dark:text-rose-400 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Đăng xuất &amp; Xóa bộ nhớ thiết bị này</span>
+              </button>
+            </div>
           </div>
 
           {/* STATE C: Signed in, NOT paired to a household yet */}
@@ -750,6 +842,166 @@ export function FamilyHub({ onStatusToast }: FamilyHubProps) {
               </div>
             </div>
           )}
+
+          {/* ADMIN & OWNER RBAC ACCESS APPROVAL CONSOLE */}
+          {canManageAccess && (
+            <div
+              data-testid="admin-rbac-console"
+              className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-[#DCE4EE] dark:border-slate-700 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                  <div>
+                    <h4 className="text-xs sm:text-sm font-extrabold text-[#172B4D] dark:text-slate-100">
+                      Quản trị &amp; Phê duyệt Thành viên (RBAC)
+                    </h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Chỉ tài khoản được phê duyệt (APPROVED) mới có thể vào ứng dụng và đọc dữ liệu Tổ ấm.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {cloudProfile?.isSystemAdmin && isCloudConnected && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmBootstrapSeed(true)}
+                      disabled={isBootstrappingSeed || isSyncing}
+                      data-testid="admin-bootstrap-family-seed-btn"
+                      className="min-h-[34px] px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
+                    >
+                      <Server className="w-3.5 h-3.5" />
+                      <span>
+                        {isBootstrappingSeed
+                          ? "Đang nạp dữ liệu..."
+                          : "Nạp Dữ Liệu Gia Đình từ Máy Chủ"}
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => void handleRefreshRequests()}
+                    disabled={isLoadingRequests}
+                    className="min-h-[34px] px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isLoadingRequests ? "animate-spin" : ""}`} />
+                    <span>Làm mới</span>
+                  </button>
+                </div>
+              </div>
+
+              {accessRequests.length === 0 ? (
+                <div className="p-3 rounded-lg bg-white dark:bg-slate-900 border border-[#E9EEF5] dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+                  {isLoadingRequests
+                    ? "Đang tải danh sách tài khoản Cloud..."
+                    : "Chưa có yêu cầu truy cập nào khác cần phê duyệt."}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {accessRequests.map((req) => {
+                    const isSelf = req.id === cloudUser.id;
+                    const label = req.displayName || req.email || req.id.slice(0, 8);
+                    const statusBadge =
+                      req.accessStatus === "APPROVED"
+                        ? {
+                            text: "APPROVED",
+                            cls: "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+                          }
+                        : req.accessStatus === "REJECTED"
+                        ? {
+                            text: "REJECTED",
+                            cls: "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800",
+                          }
+                        : req.accessStatus === "SUSPENDED"
+                        ? {
+                            text: "SUSPENDED",
+                            cls: "bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700",
+                          }
+                        : {
+                            text: "PENDING",
+                            cls: "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800",
+                          };
+
+                    return (
+                      <div
+                        key={req.id}
+                        className="p-3 rounded-lg bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5"
+                      >
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs font-extrabold text-[#172B4D] dark:text-slate-100 truncate">
+                              {req.displayName || "Thành viên mới"}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded border text-[10px] font-black tracking-wide ${statusBadge.cls}`}
+                            >
+                              {statusBadge.text}
+                            </span>
+                            {req.isSystemAdmin && (
+                              <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-[10px] font-black text-blue-700 dark:text-blue-300">
+                                ADMIN
+                              </span>
+                            )}
+                            {isSelf && (
+                              <span className="text-[10px] font-bold text-slate-400">
+                                (Bạn)
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                            {req.email || req.id}
+                          </p>
+                        </div>
+
+                        {!isSelf && !req.isSystemAdmin && (
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            {req.accessStatus !== "APPROVED" && (
+                              <button
+                                type="button"
+                                disabled={mutatingUserId === req.id}
+                                onClick={() => void handleApproveUser(req.id, label)}
+                                className="min-h-[32px] px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                              >
+                                <Check className="w-3 h-3" />
+                                <span>Phê duyệt</span>
+                              </button>
+                            )}
+                            {req.accessStatus === "PENDING" && (
+                              <button
+                                type="button"
+                                disabled={mutatingUserId === req.id}
+                                onClick={() =>
+                                  void handleRejectOrSuspendUser(req.id, "REJECTED", label)
+                                }
+                                className="min-h-[32px] px-2.5 py-1 rounded-md bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                              >
+                                <ShieldAlert className="w-3 h-3" />
+                                <span>Từ chối</span>
+                              </button>
+                            )}
+                            {req.accessStatus === "APPROVED" && (
+                              <button
+                                type="button"
+                                disabled={mutatingUserId === req.id}
+                                onClick={() =>
+                                  void handleRejectOrSuspendUser(req.id, "SUSPENDED", label)
+                                }
+                                className="min-h-[32px] px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-rose-600 text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                              >
+                                Tạm khóa
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -865,6 +1117,33 @@ export function FamilyHub({ onStatusToast }: FamilyHubProps) {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        isOpen={confirmPurgeSignOut}
+        isDanger
+        title="Đăng xuất & Xóa bộ nhớ thiết bị này?"
+        message="Hệ thống sẽ đồng bộ nốt các thay đổi chờ (nếu còn mạng), xóa toàn bộ cache tài chính & ảnh mặt bằng bảo vệ thuộc tài khoản hiện tại trên trình duyệt này, đồng thời vẫn giữ danh sách gợi ý Email đã nhớ (nếu bạn chọn). Dữ liệu trên Supabase Cloud không bị ảnh hưởng."
+        confirmLabel="Xóa cache & Đăng xuất"
+        cancelLabel="Hủy"
+        onCancel={() => setConfirmPurgeSignOut(false)}
+        onConfirm={() => {
+          setConfirmPurgeSignOut(false);
+          void signOutCloud({ purgeLocalDeviceCache: true });
+        }}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmBootstrapSeed}
+        isDanger
+        title="Nạp Dữ Liệu Gia Đình từ Máy Chủ lên Cloud?"
+        message="Chỉ Admin thực hiện một lần khi khởi tạo Tổ ấm mới: hệ thống sẽ tải bộ dữ liệu chuẩn gia đình từ endpoint bảo vệ /api/admin/bootstrap-family-seed và đẩy đồng bộ lên Tổ ấm hiện tại."
+        confirmLabel="Xác nhận nạp lên Cloud"
+        cancelLabel="Hủy"
+        onCancel={() => setConfirmBootstrapSeed(false)}
+        onConfirm={() => {
+          void handleBootstrapFamilySeed();
+        }}
+      />
     </section>
   );
 }

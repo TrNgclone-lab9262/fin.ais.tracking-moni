@@ -103,7 +103,7 @@ export function InteriorSpecSheetPrintPortal({
               PHÚ ĐÔNG SKYONE · HỒ SƠ KỸ THUẬT NỘI THẤT & DỰ TOÁN BOQ
             </p>
             <h1 className="text-xl font-black text-slate-950 mt-0.5">
-              Căn hộ A.12A.07 · Loại A2 (51.0 m² thông thủy) — {scenario.name}
+              Hồ sơ Căn hộ · Loại A2 (51.0 m² thông thủy) — {scenario.name}
             </h1>
             <p className="text-xs text-slate-600 mt-1">
               Phong cách: <strong>{stylePreset.name}</strong> ({stylePreset.subtitle}) · Ban công Đông Nam
@@ -225,7 +225,7 @@ export function InteriorSpecSheetPrintPortal({
               {snapshot3DDataUrl ? (
                 <img
                   src={snapshot3DDataUrl}
-                  alt="Phối cảnh 3D SKYONE A.12A.07"
+                  alt="Phối cảnh 3D Nội thất SKYONE"
                   className="w-full rounded border border-slate-200"
                 />
               ) : (

@@ -13,7 +13,7 @@ export const viewport = {
 
 export const metadata = {
   title: "HOME MONI - Quản Lý Tài Chính Gia Đình",
-  description: "Nền tảng quản lý tài chính tổ ấm thông minh, bảo mật cho 2 vợ chồng (Anh Chuột & Bé Mèo).",
+  description: "Nền tảng quản lý tài chính tổ ấm thông minh, bảo mật Cloud riêng tư cho gia đình.",
 };
 
 export default function RootLayout({

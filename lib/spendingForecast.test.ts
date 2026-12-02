@@ -6,7 +6,7 @@ import {
   DEFAULT_BUDGETS,
   DEFAULT_RECURRING_RULES,
   DEFAULT_TRANSACTIONS,
-} from "@/constants/mockData";
+} from "@/constants/testFixtures";
 import { Transaction } from "@/types/finance";
 
 test("buildSpendingForecast prevents double counting active recurring rules on anchor month", () => {

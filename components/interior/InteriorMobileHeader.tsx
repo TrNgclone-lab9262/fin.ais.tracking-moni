@@ -28,7 +28,7 @@ export function InteriorMobileHeader({ onOpenDrawer }: InteriorMobileHeaderProps
     <UnifiedMobileHeader
       appId="INTERIOR"
       brandTitle="SKYONE 3D"
-      brandSubtitle={`A.12A.07 · ${activeScenario.shortLabel}`}
+      brandSubtitle={`${interiorStudio.apartmentCode || "Căn hộ"} · ${activeScenario.shortLabel}`}
       onOpenDrawer={onOpenDrawer}
       domainActions={domainActions}
     />

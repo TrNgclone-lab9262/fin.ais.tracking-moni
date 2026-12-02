@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildFinancialCalendarMonth } from "./financialCalendar";
-import { createDefaultSkyOneLoan } from "./mortgageEngine";
+import { createTestSkyOneLoan } from "@/constants/testFixtures";
 import { Account, RecurringRule } from "@/types/finance";
 
 const sampleAccounts: Account[] = [
@@ -15,7 +15,7 @@ const sampleAccounts: Account[] = [
   },
   {
     id: "acc_cc_husband",
-    name: "BIDV Credit (Anh Chuột)",
+    name: "BIDV Credit (TV1)",
     type: "CREDIT_CARD",
     owner: "HUSBAND",
     creditLimit: 50_000_000,
@@ -58,7 +58,7 @@ const sampleRules: RecurringRule[] = [
 ];
 
 test("buildFinancialCalendarMonth combines recurring rules, SKYONE loan installments, and credit card dates", () => {
-  const loan = createDefaultSkyOneLoan("2026-12-07"); // Period #16 due 2026-12-10
+  const loan = createTestSkyOneLoan("2026-12-07"); // Period #16 due 2026-12-10
   const cal = buildFinancialCalendarMonth({
     monthKey: "2026-12",
     rules: sampleRules,

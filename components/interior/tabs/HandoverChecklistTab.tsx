@@ -25,6 +25,7 @@ import {
   loadSnagPhoto,
   saveSnagPhoto,
 } from "@/lib/snagPhotoVault";
+import { useProtectedAssetUrl } from "@/lib/protectedAssets";
 
 const ZONE_OPTIONS: { code: string; name: string }[] = [
   { code: "01", name: "Cửa chính & Khóa điện tử" },
@@ -72,19 +73,30 @@ const STATUS_META: Record<
 };
 
 function SafeSpecImage({
-  src,
+  assetFilename,
   alt,
   fallbackTitle,
   fallbackDetail,
 }: {
-  src: string;
+  assetFilename: string;
   alt: string;
   fallbackTitle: string;
   fallbackDetail: string;
 }) {
-  const [failed, setFailed] = useState(false);
+  const { url, loading, error } = useProtectedAssetUrl(assetFilename, true);
+  const [imgFailed, setImgFailed] = useState(false);
 
-  if (failed) {
+  if (loading) {
+    return (
+      <div className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-6 text-center">
+        <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+          Đang tải bản vẽ bảo vệ...
+        </p>
+      </div>
+    );
+  }
+
+  if (error || imgFailed || !url) {
     return (
       <div className="w-full rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-6 text-center space-y-1.5">
         <ImageIcon className="w-6 h-6 mx-auto text-slate-400" />
@@ -96,9 +108,9 @@ function SafeSpecImage({
 
   return (
     <img
-      src={src}
+      src={url}
       alt={alt}
-      onError={() => setFailed(true)}
+      onError={() => setImgFailed(true)}
       className="w-full rounded-lg border border-slate-200 dark:border-slate-700"
     />
   );
@@ -257,7 +269,10 @@ export function HandoverChecklistTab() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1 flex-1 min-w-[240px]">
             <div className="flex items-center justify-between text-xs font-extrabold">
-              <span>Biên bản Nghiệm thu Bàn giao &amp; Snag List · Căn A.12A.07</span>
+              <span>
+                Biên bản Nghiệm thu Bàn giao &amp; Snag List
+                {interiorStudio.apartmentCode ? ` · ${interiorStudio.apartmentCode}` : ""}
+              </span>
               <span className="text-teal-700 dark:text-teal-300 tabular-nums">
                 Đã kiểm {inspectedCount}/{counts.total} · Đạt {counts.PASSED} ({passPct}%)
               </span>
@@ -520,8 +535,8 @@ export function HandoverChecklistTab() {
               Tiêu chuẩn bàn giao 8 phân khu Phú Đông SKYONE
             </p>
             <SafeSpecImage
-              src="/assets/aistudio/mat-bang-noi-that-chi-tiet_24defd59.jpg"
-              alt="Tiêu chuẩn bàn giao Phú Đông SKYONE"
+              assetFilename="mat-bang-noi-that-chi-tiet_24defd59.jpg"
+              alt="Tiêu chuẩn bàn giao căn hộ"
               fallbackTitle="Ảnh tiêu chuẩn bàn giao CĐT chưa khả dụng"
               fallbackDetail="Tài liệu PDF gốc gồm 8 khu vực (Lecmax, Changyih, An Cường, Hafele, Ariston) đã được số hóa đầy đủ vào danh mục kiểm tra bên dưới."
             />
@@ -531,7 +546,7 @@ export function HandoverChecklistTab() {
               Mặt bằng CAD Loại A2 (51.0 m² sử dụng / 55.3 m² xây dựng)
             </p>
             <SafeSpecImage
-              src="/assets/aistudio/image_25391d5d.png"
+              assetFilename="image_25391d5d.png"
               alt="Mặt bằng CAD Loại A2"
               fallbackTitle="Ảnh mặt bằng CAD Loại A2 chưa khả dụng"
               fallbackDetail="Bạn có thể xem mặt bằng CAD vector độ nét cao kèm kích thước & điểm MEP ngay trong tab Studio 3D/2D."
@@ -833,7 +848,7 @@ export function HandoverChecklistTab() {
         isOpen={confirmResetOpen}
         isDanger
         title="Khôi phục Studio Nội Thất về mặc định?"
-        message="Toàn bộ tùy chỉnh đồ nội thất 3D, dự toán BOQ phát sinh, bản đồ điện nước MEP và ghi chú nghiệm thu sẽ được đặt lại về cấu hình gốc ban đầu của căn A.12A.07."
+        message={`Toàn bộ tùy chỉnh đồ nội thất 3D, dự toán BOQ phát sinh, bản đồ điện nước MEP và ghi chú nghiệm thu sẽ được đặt lại về cấu hình gốc ban đầu của ${interiorStudio.apartmentCode || "căn hộ"}.`}
         confirmLabel="Khôi phục mặc định"
         cancelLabel="Hủy bỏ"
         onCancel={() => setConfirmResetOpen(false)}

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { evaluateSavingsChallenges } from "./savingsChallenges";
-import { DEFAULT_SAVINGS_CHALLENGES, DEFAULT_TRANSACTIONS } from "@/constants/mockData";
+import { DEFAULT_SAVINGS_CHALLENGES, DEFAULT_TRANSACTIONS } from "@/constants/testFixtures";
 import { SavingsChallenge } from "@/types/finance";
 
 test("evaluateSavingsChallenges computes MANUAL and AUTO_SURPLUS challenges accurately", () => {

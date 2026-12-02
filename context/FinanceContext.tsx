@@ -79,9 +79,11 @@ import {
   InteriorWallOverride,
 } from "@/types/finance";
 import {
+  createEmptyAppState,
   loadStoredDataV3,
+  purgeUserScopedStorage,
   saveStoredDataV3,
-  seedInitialDataV3,
+  setActiveStorageScope,
   exportDataToJsonV3,
   exportTransactionsToCsv,
   importDataFromJsonV3,
@@ -96,16 +98,7 @@ import {
 } from "@/lib/storage";
 import { formatVNDMasked, getCurrentMonthKey } from "@/lib/formatters";
 import { DEFAULT_CATEGORIES } from "@/constants/defaultCategories";
-import {
-  DEFAULT_ACCOUNTS,
-  DEFAULT_BUDGETS,
-  DEFAULT_SAVINGS_GOALS,
-  DEFAULT_DEBTS,
-  DEFAULT_INVESTMENTS,
-  DEFAULT_SETTINGS,
-  DEFAULT_RECURRING_RULES,
-  DEFAULT_SAVINGS_CHALLENGES,
-} from "@/constants/mockData";
+import { DEFAULT_SETTINGS } from "@/constants/mockData";
 import {
   calculateDaysRemainingInMonth,
   calculateTodaySpent,
@@ -121,6 +114,7 @@ import { restoreDefaultCategoriesList } from "@/lib/categoryUtils";
 import {
   hashPasscode,
   verifyPasscode,
+  isLegacyPasscodeHash,
   hasAnyAppPasscode,
   hasAnyAuthCredential,
   isQuickAuthViewProtected,
@@ -132,7 +126,6 @@ import {
   createDefaultSkyOneLoan,
   generateMortgageSchedule,
   getTodayIsoDate,
-  reconcileBidvSkyOneContract,
   simulatePrepayment,
   togglePinkBook5PctDisbursement,
 } from "@/lib/mortgageEngine";
@@ -159,6 +152,8 @@ import { calculateFurnitureItemCostVnd } from "@/lib/interiorBoqEngine";
 import { isSupabaseConfigured } from "@/lib/supabaseClient";
 import {
   supabaseService,
+  AccessStatus,
+  AdminAccessRequestRow,
   CloudUser,
   CloudProfile,
   HouseholdInfo,
@@ -166,6 +161,12 @@ import {
   CloudTablePatch,
   MutationExecutionResult,
 } from "@/lib/supabaseService";
+import { fetchWithCloudAuth } from "@/lib/aiFetch";
+import { revokeProtectedAssetCache } from "@/lib/protectedAssets";
+import {
+  getRememberCloudEmailPreference,
+  saveRememberedCloudEmail,
+} from "@/lib/savedCloudEmails";
 import { mergeSharedSettingsWithLocal } from "@/lib/supabaseMappers";
 import {
   CloudMutation,
@@ -236,6 +237,15 @@ export interface QuickRecordUndoEntry {
 export type NavTab = FinanceTab;
 
 export type PerspectiveMode = "ALL" | "HUSBAND" | "WIFE";
+
+export type AuthGateStage =
+  | "LOADING"
+  | "UNAUTHENTICATED"
+  | "PENDING_APPROVAL"
+  | "REJECTED"
+  | "SUSPENDED"
+  | "NEEDS_HOUSEHOLD"
+  | "READY";
 
 export interface TransactionInput {
   amount: number;
@@ -311,11 +321,13 @@ interface FinanceContextType {
     options?: { collection?: DataAdminCollectionKey }
   ) => void;
 
-  // Trạng thái Cloud Database, Hồ sơ Profile, Tổ ấm & Realtime
+  // Trạng thái Cloud Database, Phê duyệt RBAC, Tổ ấm & Realtime
   isSupabaseEnvReady: boolean;
+  authGateStage: AuthGateStage;
   cloudUser: CloudUser | null;
   cloudProfile: CloudProfile | null;
   household: HouseholdInfo | null;
+  accessRequests: AdminAccessRequestRow[];
   isCloudConnected: boolean;
   isSyncing: boolean;
   lastSyncedAt: Date | null;
@@ -330,6 +342,14 @@ interface FinanceContextType {
   cloudError: string | null;
   clearCloudError: () => void;
   syncWithCloud: () => Promise<void>;
+  refreshAccessProfile: () => Promise<void>;
+  refreshAccessRequests: () => Promise<void>;
+  approveUserAccess: (targetUserId: string) => Promise<boolean>;
+  rejectOrSuspendUserAccess: (
+    targetUserId: string,
+    status: Extract<AccessStatus, "REJECTED" | "SUSPENDED">
+  ) => Promise<boolean>;
+  bootstrapFamilyDataToCloud: () => Promise<boolean>;
   signInCloud: (email: string, password: string) => Promise<boolean>;
   signUpCloud: (
     email: string,
@@ -342,7 +362,7 @@ interface FinanceContextType {
     memberSlot?: AuthMemberId;
   }) => Promise<boolean>;
   sendMagicLinkCloud: (email: string) => Promise<boolean>;
-  signOutCloud: () => Promise<void>;
+  signOutCloud: (options?: { purgeLocalDeviceCache?: boolean }) => Promise<void>;
   createCloudHousehold: (name: string, memberSlot: AuthMemberId) => Promise<boolean>;
   joinCloudHousehold: (inviteCode: string, memberSlot: AuthMemberId) => Promise<boolean>;
   rotateHouseholdInviteCode: () => Promise<string | null>;
@@ -737,10 +757,13 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     targetCollection: undefined,
   });
 
-  // Supabase Cloud, Profile, Household & Outbox State
+  // Supabase Cloud, Phê duyệt RBAC, Profile, Household & Outbox State
+  const [authInitialized, setAuthInitialized] = useState<boolean>(!isSupabaseConfigured);
+  const [accessProfileLoaded, setAccessProfileLoaded] = useState<boolean>(false);
   const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
   const [cloudProfile, setCloudProfile] = useState<CloudProfile | null>(null);
   const [household, setHousehold] = useState<HouseholdInfo | null>(null);
+  const [accessRequests, setAccessRequests] = useState<AdminAccessRequestRow[]>([]);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
   const [outboxEntries, setOutboxEntries] = useState<OutboxEntry[]>([]);
@@ -753,19 +776,33 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [outboxEntries]
   );
 
-  const isCloudConnected = Boolean(isSupabaseConfigured && cloudUser && household);
+  const isCloudConnected = Boolean(
+    isSupabaseConfigured &&
+      cloudUser &&
+      cloudProfile?.accessStatus === "APPROVED" &&
+      household
+  );
+
+  const authGateStage = useMemo<AuthGateStage>(() => {
+    if (!isLoaded || !authInitialized) return "LOADING";
+    if (!cloudUser) return "UNAUTHENTICATED";
+    if (!accessProfileLoaded || !cloudProfile) return "LOADING";
+    if (cloudProfile.accessStatus === "REJECTED") return "REJECTED";
+    if (cloudProfile.accessStatus === "SUSPENDED") return "SUSPENDED";
+    if (cloudProfile.accessStatus !== "APPROVED") return "PENDING_APPROVAL";
+    if (!household) return "NEEDS_HOUSEHOLD";
+    return "READY";
+  }, [isLoaded, authInitialized, cloudUser, accessProfileLoaded, cloudProfile, household]);
 
   const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
-  const [accounts, setAccounts] = useState<Account[]>(DEFAULT_ACCOUNTS);
+  const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [budgets, setBudgets] = useState<CategoryBudget[]>(DEFAULT_BUDGETS);
-  const [goals, setGoals] = useState<SavingsGoal[]>(DEFAULT_SAVINGS_GOALS);
-  const [debts, setDebts] = useState<DebtItem[]>(DEFAULT_DEBTS);
-  const [investments, setInvestments] = useState<InvestmentItem[]>(DEFAULT_INVESTMENTS);
-  const [recurringRules, setRecurringRules] = useState<RecurringRule[]>(DEFAULT_RECURRING_RULES);
-  const [savingsChallenges, setSavingsChallenges] = useState<SavingsChallenge[]>(
-    DEFAULT_SAVINGS_CHALLENGES
-  );
+  const [budgets, setBudgets] = useState<CategoryBudget[]>([]);
+  const [goals, setGoals] = useState<SavingsGoal[]>([]);
+  const [debts, setDebts] = useState<DebtItem[]>([]);
+  const [investments, setInvestments] = useState<InvestmentItem[]>([]);
+  const [recurringRules, setRecurringRules] = useState<RecurringRule[]>([]);
+  const [savingsChallenges, setSavingsChallenges] = useState<SavingsChallenge[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [skyoneLoan, setSkyoneLoan] = useState<MortgageContract>(() => createDefaultSkyOneLoan());
   const [goldPortfolio, setGoldPortfolio] = useState<GoldPortfolioState>(() =>
@@ -792,21 +829,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const ignoreRealtimeUntilRef = useRef<number>(0);
   const syncDebounceRef = useRef<number | null>(null);
   const pendingRealtimeTablesRef = useRef<Set<string>>(new Set());
-  const stateSnapshotRef = useRef<StoredAppStateV3>({
-    categories: DEFAULT_CATEGORIES,
-    accounts: DEFAULT_ACCOUNTS,
-    transactions: [],
-    budgets: DEFAULT_BUDGETS,
-    goals: DEFAULT_SAVINGS_GOALS,
-    debts: DEFAULT_DEBTS,
-    investments: DEFAULT_INVESTMENTS,
-    recurringRules: DEFAULT_RECURRING_RULES,
-    savingsChallenges: DEFAULT_SAVINGS_CHALLENGES,
-    settings: DEFAULT_SETTINGS,
-    skyoneLoan: createDefaultSkyOneLoan(),
-    goldPortfolio: createDefaultGoldPortfolio(),
-    interiorStudio: createDefaultInteriorStudio(),
-  });
+  const stateSnapshotRef = useRef<StoredAppStateV3>(createEmptyAppState());
 
   useEffect(() => {
     householdRef.current = household;
@@ -857,6 +880,33 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     setCloudError(null);
   }, []);
 
+  const clearLocalFinanceMemory = useCallback(() => {
+    const empty = createEmptyAppState();
+    setCategories(empty.categories);
+    setAccounts(empty.accounts);
+    setTransactions(empty.transactions);
+    setBudgets(empty.budgets);
+    setGoals(empty.goals);
+    setDebts(empty.debts);
+    setInvestments(empty.investments);
+    setRecurringRules(empty.recurringRules);
+    setSavingsChallenges(empty.savingsChallenges || []);
+    setSettings(empty.settings);
+    setSkyoneLoan(empty.skyoneLoan);
+    setGoldPortfolio(empty.goldPortfolio);
+    setInteriorStudio(empty.interiorStudio);
+    setInteriorUndoStack([]);
+    setInteriorRedoStack([]);
+    setOutboxEntries([]);
+    setPendingOutboxCount(0);
+    setLastSyncedAt(null);
+    setIsAppLocked(false);
+    setUnlockedProtectedViews([]);
+    setActiveApp("LAUNCHER");
+    setActivePerspective("ALL");
+    revokeProtectedAssetCache();
+  }, []);
+
   const applyCloudDataToState = useCallback((cloudData: CloudFullData) => {
     const hasRemotePayload =
       cloudData.accounts.length > 0 ||
@@ -876,7 +926,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     if (cloudData.investments.length > 0) setInvestments(cloudData.investments);
     if (cloudData.recurringRules.length > 0) setRecurringRules(cloudData.recurringRules);
     if (cloudData.skyoneLoan) {
-      setSkyoneLoan(reconcileBidvSkyOneContract(cloudData.skyoneLoan).contract);
+      setSkyoneLoan(cloudData.skyoneLoan);
     }
     if (cloudData.goldPortfolio) {
       setGoldPortfolio(cloudData.goldPortfolio);
@@ -909,7 +959,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     if (!result || !result.conflictResolved) return;
     const parts: string[] = [];
     if (result.mergedSkyOneLoan) {
-      setSkyoneLoan(reconcileBidvSkyOneContract(result.mergedSkyOneLoan).contract);
+      setSkyoneLoan(result.mergedSkyOneLoan);
       parts.push("Khoản vay SKYONE");
     }
     if (result.mergedGoldPortfolio) {
@@ -935,7 +985,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     if (patch.investments) setInvestments(patch.investments);
     if (patch.recurringRules) setRecurringRules(patch.recurringRules);
     if (patch.skyoneLoan) {
-      setSkyoneLoan(reconcileBidvSkyOneContract(patch.skyoneLoan).contract);
+      setSkyoneLoan(patch.skyoneLoan);
     }
     if (patch.goldPortfolio) {
       setGoldPortfolio(patch.goldPortfolio);
@@ -1015,9 +1065,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           let mutationToQueue: CloudMutation = mutation;
           if (err instanceof JsonbCasConflictError) {
             if (mutation.type === "UPSERT_SKYONE_LOAN") {
-              const merged = reconcileBidvSkyOneContract(
-                err.mergedPayload as MortgageContract
-              ).contract;
+              const merged = err.mergedPayload as MortgageContract;
               setSkyoneLoan(merged);
               mutationToQueue = { type: "UPSERT_SKYONE_LOAN", payload: merged };
             } else if (mutation.type === "UPSERT_GOLD_PORTFOLIO") {
@@ -1170,14 +1218,153 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     return true;
   }, []);
 
-  const signOutCloud = useCallback(async () => {
-    await supabaseService.signOut();
-    setCloudUser(null);
-    setCloudProfile(null);
-    setHousehold(null);
-    setLastSyncedAt(null);
+  const refreshAccessProfile = useCallback(async () => {
+    if (!isSupabaseConfigured || !cloudUser) return;
+    try {
+      await fetchWithCloudAuth("/api/admin/claim-status", { method: "POST" }).catch(() => null);
+      await supabaseService.claimInitialAdminIfEligible().catch(() => null);
+      const profile = await supabaseService.fetchMyProfile(cloudUser.id);
+      setCloudProfile(profile);
+      setAccessProfileLoaded(true);
+      if (profile?.accessStatus === "APPROVED") {
+        const hh = await supabaseService.fetchMyHousehold(cloudUser.id);
+        setHousehold(hh);
+        setActiveStorageScope({ userId: cloudUser.id, householdId: hh?.id ?? null });
+      } else {
+        setHousehold(null);
+        setActiveStorageScope(null);
+      }
+    } catch (err) {
+      setCloudError(err instanceof Error ? err.message : "Không thể kiểm tra trạng thái phê duyệt.");
+    }
+  }, [cloudUser]);
+
+  const refreshAccessRequests = useCallback(async () => {
+    if (!isSupabaseConfigured || !cloudUser) return;
+    const res = await supabaseService.adminListAccessRequests();
+    if (res.error) {
+      setCloudError(res.error);
+      return;
+    }
+    setAccessRequests(res.rows);
+  }, [cloudUser]);
+
+  const approveUserAccess = useCallback(
+    async (targetUserId: string): Promise<boolean> => {
+      setCloudError(null);
+      const res = await supabaseService.adminSetUserAccessStatus(targetUserId, "APPROVED");
+      if (!res.success) {
+        setCloudError(res.error || "Không thể phê duyệt tài khoản.");
+        return false;
+      }
+      await refreshAccessRequests();
+      if (cloudUser?.id === targetUserId) {
+        await refreshAccessProfile();
+      }
+      return true;
+    },
+    [cloudUser?.id, refreshAccessProfile, refreshAccessRequests]
+  );
+
+  const rejectOrSuspendUserAccess = useCallback(
+    async (
+      targetUserId: string,
+      status: Extract<AccessStatus, "REJECTED" | "SUSPENDED">
+    ): Promise<boolean> => {
+      setCloudError(null);
+      const res = await supabaseService.adminSetUserAccessStatus(targetUserId, status);
+      if (!res.success) {
+        setCloudError(res.error || "Không thể cập nhật quyền truy cập.");
+        return false;
+      }
+      await refreshAccessRequests();
+      return true;
+    },
+    [refreshAccessRequests]
+  );
+
+  const bootstrapFamilyDataToCloud = useCallback(async (): Promise<boolean> => {
+    const hh = householdRef.current;
+    if (!isSupabaseConfigured || !hh || !cloudUser) {
+      setCloudError("Cần đăng nhập và tham gia Tổ ấm trước khi nạp dữ liệu gia đình.");
+      return false;
+    }
+    setIsSyncing(true);
     setCloudError(null);
-  }, []);
+    try {
+      const response = await fetchWithCloudAuth("/api/admin/bootstrap-family-seed", {
+        method: "GET",
+      });
+      if (!response.ok) {
+        const errBody = await response.json().catch(() => ({}));
+        throw new Error(errBody?.error || "Chỉ Quản trị viên đã được phê duyệt mới có quyền nạp dữ liệu chuẩn.");
+      }
+      const payload = (await response.json()) as { data?: StoredAppStateV3 };
+      const seed = payload?.data;
+      if (!seed) {
+        throw new Error("Không nhận được dữ liệu khởi tạo từ máy chủ.");
+      }
+      const normalizedAccounts = recalculateAccountBalances(seed.accounts, seed.transactions);
+      const nextState: StoredAppStateV3 = {
+        ...seed,
+        accounts: normalizedAccounts,
+      };
+
+      setActiveStorageScope({ userId: cloudUser.id, householdId: hh.id });
+      setCategories(nextState.categories);
+      setAccounts(nextState.accounts);
+      setTransactions(nextState.transactions);
+      setBudgets(nextState.budgets);
+      setGoals(nextState.goals);
+      setDebts(nextState.debts);
+      setInvestments(nextState.investments);
+      setRecurringRules(nextState.recurringRules);
+      setSavingsChallenges(nextState.savingsChallenges || []);
+      setSettings(nextState.settings);
+      setSkyoneLoan(nextState.skyoneLoan);
+      setGoldPortfolio(nextState.goldPortfolio);
+      setInteriorStudio(nextState.interiorStudio);
+      setInteriorUndoStack([]);
+      setInteriorRedoStack([]);
+      saveStoredDataV3(nextState);
+
+      ignoreRealtimeUntilRef.current = Date.now() + 3000;
+      await supabaseService.pushFullState(hh.id, nextState);
+      clearOutboxQueue();
+      setOutboxEntries([]);
+      setPendingOutboxCount(0);
+      setLastSyncedAt(new Date());
+      return true;
+    } catch (err) {
+      setCloudError(err instanceof Error ? err.message : "Lỗi nạp dữ liệu gia đình từ máy chủ.");
+      return false;
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [cloudUser]);
+
+  const signOutCloud = useCallback(
+    async (options?: { purgeLocalDeviceCache?: boolean }) => {
+      const currentUserId = cloudUser?.id;
+      const currentHouseholdId = householdRef.current?.id;
+      if (currentHouseholdId) {
+        await flushOutboxQueue(currentHouseholdId).catch(() => false);
+      }
+      if (options?.purgeLocalDeviceCache) {
+        purgeUserScopedStorage(currentUserId);
+      }
+      setActiveStorageScope(null);
+      clearLocalFinanceMemory();
+      setCloudUser(null);
+      setCloudProfile(null);
+      setHousehold(null);
+      setAccessProfileLoaded(false);
+      setAccessRequests([]);
+      setCloudError(null);
+      await supabaseService.signOut();
+    },
+    [cloudUser?.id, clearLocalFinanceMemory, flushOutboxQueue]
+  );
 
   const pushLocalStateToCloud = useCallback(async (): Promise<boolean> => {
     const hh = householdRef.current;
@@ -1216,6 +1403,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           setCloudError(created.error || "Không tạo được Tổ ấm Cloud.");
           return false;
         }
+        setActiveStorageScope({ userId: cloudUser.id, householdId: created.household.id });
         ignoreRealtimeUntilRef.current = Date.now() + 3000;
         await supabaseService.pushFullState(created.household.id, stateSnapshotRef.current);
         clearOutboxQueue();
@@ -1259,6 +1447,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           setCloudError(joined.error || "Mã mời không hợp lệ.");
           return false;
         }
+        setActiveStorageScope({ userId: cloudUser.id, householdId: joined.household.id });
 
         const [refreshed, refreshedProfile] = await Promise.all([
           supabaseService.fetchMyHousehold(cloudUser.id),
@@ -1374,40 +1563,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     return true;
   }, [household]);
 
-  // Khởi tạo từ LocalStorage khi mount (0ms)
+  // Khởi tạo tuyến URL & trạng thái tải giao diện ban đầu (KHÔNG đọc dữ liệu trước khi đăng nhập Cloud)
   useEffect(() => {
-    const data = loadStoredDataV3();
-    setCategories(data.categories);
-    setTransactions(data.transactions);
-    setBudgets(data.budgets);
-    setGoals(data.goals);
-    setDebts(data.debts);
-    setInvestments(data.investments);
-    setRecurringRules(data.recurringRules || DEFAULT_RECURRING_RULES);
-    setSavingsChallenges(data.savingsChallenges || DEFAULT_SAVINGS_CHALLENGES);
-    setSettings(data.settings);
-    const { contract: reconciledOnLoad } = reconcileBidvSkyOneContract(data.skyoneLoan);
-    setSkyoneLoan(reconciledOnLoad);
-    setGoldPortfolio(data.goldPortfolio || createDefaultGoldPortfolio());
-    setInteriorStudio(data.interiorStudio || createDefaultInteriorStudio());
-
-    // Chọn tháng mặc định thông minh: ưu tiên tháng hiện tại nếu có dữ liệu, ngược lại dùng tháng gần nhất có giao dịch
-    const currentKey = getCurrentMonthKey();
-    const hasCurrentData =
-      data.transactions.some((tx) => tx.date.startsWith(currentKey)) ||
-      data.budgets.some((b) => b.month === currentKey);
-    if (hasCurrentData) {
-      setSelectedMonth(currentKey);
-    } else if (data.transactions.length > 0) {
-      const sortedMonths = data.transactions
-        .map((tx) => tx.date.slice(0, 7))
-        .filter((m) => /^\d{4}-\d{2}$/.test(m))
-        .sort((a, b) => b.localeCompare(a));
-      if (sortedMonths[0]) {
-        setSelectedMonth(sortedMonths[0]);
-      }
-    }
-
     const savedTabs = getSavedSubAppTabs();
     const initialRoute =
       typeof window !== "undefined"
@@ -1443,14 +1600,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           label: "Mục tiêu từ liên kết nhanh",
         });
       }
-      if (initialRoute.interiorScenarioId) {
-        const matchedScenario = (data.interiorStudio || createDefaultInteriorStudio()).scenarios.find(
-          (sc) => sc.id === initialRoute.interiorScenarioId
-        );
-        if (matchedScenario) {
-          setInteriorStudio((prev) => ({ ...prev, activeScenarioId: matchedScenario.id }));
-        }
-      }
       saveActiveApp(initialRoute.app);
       if (initialRoute.systemHubTab) {
         setSystemHubState({
@@ -1464,75 +1613,173 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    const isDirectLoginRoute = Boolean(initialRoute?.isLoginRoute);
-    const hasConfiguredCredential = hasAnyAuthCredential(data.settings);
-    const shouldLockOnStartup =
-      data.settings.requireAuthOnOpen !== undefined
-        ? Boolean(data.settings.requireAuthOnOpen) && hasConfiguredCredential
-        : hasAnyAppPasscode(data.settings);
-    if (shouldLockOnStartup || isDirectLoginRoute) {
-      setIsAppLocked(true);
-    }
-
-    const updatedAccounts = recalculateAccountBalances(data.accounts, data.transactions);
-    setAccounts(updatedAccounts);
-
-    const initialOutbox = loadOutboxQueue();
-    setOutboxEntries(initialOutbox);
-    setPendingOutboxCount(initialOutbox.length);
     setIsLoaded(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Khởi tạo phiên Supabase Auth & theo dõi trạng thái đăng nhập
   useEffect(() => {
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured) {
+      setAuthInitialized(true);
+      return;
+    }
 
     void supabaseService.getCurrentSessionUser().then((user) => {
       setCloudUser(user);
+      setAuthInitialized(true);
     });
 
     const unsubscribeAuth = supabaseService.onAuthChange((user) => {
       setCloudUser(user);
+      setAuthInitialized(true);
       if (!user) {
+        setActiveStorageScope(null);
         setCloudProfile(null);
         setHousehold(null);
+        setAccessProfileLoaded(false);
+        setAccessRequests([]);
+        clearLocalFinanceMemory();
       }
     });
 
     return () => {
       unsubscribeAuth();
     };
-  }, []);
+  }, [clearLocalFinanceMemory]);
 
-  // Nạp hồ sơ cá nhân (profiles) và thông tin Tổ ấm (households) khi người dùng đăng nhập Cloud
+  // Nạp trạng thái phê duyệt Admin + Profile + Tổ ấm (fail-closed) khi có Cloud User
   useEffect(() => {
     if (!isSupabaseConfigured || !cloudUser) {
+      setActiveStorageScope(null);
       setCloudProfile(null);
       setHousehold(null);
+      setAccessProfileLoaded(false);
       return;
     }
 
     let cancelled = false;
-    void Promise.all([
-      supabaseService.fetchMyProfile(cloudUser.id),
-      supabaseService.fetchMyHousehold(cloudUser.id),
-    ]).then(([profile, hh]) => {
-      if (!cancelled) {
-        setCloudProfile(profile);
-        setHousehold(hh);
+    setAccessProfileLoaded(false);
+
+    const bootstrapAccess = async () => {
+      await fetchWithCloudAuth("/api/admin/claim-status", { method: "POST" }).catch(() => null);
+      await supabaseService.claimInitialAdminIfEligible().catch(() => null);
+
+      const profile = await supabaseService.fetchMyProfile(cloudUser.id);
+      if (cancelled) return;
+
+      setCloudProfile(profile);
+      setAccessProfileLoaded(true);
+
+      if (!profile || profile.accessStatus !== "APPROVED") {
+        setHousehold(null);
+        setActiveStorageScope(null);
+        clearLocalFinanceMemory();
+        return;
       }
-    });
+
+      const hh = await supabaseService.fetchMyHousehold(cloudUser.id);
+      if (cancelled) return;
+
+      setHousehold(hh);
+      const scope = { userId: cloudUser.id, householdId: hh?.id ?? null };
+      setActiveStorageScope(scope);
+
+      if (getRememberCloudEmailPreference() && cloudUser.email) {
+        saveRememberedCloudEmail({
+          email: cloudUser.email,
+          displayName: profile.displayName || cloudUser.email,
+          householdName: hh?.name,
+        });
+      }
+
+      // Nạp bộ nhớ đệm phân vùng riêng của đúng { userId, householdId } này
+      const scopedData = loadStoredDataV3();
+      setCategories(scopedData.categories);
+      setTransactions(scopedData.transactions);
+      setBudgets(scopedData.budgets);
+      setGoals(scopedData.goals);
+      setDebts(scopedData.debts);
+      setInvestments(scopedData.investments);
+      setRecurringRules(scopedData.recurringRules || []);
+      setSavingsChallenges(scopedData.savingsChallenges || []);
+      setSettings(scopedData.settings);
+      setSkyoneLoan(scopedData.skyoneLoan);
+      setGoldPortfolio(scopedData.goldPortfolio || createDefaultGoldPortfolio());
+      setInteriorStudio(scopedData.interiorStudio || createDefaultInteriorStudio());
+      setAccounts(recalculateAccountBalances(scopedData.accounts, scopedData.transactions));
+
+      const currentKey = getCurrentMonthKey();
+      const hasCurrentData =
+        scopedData.transactions.some((tx) => tx.date.startsWith(currentKey)) ||
+        scopedData.budgets.some((b) => b.month === currentKey);
+      if (hasCurrentData) {
+        setSelectedMonth(currentKey);
+      } else if (scopedData.transactions.length > 0) {
+        const sortedMonths = scopedData.transactions
+          .map((tx) => tx.date.slice(0, 7))
+          .filter((m) => /^\d{4}-\d{2}$/.test(m))
+          .sort((a, b) => b.localeCompare(a));
+        if (sortedMonths[0]) {
+          setSelectedMonth(sortedMonths[0]);
+        }
+      }
+
+      const currentRoute =
+        typeof window !== "undefined"
+          ? parseAppRoute(window.location.pathname, window.location.search)
+          : null;
+      const isDirectLoginRoute = Boolean(currentRoute?.isLoginRoute);
+      const hasConfiguredCredential = hasAnyAuthCredential(scopedData.settings);
+      const shouldLockOnStartup =
+        scopedData.settings.requireAuthOnOpen !== undefined
+          ? Boolean(scopedData.settings.requireAuthOnOpen) && hasConfiguredCredential
+          : hasAnyAppPasscode(scopedData.settings);
+      setIsAppLocked(shouldLockOnStartup || isDirectLoginRoute);
+
+      const initialOutbox = loadOutboxQueue();
+      setOutboxEntries(initialOutbox);
+      setPendingOutboxCount(initialOutbox.length);
+    };
+
+    void bootstrapAccess();
+
+    const unsubscribeProfile = supabaseService.subscribeMyProfileChanges(
+      cloudUser.id,
+      (latestProfile) => {
+        if (cancelled) return;
+        setCloudProfile(latestProfile);
+        if (!latestProfile || latestProfile.accessStatus !== "APPROVED") {
+          setHousehold(null);
+          setActiveStorageScope(null);
+          clearLocalFinanceMemory();
+        } else {
+          void supabaseService.fetchMyHousehold(cloudUser.id).then((hh) => {
+            if (cancelled) return;
+            setHousehold(hh);
+            setActiveStorageScope({ userId: cloudUser.id, householdId: hh?.id ?? null });
+          });
+        }
+      }
+    );
 
     return () => {
       cancelled = true;
+      unsubscribeProfile();
     };
-  }, [cloudUser]);
+  }, [cloudUser, clearLocalFinanceMemory]);
 
-  // Đăng ký Supabase Realtime & tự động xả hàng đợi khi có mạng trở lại
+  // Đăng ký Supabase Realtime & tự động xả hàng đợi CHỈ KHI đã được phê duyệt & thuộc Tổ ấm
   useEffect(() => {
-    if (!isSupabaseConfigured || !cloudUser || !household) return;
+    if (
+      !isSupabaseConfigured ||
+      !cloudUser ||
+      !household ||
+      cloudProfile?.accessStatus !== "APPROVED"
+    ) {
+      return;
+    }
 
+    setActiveStorageScope({ userId: cloudUser.id, householdId: household.id });
     void syncWithCloud();
 
     const unsubscribeRealtime = supabaseService.subscribeHouseholdRealtime(
@@ -1547,8 +1794,14 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             supabaseService.fetchMyHousehold(cloudUser.id),
             supabaseService.fetchMyProfile(cloudUser.id),
           ]).then(([hh, profile]) => {
-            if (hh) setHousehold(hh);
-            if (profile) setCloudProfile(profile);
+            setHousehold(hh);
+            if (profile) {
+              setCloudProfile(profile);
+              if (profile.accessStatus !== "APPROVED") {
+                setActiveStorageScope(null);
+                clearLocalFinanceMemory();
+              }
+            }
           });
           return;
         }
@@ -1610,7 +1863,14 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       }
       pendingRealtimeTablesRef.current.clear();
     };
-  }, [cloudUser, household?.id, syncWithCloud, applyCloudTablePatchToState]);
+  }, [
+    cloudUser,
+    household?.id,
+    cloudProfile?.accessStatus,
+    syncWithCloud,
+    applyCloudTablePatchToState,
+    clearLocalFinanceMemory,
+  ]);
 
   // Đồng bộ URL route, document.title và nút Back/Forward của trình duyệt
   useEffect(() => {
@@ -1686,19 +1946,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       const nextInteriorTab = options?.interiorTab ?? savedTabs.INTERIOR ?? interiorTab;
       const nextHighlight =
         options?.highlightPeriod !== undefined ? options.highlightPeriod : null;
-
-      if (app === "SKYONE") {
-        setSkyoneLoan((prev) => {
-          const { contract: reconciled, didAutoSync } = reconcileBidvSkyOneContract(prev);
-          if (didAutoSync) {
-            setSkyoneAutoSyncedNotice(
-              "Đã tự động đồng bộ chuẩn HĐMB A.12A.07 (Đợt 1: 708,07tr · 15 kỳ khớp sao kê BIDV 662,23tr) và bảo toàn các kỳ/tùy chỉnh cá nhân."
-            );
-            return reconciled;
-          }
-          return prev;
-        });
-      }
 
       if (options?.goldTargetAmount && options.goldTargetAmount > 0) {
         setGoldSimulatorPresetTarget({
@@ -1873,9 +2120,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     setSkyoneAutoSyncedNotice(null);
   }, []);
 
-  // Tự động lưu vào LocalStorage
+  // Tự động lưu vào LocalStorage phân vùng (CHỈ KHI authGateStage === "READY")
   useEffect(() => {
-    if (!isLoaded) return;
+    if (!isLoaded || authGateStage !== "READY") return;
     saveStoredDataV3({
       categories,
       accounts,
@@ -1892,6 +2139,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       interiorStudio,
     });
   }, [
+    authGateStage,
     categories,
     accounts,
     transactions,
@@ -1910,7 +2158,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const availableMonths = useMemo(() => {
     const set = new Set<string>();
-    set.add("2026-10");
     set.add(getCurrentMonthKey());
     transactions.forEach((tx) => {
       if (tx.date && tx.date.length >= 7) {
@@ -2040,12 +2287,36 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       let isValid = false;
       if (memberCfg.passcodeHash && memberCfg.passcodeSalt) {
         isValid = await verifyPasscode(cleaned, memberCfg.passcodeHash, memberCfg.passcodeSalt);
+        if (isValid && isLegacyPasscodeHash(memberCfg.passcodeHash)) {
+          const upgraded = await hashPasscode(cleaned);
+          setSettings((prev) => ({
+            ...prev,
+            [member === "HUSBAND" ? "husbandAuth" : "wifeAuth"]: {
+              ...getMemberAuthConfig(prev, member),
+              passcodeHash: upgraded.hash,
+              passcodeSalt: upgraded.salt,
+              updatedAt: new Date().toISOString(),
+            },
+          }));
+        }
       } else if (otherCfg.passcodeHash && otherCfg.passcodeSalt) {
         // Cho phép dùng mã gia đình của thành viên còn lại nếu thành viên này chưa đặt mã riêng
         isValid = await verifyPasscode(cleaned, otherCfg.passcodeHash, otherCfg.passcodeSalt);
+        if (isValid && isLegacyPasscodeHash(otherCfg.passcodeHash)) {
+          const upgraded = await hashPasscode(cleaned);
+          setSettings((prev) => ({
+            ...prev,
+            [otherMember === "HUSBAND" ? "husbandAuth" : "wifeAuth"]: {
+              ...getMemberAuthConfig(prev, otherMember),
+              passcodeHash: upgraded.hash,
+              passcodeSalt: upgraded.salt,
+              updatedAt: new Date().toISOString(),
+            },
+          }));
+        }
       } else if (settings.pinCode && cleaned === settings.pinCode) {
         isValid = true;
-        // Tự động nâng cấp PIN thuần văn bản cũ sang băm SHA-256 + salt
+        // Tự động nâng cấp PIN thuần văn bản cũ sang băm PBKDF2-HMAC-SHA256 + salt
         const upgraded = await hashPasscode(cleaned);
         setSettings((prev) => ({
           ...prev,
@@ -2058,8 +2329,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             updatedAt: new Date().toISOString(),
           },
         }));
-      } else if (!hasAnyAppPasscode(settings)) {
-        isValid = true;
       }
 
       return isValid;
@@ -2179,15 +2448,21 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const bypassLockForFirstSetup = useCallback((member: AuthMemberId) => {
-    setIsAppLocked(false);
-    setActiveApp("LAUNCHER");
-    saveActiveApp("LAUNCHER");
-    setSettings((prev) => ({ ...prev, authActiveProfile: member }));
-    if (typeof window !== "undefined") {
-      window.history.replaceState(null, "", "/launcher");
-    }
-  }, []);
+  const bypassLockForFirstSetup = useCallback(
+    (member: AuthMemberId) => {
+      if (hasAnyAuthCredential(settings)) {
+        return;
+      }
+      setIsAppLocked(false);
+      setActiveApp("LAUNCHER");
+      saveActiveApp("LAUNCHER");
+      setSettings((prev) => ({ ...prev, authActiveProfile: member }));
+      if (typeof window !== "undefined") {
+        window.history.replaceState(null, "", "/launcher");
+      }
+    },
+    [settings]
+  );
 
   // Đồng bộ nút Back/Forward của trình duyệt với tuyến /login
   useEffect(() => {
@@ -4542,7 +4817,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         memberId: input.memberId,
         scope: "FAMILY",
         tag: "NORMAL",
-        note: `[Nội thất A.12A.07 · ${stagePrefix}] ${input.itemName}${input.note ? ` · ${input.note}` : ""}`,
+        note: `[Nội thất ${interiorStudio.apartmentCode || "căn hộ"} · ${stagePrefix}] ${input.itemName}${input.note ? ` · ${input.note}` : ""}`,
       });
 
       const paymentRecord: InteriorBoqPaymentRecord = {
@@ -4605,7 +4880,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
       return tx;
     },
-    [addTransaction, categories, updateInteriorState]
+    [addTransaction, categories, interiorStudio.apartmentCode, updateInteriorState]
   );
 
   const deleteBoqPaymentRecord = useCallback(
@@ -5089,29 +5364,29 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, [queueCloudMutation]);
 
   const resetToMockData = useCallback(() => {
-    const seeded = seedInitialDataV3();
-    setCategories(seeded.categories);
-    setAccounts(seeded.accounts);
-    setTransactions(seeded.transactions);
-    setBudgets(seeded.budgets);
-    setGoals(seeded.goals);
-    setDebts(seeded.debts);
-    setInvestments(seeded.investments);
-    setRecurringRules(seeded.recurringRules || DEFAULT_RECURRING_RULES);
-    setSavingsChallenges(seeded.savingsChallenges || DEFAULT_SAVINGS_CHALLENGES);
-    setSettings(seeded.settings);
-    setSkyoneLoan(seeded.skyoneLoan);
-    setGoldPortfolio(seeded.goldPortfolio);
-    setInteriorStudio(seeded.interiorStudio);
+    const empty = createEmptyAppState();
+    setCategories(empty.categories);
+    setAccounts(empty.accounts);
+    setTransactions(empty.transactions);
+    setBudgets(empty.budgets);
+    setGoals(empty.goals);
+    setDebts(empty.debts);
+    setInvestments(empty.investments);
+    setRecurringRules(empty.recurringRules);
+    setSavingsChallenges(empty.savingsChallenges || []);
+    setSettings(empty.settings);
+    setSkyoneLoan(empty.skyoneLoan);
+    setGoldPortfolio(empty.goldPortfolio);
+    setInteriorStudio(empty.interiorStudio);
     setInteriorUndoStack([]);
     setInteriorRedoStack([]);
-    setSelectedMonth("2026-10");
+    setSelectedMonth(getCurrentMonthKey());
     setActivePerspective("ALL");
     setIsAppLocked(false);
 
     if (isSupabaseConfigured && householdRef.current) {
       ignoreRealtimeUntilRef.current = Date.now() + 3000;
-      void supabaseService.pushFullState(householdRef.current.id, seeded);
+      void supabaseService.pushFullState(householdRef.current.id, empty);
     }
   }, []);
 
@@ -5169,10 +5444,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setGoals(res.data.goals);
         setDebts(res.data.debts);
         setInvestments(res.data.investments);
-        setRecurringRules(res.data.recurringRules || DEFAULT_RECURRING_RULES);
-        setSavingsChallenges(res.data.savingsChallenges || DEFAULT_SAVINGS_CHALLENGES);
+        setRecurringRules(res.data.recurringRules || []);
+        setSavingsChallenges(res.data.savingsChallenges || []);
         setSettings(res.data.settings);
-        setSkyoneLoan(reconcileBidvSkyOneContract(res.data.skyoneLoan).contract);
+        setSkyoneLoan(res.data.skyoneLoan);
         setGoldPortfolio(res.data.goldPortfolio || createDefaultGoldPortfolio());
         setInteriorStudio(res.data.interiorStudio || createDefaultInteriorStudio());
         saveStoredDataV3(res.data);
@@ -5292,7 +5567,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       setDebts(nextState.debts);
       setInvestments(nextState.investments);
       setRecurringRules(nextState.recurringRules);
-      setSavingsChallenges(nextState.savingsChallenges || DEFAULT_SAVINGS_CHALLENGES);
+      setSavingsChallenges(nextState.savingsChallenges || []);
       setSettings(nextState.settings);
       setSkyoneLoan(nextState.skyoneLoan);
       setGoldPortfolio(nextState.goldPortfolio);
@@ -5631,8 +5906,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       if (husbandCreditCard.usagePercentage >= 70) {
         list.push({
           id: "warn_husband_credit_high",
-          title: "Cảnh báo hạn mức thẻ Anh Chuột",
-          message: `Thẻ BIDV Credit (${settings.husbandName}) đã dùng ${husbandCreditCard.usagePercentage}% hạn mức (vượt 70%). Nên trả bớt trước sao kê ngày ${husbandCreditCard.statementDay}.`,
+          title: `Cảnh báo hạn mức thẻ ${settings.husbandName}`,
+          message: `Thẻ tín dụng (${settings.husbandName}) đã dùng ${husbandCreditCard.usagePercentage}% hạn mức (vượt 70%). Nên trả bớt trước sao kê ngày ${husbandCreditCard.statementDay}.`,
           type: "danger",
           date: today,
           read: readNotifIds.has("warn_husband_credit_high"),
@@ -5640,8 +5915,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       } else if (husbandCreditCard.usagePercentage > 30) {
         list.push({
           id: "watch_husband_credit_30",
-          title: "Thẻ Anh Chuột vượt ngưỡng an toàn 30%",
-          message: `Thẻ BIDV Credit (${settings.husbandName}) đang ở mức ${husbandCreditCard.usagePercentage}% (mốc an toàn ≤ 30%). Hạn trả: ${husbandCreditCard.dueDateDisplay}.`,
+          title: `Thẻ ${settings.husbandName} vượt ngưỡng an toàn 30%`,
+          message: `Thẻ tín dụng (${settings.husbandName}) đang ở mức ${husbandCreditCard.usagePercentage}% (mốc an toàn ≤ 30%). Hạn trả: ${husbandCreditCard.dueDateDisplay}.`,
           type: "warning",
           date: today,
           read: readNotifIds.has("watch_husband_credit_30"),
@@ -5649,7 +5924,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       } else {
         list.push({
           id: "info_husband_credit_cycle",
-          title: "Chu kỳ thẻ BIDV Credit Anh Chuột",
+          title: `Chu kỳ thẻ tín dụng ${settings.husbandName}`,
           message: `Sao kê ngày ${husbandCreditCard.statementDay}, hạn trả ${husbandCreditCard.dueDateDisplay}. Tỷ lệ dùng ${husbandCreditCard.usagePercentage}% (An toàn ≤ 30%).`,
           type: "info",
           date: today,
@@ -5662,8 +5937,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       if (wifeCreditCard.usagePercentage >= 70) {
         list.push({
           id: "warn_wife_credit_high",
-          title: "Cảnh báo hạn mức thẻ Bé Mèo",
-          message: `Thẻ BIDV Credit (${settings.wifeName}) đã dùng ${wifeCreditCard.usagePercentage}% hạn mức (vượt 70%).`,
+          title: `Cảnh báo hạn mức thẻ ${settings.wifeName}`,
+          message: `Thẻ tín dụng (${settings.wifeName}) đã dùng ${wifeCreditCard.usagePercentage}% hạn mức (vượt 70%).`,
           type: "danger",
           date: today,
           read: readNotifIds.has("warn_wife_credit_high"),
@@ -5671,8 +5946,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       } else if (wifeCreditCard.usagePercentage > 30) {
         list.push({
           id: "watch_wife_credit_30",
-          title: "Thẻ Bé Mèo vượt ngưỡng an toàn 30%",
-          message: `Thẻ BIDV Credit (${settings.wifeName}) đang dùng ${wifeCreditCard.usagePercentage}%. Hạn trả: ${wifeCreditCard.dueDateDisplay}.`,
+          title: `Thẻ ${settings.wifeName} vượt ngưỡng an toàn 30%`,
+          message: `Thẻ tín dụng (${settings.wifeName}) đang dùng ${wifeCreditCard.usagePercentage}%. Hạn trả: ${wifeCreditCard.dueDateDisplay}.`,
           type: "warning",
           date: today,
           read: readNotifIds.has("watch_wife_credit_30"),
@@ -6035,9 +6310,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     closeSystemHub,
     setSystemHubTab,
     isSupabaseEnvReady: isSupabaseConfigured,
+    authGateStage,
     cloudUser,
     cloudProfile,
     household,
+    accessRequests,
     isCloudConnected,
     isSyncing,
     lastSyncedAt,
@@ -6052,6 +6329,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     cloudError,
     clearCloudError,
     syncWithCloud,
+    refreshAccessProfile,
+    refreshAccessRequests,
+    approveUserAccess,
+    rejectOrSuspendUserAccess,
+    bootstrapFamilyDataToCloud,
     signInCloud,
     signUpCloud,
     resendSignupConfirmationCloud,

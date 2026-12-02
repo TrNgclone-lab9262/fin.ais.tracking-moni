@@ -1,16 +1,22 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ShieldCheck, ScanFace, KeyRound, AlertCircle, Settings } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { AuthMemberId, QuickAuthViewId } from "@/types/finance";
 import {
+  MAX_AUTH_FAILED_ATTEMPTS,
+  clearAuthLockout,
+  getAuthLockoutState,
   getMemberAuthConfig,
   hasAnyAppPasscode,
   hasMemberPasscode,
+  recordFailedAuthAttempt,
   verifyMemberBiometric,
 } from "@/lib/authSecurity";
 import { useHaptic } from "@/src/hooks/useHaptic";
+
+const QUICK_AUTH_LOCKOUT_SCOPE = "quick_auth";
 
 const VIEW_LABELS: Record<QuickAuthViewId, { title: string; subtitle: string }> = {
   accounts: {
@@ -55,6 +61,29 @@ export function QuickAuthGate({
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [lockoutRemaining, setLockoutRemaining] = useState(() =>
+    typeof window !== "undefined" ? getAuthLockoutState(QUICK_AUTH_LOCKOUT_SCOPE).remainingSeconds : 0
+  );
+
+  useEffect(() => {
+    const initial = getAuthLockoutState(QUICK_AUTH_LOCKOUT_SCOPE);
+    setLockoutRemaining(initial.remainingSeconds);
+    if (initial.remainingSeconds > 0) {
+      setError(`Nhập sai nhiều lần. Vui lòng chờ ${initial.remainingSeconds} giây.`);
+    }
+  }, [viewId]);
+
+  useEffect(() => {
+    if (lockoutRemaining <= 0) return;
+    const timer = window.setInterval(() => {
+      const next = getAuthLockoutState(QUICK_AUTH_LOCKOUT_SCOPE);
+      setLockoutRemaining(next.remainingSeconds);
+      if (next.remainingSeconds <= 0) {
+        setError(null);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockoutRemaining]);
 
   const isProtected = isViewProtectedByQuickAuth(viewId);
   const isUnlocked = isViewUnlockedInSession(viewId);
@@ -73,7 +102,7 @@ export function QuickAuthGate({
 
   const handleVerifyPasscode = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isBusy) return;
+    if (isBusy || lockoutRemaining > 0) return;
     const cleaned = code.replace(/[^0-9]/g, "");
     if (cleaned.length < 4) {
       haptic.error();
@@ -87,11 +116,24 @@ export function QuickAuthGate({
       const ok = await verifyMemberPasscode(selectedMember, cleaned);
       if (ok) {
         haptic.success();
+        clearAuthLockout(QUICK_AUTH_LOCKOUT_SCOPE);
+        setLockoutRemaining(0);
         setCode("");
         unlockProtectedView(viewId);
       } else {
         haptic.error();
-        setError("Mã Code chưa đúng. Vui lòng thử lại.");
+        const lockState = recordFailedAuthAttempt(QUICK_AUTH_LOCKOUT_SCOPE);
+        setLockoutRemaining(lockState.remainingSeconds);
+        setCode("");
+        if (lockState.isLocked) {
+          setError(
+            `Nhập sai ${lockState.failedCount} lần. Vui lòng chờ ${lockState.remainingSeconds} giây.`
+          );
+        } else {
+          const remainingInBatch =
+            MAX_AUTH_FAILED_ATTEMPTS - (lockState.failedCount % MAX_AUTH_FAILED_ATTEMPTS);
+          setError(`Mã Code chưa đúng (còn ${remainingInBatch} lần thử trước khi tạm khóa).`);
+        }
       }
     } finally {
       setIsBusy(false);
@@ -99,13 +141,15 @@ export function QuickAuthGate({
   };
 
   const handleBiometricUnlock = async () => {
-    if (!memberConfig.webauthnCredentialId || isBusy) return;
+    if (!memberConfig.webauthnCredentialId || isBusy || lockoutRemaining > 0) return;
     setIsBusy(true);
     setError(null);
     try {
       const res = await verifyMemberBiometric(memberConfig.webauthnCredentialId);
       if (res.success) {
         haptic.success();
+        clearAuthLockout(QUICK_AUTH_LOCKOUT_SCOPE);
+        setLockoutRemaining(0);
         setCode("");
         unlockProtectedView(viewId);
       } else {
@@ -172,7 +216,7 @@ export function QuickAuthGate({
                 type="button"
                 onClick={() => {
                   setSelectedMember(item.id);
-                  setError(null);
+                  if (lockoutRemaining <= 0) setError(null);
                 }}
                 className={`min-h-[40px] rounded-lg px-3 py-1.5 text-xs font-bold transition-colors truncate cursor-pointer ${
                   selectedMember === item.id
@@ -198,7 +242,7 @@ export function QuickAuthGate({
           {hasFaceId && (
             <button
               type="button"
-              disabled={isBusy}
+              disabled={isBusy || lockoutRemaining > 0}
               onClick={() => void handleBiometricUnlock()}
               className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-extrabold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
@@ -206,6 +250,8 @@ export function QuickAuthGate({
               <span>
                 {isBusy
                   ? "Đang xác nhận sinh trắc học..."
+                  : lockoutRemaining > 0
+                  ? `Tạm khóa (${lockoutRemaining}s)`
                   : `Mở khóa bằng ${memberConfig.webauthnDeviceLabel || "Face ID / Vân tay"}`}
               </span>
             </button>
@@ -226,23 +272,36 @@ export function QuickAuthGate({
                   id={`quick-auth-code-${viewId}`}
                   type="password"
                   inputMode="numeric"
+                  disabled={lockoutRemaining > 0}
                   maxLength={6}
                   value={code}
                   onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
                   placeholder="••••"
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-center text-base font-black tracking-[0.4em] text-[#172B4D] dark:text-slate-100 outline-none focus:border-blue-600 tabular-nums"
+                  className="w-full bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-center text-base font-black tracking-[0.4em] text-[#172B4D] dark:text-slate-100 outline-none focus:border-blue-600 tabular-nums disabled:opacity-60"
                 />
               </div>
 
               <button
                 type="submit"
-                disabled={isBusy || code.length < 4}
+                disabled={isBusy || code.length < 4 || lockoutRemaining > 0}
                 className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#1E3A8A] hover:bg-blue-800 disabled:opacity-50 text-white text-xs font-extrabold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <KeyRound className="w-4 h-4" />
-                <span>{isBusy ? "Đang xác thực..." : "Mở khóa trong phiên này"}</span>
+                <span>
+                  {isBusy
+                    ? "Đang xác thực..."
+                    : lockoutRemaining > 0
+                    ? `Vui lòng chờ (${lockoutRemaining}s)`
+                    : "Mở khóa trong phiên này"}
+                </span>
               </button>
             </form>
+          )}
+
+          {!hasAnyCode && !hasFaceId && (
+            <p className="text-xs text-amber-700 dark:text-amber-300 font-medium leading-relaxed text-center py-2">
+              Hồ sơ {memberName} chưa bật Face ID và gia đình chưa đặt mã Code. Vui lòng chọn hồ sơ đã đăng ký Face ID ở trên để mở khóa.
+            </p>
           )}
 
           <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center pt-1">

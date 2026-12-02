@@ -72,6 +72,8 @@ export function BoqProcurementTab({
     deleteBoqPaymentRecord,
     accounts,
     goldPortfolio,
+    interiorStudio,
+    settings,
     isPrivacyMode,
   } = useFinance();
 
@@ -181,7 +183,7 @@ export function BoqProcurementTab({
       stage: payStage,
       note:
         payNote.trim() ||
-        `${BOQ_PAYMENT_STAGE_META[payStage].label} · SKYONE A.12A.07 (${activeScenario.shortLabel})`,
+        `${BOQ_PAYMENT_STAGE_META[payStage].label} · ${interiorStudio.apartmentCode || "SKYONE STUDIO"} (${activeScenario.shortLabel})`,
     });
 
     setPayRow(null);
@@ -1195,8 +1197,8 @@ export function BoqProcurementTab({
                   onChange={(e) => setPayMemberId(e.target.value as FamilyMember)}
                   className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
                 >
-                  <option value="HUSBAND">Anh Chuột</option>
-                  <option value="WIFE">Bé Mèo</option>
+                  <option value="HUSBAND">{settings.husbandName}</option>
+                  <option value="WIFE">{settings.wifeName}</option>
                 </select>
               </div>
             </div>

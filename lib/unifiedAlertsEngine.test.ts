@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildUnifiedEcosystemAlerts } from "./unifiedAlertsEngine";
-import { createDefaultSkyOneLoan } from "./mortgageEngine";
-import { createDefaultGoldPortfolio } from "./goldEngine";
+import { createTestGoldPortfolio, createTestSkyOneLoan } from "@/constants/testFixtures";
 import { createDefaultInteriorStudio } from "./interiorFloorplan";
 import { Account, BudgetProgressItem, RecurringRule } from "@/types/finance";
 
@@ -12,7 +11,7 @@ test("buildUnifiedEcosystemAlerts aggregates alerts across all 4 Sub-Apps and Ou
   const accounts: Account[] = [
     {
       id: "acc_card_1",
-      name: "BIDV JCB Anh Chuột",
+      name: "BIDV JCB TV1",
       type: "CREDIT_CARD",
       owner: "HUSBAND",
       initialBalance: 0,
@@ -52,8 +51,8 @@ test("buildUnifiedEcosystemAlerts aggregates alerts across all 4 Sub-Apps and Ou
     },
   ];
 
-  const skyoneLoan = createDefaultSkyOneLoan();
-  const goldPortfolio = createDefaultGoldPortfolio();
+  const skyoneLoan = createTestSkyOneLoan();
+  const goldPortfolio = createTestGoldPortfolio();
   // Trigger a gold price alert rule: set Bid above rule threshold
   goldPortfolio.quotes.NHAN_9999.buyPricePerChi = 10_500_000;
   goldPortfolio.quotes.NHAN_9999.sellPricePerChi = 10_700_000;

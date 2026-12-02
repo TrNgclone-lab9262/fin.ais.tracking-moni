@@ -92,8 +92,8 @@ export function SystemGeneralSettingsTab({
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     updateSettings({
-      husbandName: husbandName.trim() || "Anh Chuột",
-      wifeName: wifeName.trim() || "Bé Mèo",
+      husbandName: husbandName.trim() || "Thành viên 1",
+      wifeName: wifeName.trim() || "Thành viên 2",
       sharedSplitRatioHusband: Math.min(100, Math.max(0, splitRatio)),
     });
     flashSaved("Đã lưu cấu hình thành viên & tỷ lệ quỹ chung.");
@@ -489,8 +489,8 @@ export function SystemGeneralSettingsTab({
                 Xuất Ngữ Cảnh AI (context.md)
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                Đóng gói toàn bộ ví, danh mục, dòng tiền tháng và hồ sơ pháp lý SKYONE A.12A.07 để
-                nạp cho AI ở phiên sau
+                Đóng gói toàn bộ ví, danh mục, dòng tiền tháng và hồ sơ khoản vay SKYONE để nạp cho
+                AI ở phiên sau
               </p>
             </div>
           </div>
@@ -514,8 +514,8 @@ export function SystemGeneralSettingsTab({
             ·
           </span>
           <span className="text-indigo-600 dark:text-indigo-400">
-            SKYONE A.12A.07 ({skyoneLoan.paidRecords.filter((r) => r.isVerified).length} kỳ xác
-            thực)
+            {skyoneLoan.unitCode ? `SKYONE ${skyoneLoan.unitCode}` : "SKYONE LOAN"} (
+            {skyoneLoan.paidRecords.filter((r) => r.isVerified).length} kỳ xác thực)
           </span>
         </div>
 
@@ -532,8 +532,8 @@ export function SystemGeneralSettingsTab({
               Ẩn danh thông tin nhạy cảm khi xuất
             </span>
             <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Giữ nguyên mã căn A.12A.07 và toàn bộ số tiền/mốc ngày; ẩn họ tên pháp lý và che số
-              tài khoản dạng ****XXXX.
+              Giữ nguyên các thông số tài chính và mốc ngày; ẩn họ tên cá nhân và che số tài khoản
+              dạng ****XXXX.
             </span>
           </div>
         </label>
@@ -569,7 +569,7 @@ export function SystemGeneralSettingsTab({
         </p>
       </section>
 
-      {/* 5. Sao lưu / Phục hồi JSON & Reset Dữ liệu mẫu */}
+      {/* 5. Sao lưu / Phục hồi JSON & Đặt lại sổ trống */}
       <section className="bg-white dark:bg-slate-900 rounded-xl p-5 sm:p-6 border border-[#DCE4EE] dark:border-slate-800 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row gap-3">
           <button
@@ -587,7 +587,7 @@ export function SystemGeneralSettingsTab({
             className="flex-1 min-h-[44px] py-2.5 px-4 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
             <RotateCcw className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-            <span>Nạp lại dữ liệu mẫu Demo</span>
+            <span>Đặt lại sổ trống cục bộ</span>
           </button>
         </div>
 

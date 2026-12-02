@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { APP_ECOSYSTEM_REGISTRY, getUrgentSkyOneAlert } from "./appRegistry";
-import { createDefaultSkyOneLoan } from "./mortgageEngine";
+import { createTestSkyOneLoan } from "@/constants/testFixtures";
 
 test("APP_ECOSYSTEM_REGISTRY exposes FINANCE, SKYONE, GOLD, and INTERIOR definitions", () => {
   assert.equal(APP_ECOSYSTEM_REGISTRY.length, 4);
@@ -17,7 +17,7 @@ test("APP_ECOSYSTEM_REGISTRY exposes FINANCE, SKYONE, GOLD, and INTERIOR definit
 });
 
 test("getUrgentSkyOneAlert activates only when overdue or <= 10 days before due date", () => {
-  const loan = createDefaultSkyOneLoan();
+  const loan = createTestSkyOneLoan();
   // Next unpaid period #16 is due 2026-12-10
   assert.equal(getUrgentSkyOneAlert(loan, "2026-11-29"), null); // 11 days left
 

@@ -1503,7 +1503,8 @@ export function DataAdminView({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h4 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
-                    Kiểm toán Dự toán Nội thất 3D &amp; Snag List (Căn A.12A.07)
+                    Kiểm toán Dự toán Nội thất 3D &amp; Snag List{" "}
+                    {interiorStudio.apartmentCode ? `(${interiorStudio.apartmentCode})` : ""}
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                     {interiorStudio.scenarios.length} phương án thiết kế ·{" "}

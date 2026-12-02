@@ -11,19 +11,20 @@ import {
   DEFAULT_SAVINGS_GOALS,
   DEFAULT_SETTINGS,
   DEFAULT_TRANSACTIONS,
-} from "@/constants/mockData";
+  TEST_SKYONE_UNIT_LABEL,
+  createTestSkyOneLoan,
+} from "@/constants/testFixtures";
 import { DEFAULT_CATEGORIES } from "@/constants/defaultCategories";
-import { createDefaultSkyOneLoan } from "./mortgageEngine";
 
 test("maskAccountNumber masks sensitive digits and keeps last 4 characters", () => {
-  assert.equal(maskAccountNumber("8866102943", true), "****2943");
+  assert.equal(maskAccountNumber("0000112233", true), "****2233");
   assert.equal(maskAccountNumber("383.988.999.999", true), "****9999");
-  assert.equal(maskAccountNumber("8866102943", false), "8866102943");
+  assert.equal(maskAccountNumber("0000112233", false), "0000112233");
   assert.equal(maskAccountNumber(undefined, true), "Chưa khai báo");
 });
 
-test("generateAiContextMarkdown includes verified SKYONE A.12A.07 facts and masks sensitive account numbers by default", () => {
-  const skyoneLoan = createDefaultSkyOneLoan("2026-11-18");
+test("generateAiContextMarkdown includes verified test loan facts and masks sensitive account numbers by default", () => {
+  const skyoneLoan = createTestSkyOneLoan("2026-11-18");
   const md = generateAiContextMarkdown(
     {
       accounts: DEFAULT_ACCOUNTS,
@@ -43,19 +44,19 @@ test("generateAiContextMarkdown includes verified SKYONE A.12A.07 facts and mask
     { maskSensitiveInfo: true }
   );
 
-  // Keeps unit code and exact verified HDMB & BIDV numbers
-  assert.ok(md.includes("A.12A.07"));
+  // Keeps unit code and exact test loan numbers
+  assert.ok(md.includes(TEST_SKYONE_UNIT_LABEL));
   assert.ok(md.includes("1.573.480.430 đ"));
   assert.ok(md.includes("323.655.950 đ"));
   assert.ok(md.includes("1.101.436.304 đ"));
   assert.ok(md.includes("393.370.110 đ"));
-  assert.ok(md.includes("28.925.479 đ"));
-  assert.ok(md.includes("72.313.698 đ"));
-  assert.ok(md.includes("662.226.193 đ"));
+  assert.ok(md.includes("28.924.273 đ"));
+  assert.ok(md.includes("72.310.682 đ"));
+  assert.ok(md.includes("662.226.194 đ"));
 
-  // Masks BIDV account number (must not expose full 8866102943 when masked)
-  assert.ok(md.includes("****2943"));
-  assert.equal(md.includes("8866102943"), false);
+  // Masks account number (must not expose full 0000112233 when masked)
+  assert.ok(md.includes("****2233"));
+  assert.equal(md.includes("0000112233"), false);
 
   // Includes core financial sections
   assert.ok(md.includes("## 3. Tài Sản, Ví Ngân Hàng & Thẻ Tín Dụng"));

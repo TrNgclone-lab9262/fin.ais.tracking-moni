@@ -207,12 +207,12 @@ export function TopBar({
         <span className="sm:hidden">Thêm</span>
       </button>
 
-      {/* Mẫu demo */}
+      {/* Đặt lại sổ trống */}
       <button
         type="button"
         onClick={onOpenResetConfirm}
-        title="Nạp lại bộ dữ liệu mẫu gia đình chuẩn"
-        aria-label="Nạp lại bộ dữ liệu mẫu gia đình chuẩn"
+        title="Đặt lại sổ trống trên thiết bị"
+        aria-label="Đặt lại sổ trống trên thiết bị"
         className="hidden xl:inline-flex items-center justify-center w-9 h-9 text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-[var(--border-subtle)] rounded-lg transition-colors cursor-pointer shrink-0"
       >
         <RotateCcw className="w-4 h-4" />

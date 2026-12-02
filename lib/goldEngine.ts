@@ -1590,82 +1590,27 @@ export function createDefaultGoldQuotes(nowIso = "2026-11-20T08:00:00.000Z"): Re
 }
 
 export function createDefaultGoldPortfolio(): GoldPortfolioState {
-  const nowIso = "2026-11-20T08:00:00.000Z";
+  const nowIso = new Date().toISOString();
   return {
-    lots: [
-      {
-        id: "gold_lot_nhan_2025_09",
-        category: "NHAN_9999",
-        brand: "PNJ 9999",
-        purchaseDate: "2025-09-15",
-        quantityChi: 2,
-        remainingChi: 2,
-        unitBuyPricePerChi: 8_150_000,
-        makingFee: 0,
-        memberId: "SHARED",
-        storageLocation: "HOME_SAFE",
-        purityLabel: "999.9 (24K)",
-        storeName: "PNJ Next",
-        invoiceNote: "Tích sản đợt 1 sau khi ký HĐMB SKYONE",
-        status: "HOLDING",
-        createdAt: "2025-09-15T10:00:00.000Z",
-        updatedAt: "2025-09-15T10:00:00.000Z",
-      },
-      {
-        id: "gold_lot_nhan_2026_02",
-        category: "NHAN_9999",
-        brand: "SJC 9999",
-        purchaseDate: "2026-02-10",
-        quantityChi: 3,
-        remainingChi: 3,
-        unitBuyPricePerChi: 8_620_000,
-        makingFee: 0,
-        memberId: "WIFE",
-        storageLocation: "HOME_SAFE",
-        purityLabel: "999.9 (24K)",
-        storeName: "SJC Nguyễn Thị Minh Khai",
-        invoiceNote: "Thưởng Tết Bính Ngọ — Nhẫn trơn ép vỉ",
-        status: "HOLDING",
-        createdAt: "2026-02-10T09:30:00.000Z",
-        updatedAt: "2026-02-10T09:30:00.000Z",
-      },
-      {
-        id: "gold_lot_nhan_2026_08",
-        category: "NHAN_9999",
-        brand: "PNJ 9999",
-        purchaseDate: "2026-08-20",
-        quantityChi: 2,
-        remainingChi: 2,
-        unitBuyPricePerChi: 8_940_000,
-        makingFee: 0,
-        memberId: "HUSBAND",
-        storageLocation: "HOME_SAFE",
-        purityLabel: "999.9 (24K)",
-        storeName: "PNJ Next",
-        invoiceNote: "DCA Quý 3/2026 — Quỹ phòng vệ bàn giao Q3/2027",
-        status: "HOLDING",
-        createdAt: "2026-08-20T14:00:00.000Z",
-        updatedAt: "2026-08-20T14:00:00.000Z",
-      },
-    ],
+    lots: [],
     sales: [],
     quotes: createDefaultGoldQuotes(nowIso),
     macro: {
-      worldXauUsdPerOz: 2890,
+      worldXauUsdPerOz: 0,
       usdVndRate: 25_450,
       updatedAt: nowIso,
     },
     dcaPlan: {
-      enabled: true,
+      enabled: false,
       targetCategory: "NHAN_9999",
-      monthlyTargetChi: 0.5,
-      monthlyBudgetVnd: 4_600_000,
+      monthlyTargetChi: 0,
+      monthlyBudgetVnd: 0,
       targetAllocationPercentOfNetWorth: 15,
-      targetReserveChiFor2027: 12,
+      targetReserveChiFor2027: 0,
     },
     includeInNetWorth: true,
     priceHistory: [],
-    alerts: createDefaultGoldAlerts(nowIso),
+    alerts: [],
     updatedAt: nowIso,
   };
 }
@@ -1700,36 +1645,8 @@ export const GOLD_ALERT_CONDITION_META: Record<
   },
 };
 
-export function createDefaultGoldAlerts(nowIso = new Date().toISOString()): GoldAlertRule[] {
-  return [
-    {
-      id: "alert_nhan_target_bid",
-      label: "Chốt lời Nhẫn 9999 cho quỹ Nội thất Q3/2027",
-      category: "NHAN_9999",
-      condition: "TARGET_BID_ABOVE",
-      threshold: 9_600_000,
-      enabled: true,
-      createdAt: nowIso,
-    },
-    {
-      id: "alert_nhan_premium_low",
-      label: "Chênh lệch Nhẫn 9999 / Thế giới về vùng hấp dẫn DCA",
-      category: "NHAN_9999",
-      condition: "WORLD_PREMIUM_BELOW_PCT",
-      threshold: 6,
-      enabled: true,
-      createdAt: nowIso,
-    },
-    {
-      id: "alert_sjc_spread_wide",
-      label: "Cảnh báo Spread Vàng miếng SJC giãn rộng bất thường",
-      category: "SJC_BAR",
-      condition: "SPREAD_ABOVE_PCT",
-      threshold: 3.0,
-      enabled: true,
-      createdAt: nowIso,
-    },
-  ];
+export function createDefaultGoldAlerts(_nowIso = new Date().toISOString()): GoldAlertRule[] {
+  return [];
 }
 
 export function createGoldPriceSnapshot(

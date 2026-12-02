@@ -25,7 +25,6 @@ import {
   getFootprintBounds,
   isWallOrSurfaceMounted,
 } from "./interiorCadEngine";
-import { SKYONE_A12A07_VERIFIED_FACTS } from "@/system_context";
 
 export const BOQ_GROUP_META: Record<
   InteriorBoqGroup,
@@ -591,7 +590,7 @@ export function evaluateErgonomicClearances(
   for (const item of floorItems) {
     const b = getFootprintBounds(item);
 
-    // 1. Vượt biên mặt bằng căn hộ A.12A.07
+    // 1. Vượt biên mặt bằng căn hộ
     if (
       b.minX < SKYONE_A2_BOUNDS.minX - 0.05 ||
       b.maxX > SKYONE_A2_BOUNDS.maxX + 0.05 ||
@@ -734,7 +733,7 @@ export function evaluateErgonomicClearances(
 export const DEFAULT_HANDOVER_TARGET_DATE = "2027-08-31";
 
 /**
- * Tính động số tháng còn lại tới ngày nhận bàn giao căn hộ A.12A.07 (mặc định 31/08/2027).
+ * Tính động số tháng còn lại tới ngày nhận bàn giao căn hộ (mặc định 31/08/2027).
  * Luôn chặn an toàn trong khoảng [1, 36] tháng để không bị chia cho 0 hoặc âm khi sát/qua ngày bàn giao.
  */
 export function computeMonthsUntilHandover(
@@ -765,6 +764,10 @@ export interface HandoverReadinessInput {
   /** Số tiền nội thất đã thanh toán/đặt cọc thực tế (đã trừ khỏi liquidCashVnd) — tránh tính trùng */
   interiorBoqPaidVnd?: number;
   includePinkBook5Pct: boolean;
+  /** Giá trị HĐMB dùng để ước tính PBT 2% & Sổ hồng 5% nếu không truyền số cụ thể */
+  propertyValueVnd?: number;
+  maintenanceFee2PctVnd?: number;
+  pinkBook5PctVnd?: number;
   monthsUntilHandover?: number;
   targetHandoverDateIso?: string;
 }
@@ -798,9 +801,19 @@ export function calculateHandoverReadiness(
 ): HandoverReadinessResult {
   const dynamicMonths = computeMonthsUntilHandover(input.targetHandoverDateIso);
   const monthsUntilHandover = Math.max(1, input.monthsUntilHandover ?? dynamicMonths);
-  const maintenanceFee2PctVnd = SKYONE_A12A07_VERIFIED_FACTS.pricing.maintenanceFee2Pct; // 28.925.479 đ
+  const propertyPreVat =
+    input.propertyValueVnd && input.propertyValueVnd > 0
+      ? Math.round(input.propertyValueVnd / 1.088)
+      : 0;
+  const maintenanceFee2PctVnd = Math.max(
+    0,
+    input.maintenanceFee2PctVnd ?? (propertyPreVat > 0 ? Math.round(propertyPreVat * 0.02) : 0)
+  );
   const pinkBook5PctVnd = input.includePinkBook5Pct
-    ? SKYONE_A12A07_VERIFIED_FACTS.bidvLoan.pinkBook5PctAmount // 72.313.698 đ
+    ? Math.max(
+        0,
+        input.pinkBook5PctVnd ?? (propertyPreVat > 0 ? Math.round(propertyPreVat * 0.05) : 0)
+      )
     : 0;
 
   const interiorBoqGrossTotalVnd = Math.max(0, input.interiorBoqTotalVnd);

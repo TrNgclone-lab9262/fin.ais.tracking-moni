@@ -449,7 +449,7 @@ export function createDefaultSkyOneA2MepPoints(): InteriorMepPoint[] {
     {
       id: "mep_r05_pc_left",
       kind: "OUTLET_DOUBLE",
-      label: "Ổ cắm đôi PC Anh Chuột",
+      label: "Ổ cắm đôi PC Thành viên 1",
       roomId: "room_05",
       x: -2.45,
       z: 3.46,
@@ -459,7 +459,7 @@ export function createDefaultSkyOneA2MepPoints(): InteriorMepPoint[] {
     {
       id: "mep_r05_pc_right",
       kind: "OUTLET_DOUBLE",
-      label: "Ổ cắm đôi PC Bé Mèo",
+      label: "Ổ cắm đôi PC Thành viên 2",
       roomId: "room_05",
       x: -1.35,
       z: 3.46,
@@ -1357,7 +1357,7 @@ export const INTERIOR_CATALOG: readonly CatalogItemTemplate[] = [
     unitPriceVnd: 3_400_000,
     boqGroup: "WOOD_FURNITURE",
     source: "NEW_PURCHASE",
-    note: "Kèm đôn bọc vải Bouclé & gương LED 3 màu cho góc trang điểm Bé Mèo",
+    note: "Kèm đôn bọc vải Bouclé & gương LED 3 màu cho góc trang điểm Phòng Master",
   },
   {
     catalogKey: "mini_kitchen_island",
@@ -2008,12 +2008,12 @@ export function createScenarioBDualGrowthStudio(): InteriorDesignScenario {
       unitPriceVnd: 2_900_000,
       boqGroup: "WOOD_FURNITURE",
       procurementStatus: "PLANNED",
-      note: "2 góc làm việc độc lập cho Anh Chuột & Bé Mèo, đủ đặt 2 màn hình rời + PC/Laptop, khay đi dây ẩn & đèn ấm",
+      note: "2 góc làm việc độc lập cho 2 vợ chồng, đủ đặt 2 màn hình rời + PC/Laptop, khay đi dây ẩn & đèn ấm",
     },
     {
       id: "it_pb_chair_husband",
       catalogKey: "ergonomic_chair",
-      name: "Ghế công thái học Anh Chuột",
+      name: "Ghế công thái học Thành viên 1",
       roomId: "room_05",
       source: "NEW_PURCHASE",
       position: { x: -2.35, z: 2.46 },
@@ -2028,7 +2028,7 @@ export function createScenarioBDualGrowthStudio(): InteriorDesignScenario {
     {
       id: "it_pb_chair_wife",
       catalogKey: "ergonomic_chair",
-      name: "Ghế công thái học Bé Mèo",
+      name: "Ghế công thái học Thành viên 2",
       roomId: "room_05",
       source: "NEW_PURCHASE",
       position: { x: -1.35, z: 2.46 },
@@ -2254,7 +2254,7 @@ export function createDefaultInteriorStudio(): InteriorStudioState {
   const scenarioA = createScenarioAGuestBedroom();
   const scenarioB = createScenarioBDualGrowthStudio();
   return {
-    apartmentCode: "A.12A.07 · Loại A2 (2PN 1WC)",
+    apartmentCode: "Loại A2 (2PN 1WC)",
     usableAreaSqm: 51.0,
     builtUpAreaSqm: 55.3,
     orientation: "EAST_SOUTHEAST",

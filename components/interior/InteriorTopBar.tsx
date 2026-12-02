@@ -12,7 +12,7 @@ interface InteriorTopBarProps {
 
 const TAB_TITLES: Record<InteriorRouteTab, { title: string; subtitle: string }> = {
   STUDIO: {
-    title: "Phối Cảnh Nội Thất 3D · A.12A.07",
+    title: "Phối Cảnh Nội Thất 3D & Mặt Bằng",
     subtitle: "Loại A2 (51.0 m² thông thủy · 55.3 m² xây dựng) · So sánh PA-A & PA-B Dual Studio",
   },
   BOQ: {

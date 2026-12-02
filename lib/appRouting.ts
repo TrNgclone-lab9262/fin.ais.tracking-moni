@@ -424,10 +424,10 @@ export function getAppDocumentTitle(
 
   if (app === "INTERIOR") {
     const map: Record<InteriorRouteTab, string> = {
-      STUDIO: "Phối Cảnh 3D A.12A.07 · SKYONE Interior",
+      STUDIO: "Phối Cảnh Nội Thất 3D · SKYONE Interior",
       BOQ: "Dự Toán Nội Thất BOQ · SKYONE Interior",
       READINESS: "Độ Sẵn Sàng Bàn Giao Q3/2027 · SKYONE Interior",
-      CHECKLIST: "Checklist Nghiệm Thu A.12A.07 · SKYONE Interior",
+      CHECKLIST: "Checklist Nghiệm Thu Bàn Giao · SKYONE Interior",
     };
     return map[interiorTab];
   }

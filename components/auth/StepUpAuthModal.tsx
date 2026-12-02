@@ -1,11 +1,21 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { X, ShieldAlert, ScanFace, KeyRound, AlertCircle } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { AuthMemberId } from "@/types/finance";
-import { getMemberAuthConfig, verifyMemberBiometric } from "@/lib/authSecurity";
+import {
+  MAX_AUTH_FAILED_ATTEMPTS,
+  clearAuthLockout,
+  getAuthLockoutState,
+  getMemberAuthConfig,
+  hasAnyAppPasscode,
+  recordFailedAuthAttempt,
+  verifyMemberBiometric,
+} from "@/lib/authSecurity";
 import { useHaptic } from "@/src/hooks/useHaptic";
+
+const STEP_UP_LOCKOUT_SCOPE = "step_up";
 
 interface StepUpAuthModalProps {
   isOpen: boolean;
@@ -22,7 +32,7 @@ export function StepUpAuthModal({
   onVerified,
   onCancel,
 }: StepUpAuthModalProps) {
-  const { settings, verifyMemberPasscode } = useFinance();
+  const { settings, verifyMemberPasscode, hasPasscodeProtection } = useFinance();
   const haptic = useHaptic();
   const [selectedMember, setSelectedMember] = useState<AuthMemberId>(
     settings.authActiveProfile || "HUSBAND"
@@ -30,6 +40,32 @@ export function StepUpAuthModal({
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [lockoutRemaining, setLockoutRemaining] = useState(() =>
+    typeof window !== "undefined" ? getAuthLockoutState(STEP_UP_LOCKOUT_SCOPE).remainingSeconds : 0
+  );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const state = getAuthLockoutState(STEP_UP_LOCKOUT_SCOPE);
+    setLockoutRemaining(state.remainingSeconds);
+    if (state.remainingSeconds > 0) {
+      setError(`Nhập sai nhiều lần. Vui lòng chờ ${state.remainingSeconds} giây.`);
+    } else {
+      setError(null);
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (lockoutRemaining <= 0) return;
+    const timer = window.setInterval(() => {
+      const next = getAuthLockoutState(STEP_UP_LOCKOUT_SCOPE);
+      setLockoutRemaining(next.remainingSeconds);
+      if (next.remainingSeconds <= 0) {
+        setError(null);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockoutRemaining]);
 
   if (!isOpen) return null;
 
@@ -37,10 +73,11 @@ export function StepUpAuthModal({
   const memberName =
     selectedMember === "HUSBAND" ? settings.husbandName : settings.wifeName;
   const hasFaceId = Boolean(memberConfig.webauthnCredentialId);
+  const hasAnyCode = hasPasscodeProtection || hasAnyAppPasscode(settings);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isBusy) return;
+    if (isBusy || lockoutRemaining > 0) return;
     const cleaned = code.replace(/[^0-9]/g, "");
     if (cleaned.length < 4) {
       haptic.error();
@@ -54,11 +91,24 @@ export function StepUpAuthModal({
       const ok = await verifyMemberPasscode(selectedMember, cleaned);
       if (ok) {
         haptic.success();
+        clearAuthLockout(STEP_UP_LOCKOUT_SCOPE);
+        setLockoutRemaining(0);
         setCode("");
         onVerified();
       } else {
         haptic.error();
-        setError("Mã Code chưa đúng. Vui lòng thử lại.");
+        const lockState = recordFailedAuthAttempt(STEP_UP_LOCKOUT_SCOPE);
+        setLockoutRemaining(lockState.remainingSeconds);
+        setCode("");
+        if (lockState.isLocked) {
+          setError(
+            `Nhập sai ${lockState.failedCount} lần. Vui lòng chờ ${lockState.remainingSeconds} giây.`
+          );
+        } else {
+          const remainingInBatch =
+            MAX_AUTH_FAILED_ATTEMPTS - (lockState.failedCount % MAX_AUTH_FAILED_ATTEMPTS);
+          setError(`Mã Code chưa đúng (còn ${remainingInBatch} lần thử trước khi tạm khóa).`);
+        }
       }
     } finally {
       setIsBusy(false);
@@ -66,13 +116,15 @@ export function StepUpAuthModal({
   };
 
   const handleFaceId = async () => {
-    if (!memberConfig.webauthnCredentialId || isBusy) return;
+    if (!memberConfig.webauthnCredentialId || isBusy || lockoutRemaining > 0) return;
     setIsBusy(true);
     setError(null);
     try {
       const res = await verifyMemberBiometric(memberConfig.webauthnCredentialId);
       if (res.success) {
         haptic.success();
+        clearAuthLockout(STEP_UP_LOCKOUT_SCOPE);
+        setLockoutRemaining(0);
         setCode("");
         onVerified();
       } else {
@@ -131,7 +183,7 @@ export function StepUpAuthModal({
               type="button"
               onClick={() => {
                 setSelectedMember(item.id);
-                setError(null);
+                if (lockoutRemaining <= 0) setError(null);
               }}
               className={`min-h-[38px] rounded-lg px-2.5 py-1.5 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 selectedMember === item.id
@@ -155,50 +207,79 @@ export function StepUpAuthModal({
           </div>
         )}
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
-          <div>
-            <label
-              htmlFor="stepup-code-input"
-              className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1"
-            >
-              Nhập mã Code của {memberName} (4–6 số)
-            </label>
-            <input
-              id="stepup-code-input"
-              type="password"
-              inputMode="numeric"
-              autoFocus
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
-              placeholder="••••"
-              className="w-full bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-center text-base font-black tracking-[0.4em] text-[#172B4D] dark:text-slate-100 outline-none focus:border-blue-600"
-            />
-          </div>
+        {hasAnyCode ? (
+          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
+            <div>
+              <label
+                htmlFor="stepup-code-input"
+                className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1"
+              >
+                Nhập mã Code của {memberName} (4–6 số)
+              </label>
+              <input
+                id="stepup-code-input"
+                type="password"
+                inputMode="numeric"
+                disabled={lockoutRemaining > 0}
+                autoFocus
+                maxLength={6}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
+                placeholder="••••"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-center text-base font-black tracking-[0.4em] text-[#172B4D] dark:text-slate-100 outline-none focus:border-blue-600 disabled:opacity-60"
+              />
+            </div>
 
-          <div className="flex gap-2">
-            {hasFaceId && (
+            <div className="flex gap-2">
+              {hasFaceId && (
+                <button
+                  type="button"
+                  disabled={isBusy || lockoutRemaining > 0}
+                  onClick={() => void handleFaceId()}
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <ScanFace className="w-4 h-4" />
+                  <span>Face ID</span>
+                </button>
+              )}
+
+              <button
+                type="submit"
+                disabled={isBusy || code.length < 4 || lockoutRemaining > 0}
+                className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <KeyRound className="w-4 h-4" />
+                <span>
+                  {isBusy
+                    ? "Đang xác thực..."
+                    : lockoutRemaining > 0
+                    ? `Chờ (${lockoutRemaining}s)`
+                    : "Xác nhận & Thực hiện"}
+                </span>
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="space-y-3">
+            {hasFaceId ? (
               <button
                 type="button"
-                disabled={isBusy}
+                disabled={isBusy || lockoutRemaining > 0}
                 onClick={() => void handleFaceId()}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 <ScanFace className="w-4 h-4" />
-                <span>Face ID</span>
+                <span>
+                  {isBusy ? "Đang xác nhận Face ID..." : `Xác nhận bằng Face ID (${memberName})`}
+                </span>
               </button>
+            ) : (
+              <p className="text-xs text-amber-700 dark:text-amber-300 font-medium leading-relaxed">
+                Hồ sơ {memberName} chưa bật Face ID và gia đình chưa thiết lập mã Code. Hãy chọn hồ sơ đã đăng ký Face ID để xác nhận.
+              </p>
             )}
-
-            <button
-              type="submit"
-              disabled={isBusy || code.length < 4}
-              className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              <KeyRound className="w-4 h-4" />
-              <span>{isBusy ? "Đang xác thực..." : "Xác nhận & Thực hiện"}</span>
-            </button>
           </div>
-        </form>
+        )}
       </div>
     </div>
   );

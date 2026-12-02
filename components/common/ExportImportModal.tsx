@@ -555,9 +555,9 @@ export function ExportImportModal({
               </div>
             )}
 
-            {/* Nút Reset Mock data phụ bên dưới */}
+            {/* Nút Đặt lại sổ trống phụ bên dưới */}
             <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>Muốn dùng lại dữ liệu mẫu demo?</span>
+              <span>Muốn đặt lại sổ trống trên thiết bị này?</span>
               <button
                 type="button"
                 onClick={() => {
@@ -567,7 +567,7 @@ export function ExportImportModal({
                 className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-bold inline-flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Nạp lại mẫu
+                Đặt lại sổ trống
               </button>
             </div>
           </div>

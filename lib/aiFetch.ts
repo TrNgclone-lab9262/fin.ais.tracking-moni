@@ -8,7 +8,7 @@
 
 import { isSupabaseConfigured, supabase } from './supabaseClient';
 
-async function readAccessToken(): Promise<string | null> {
+export async function readCloudAccessToken(): Promise<string | null> {
   if (!isSupabaseConfigured || !supabase) return null;
   try {
     const { data, error } = await supabase.auth.getSession();
@@ -19,7 +19,7 @@ async function readAccessToken(): Promise<string | null> {
   }
 }
 
-async function refreshAccessToken(): Promise<string | null> {
+export async function refreshCloudAccessToken(): Promise<string | null> {
   if (!isSupabaseConfigured || !supabase) return null;
   try {
     const { data, error } = await supabase.auth.refreshSession();
@@ -30,37 +30,49 @@ async function refreshAccessToken(): Promise<string | null> {
   }
 }
 
-function buildHeaders(token: string | null): Record<string, string> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'X-Requested-With': 'HomeMoni-Client',
-  };
+function buildAuthHeaders(
+  token: string | null,
+  extraHeaders?: HeadersInit
+): Headers {
+  const headers = new Headers(extraHeaders);
+  if (!headers.has('X-Requested-With')) {
+    headers.set('X-Requested-With', 'HomeMoni-Client');
+  }
   if (token) {
-    headers.Authorization = `Bearer ${token}`;
+    headers.set('Authorization', `Bearer ${token}`);
   }
   return headers;
 }
 
-export async function postAiJson(endpoint: string, payload: unknown): Promise<Response> {
-  const body = JSON.stringify(payload);
-  const token = await readAccessToken();
-
+export async function fetchWithCloudAuth(
+  endpoint: string,
+  init: RequestInit = {}
+): Promise<Response> {
+  const token = await readCloudAccessToken();
   let res = await fetch(endpoint, {
-    method: 'POST',
-    headers: buildHeaders(token),
-    body,
+    ...init,
+    headers: buildAuthHeaders(token, init.headers),
   });
 
   if (res.status === 401 && isSupabaseConfigured && supabase) {
-    const refreshed = await refreshAccessToken();
+    const refreshed = await refreshCloudAccessToken();
     if (refreshed && refreshed !== token) {
       res = await fetch(endpoint, {
-        method: 'POST',
-        headers: buildHeaders(refreshed),
-        body,
+        ...init,
+        headers: buildAuthHeaders(refreshed, init.headers),
       });
     }
   }
 
   return res;
+}
+
+export async function postAiJson(endpoint: string, payload: unknown): Promise<Response> {
+  return fetchWithCloudAuth(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
 }

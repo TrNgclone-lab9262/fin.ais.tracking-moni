@@ -14,7 +14,7 @@ import {
   evaluateArchitecturalAudit,
   evaluateErgonomicClearances,
 } from "./interiorBoqEngine";
-import { createDefaultGoldPortfolio } from "./goldEngine";
+import { createTestGoldPortfolio } from "@/constants/testFixtures";
 import { InteriorDesignScenarioSchema } from "./validations";
 
 test("Scenario A (~118M) and Scenario B Dual Growth Studio (~140M) both fit inside 100-150M turnkey budget", () => {
@@ -299,7 +299,7 @@ test("evaluateArchitecturalAudit runs 6 quantitative ergonomic checks and scores
 });
 
 test("calculateConstructionMilestones distributes 30/40/20/10 schedule and links shortfall to Gold Vault", () => {
-  const goldPortfolio = createDefaultGoldPortfolio();
+  const goldPortfolio = createTestGoldPortfolio();
   const plan = calculateConstructionMilestones({
     boqTotalVnd: 140_000_000,
     boqPaidVnd: 10_000_000,

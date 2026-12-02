@@ -153,7 +153,7 @@ export function TransactionFormModal({
         memberId
       );
       if (parsedList.length === 0) {
-        setError("Chưa nhận diện được số tiền từ câu nhập. VD: 'Mèo ăn trưa 120k bằng ACB'");
+        setError(`Chưa nhận diện được số tiền từ câu nhập. VD: '${settings.wifeName} ăn trưa 120k bằng ACB'`);
       } else if (parsedList.length === 1) {
         const first = parsedList[0];
         setType(first.type);
@@ -299,7 +299,7 @@ export function TransactionFormModal({
                 }`}
               >
                 <span>👨</span>
-                <span>Anh Chuột</span>
+                <span>{settings.husbandName}</span>
               </button>
               <button
                 type="button"
@@ -311,7 +311,7 @@ export function TransactionFormModal({
                 }`}
               >
                 <span>👩</span>
-                <span>Bé Mèo</span>
+                <span>{settings.wifeName}</span>
               </button>
             </div>
           </div>

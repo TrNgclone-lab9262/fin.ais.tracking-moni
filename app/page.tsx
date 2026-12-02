@@ -134,6 +134,8 @@ import { PWAUpdateBanner } from "@/components/common/PWAUpdateBanner";
 import { ReleaseNotesModal } from "@/components/common/ReleaseNotesModal";
 import { ReceiptScannerModal } from "@/components/transactions/ReceiptScannerModal";
 import { LoginGateView } from "@/components/auth/LoginGateView";
+import { CloudGateScreen } from "@/components/auth/CloudGateScreen";
+import { PendingApprovalView } from "@/components/auth/PendingApprovalView";
 import { StepUpAuthModal } from "@/components/auth/StepUpAuthModal";
 import { QuickAuthGate } from "@/components/auth/QuickAuthGate";
 import { MobileNotificationSheet } from "@/components/mobile/sheets/MobileNotificationSheet";
@@ -144,6 +146,7 @@ import { ParsedReceiptResult } from "@/lib/geminiReceiptService";
 export default function HomePage() {
   const {
     isLoaded,
+    authGateStage,
     activeApp,
     activeTab,
     activePerspective,
@@ -175,9 +178,9 @@ export default function HomePage() {
 
   const { isMobileShell } = useResponsive();
 
-  // Global Alt+1..4 sub-app switcher shortcut (works from Launcher & all 4 Sub-Apps)
+  // Global Alt+1..4 sub-app switcher shortcut (chỉ hoạt động khi đã mở khóa và READY)
   useEffect(() => {
-    if (!isLoaded || isAppLocked) return;
+    if (!isLoaded || authGateStage !== "READY" || isAppLocked) return;
     const handleGlobalSubAppShortcut = (event: KeyboardEvent) => {
       if (!event.altKey || event.ctrlKey || event.metaKey) return;
       const targetEl = event.target as HTMLElement | null;
@@ -198,27 +201,31 @@ export default function HomePage() {
     };
     window.addEventListener("keydown", handleGlobalSubAppShortcut);
     return () => window.removeEventListener("keydown", handleGlobalSubAppShortcut);
-  }, [isLoaded, isAppLocked, activeApp, switchSubApp]);
+  }, [isLoaded, authGateStage, isAppLocked, activeApp, switchSubApp]);
 
-  if (!isLoaded) {
+  if (!isLoaded || authGateStage === "LOADING") {
     return (
-      <div className="min-h-screen bg-[var(--background)] flex pt-safe pb-safe">
-        <aside className="w-64 bg-[#1E3A8A] dark:bg-[#0F172A] dark:border-r dark:border-slate-800 hidden md:block pt-safe pb-safe animate-pulse" />
-        <div className="flex-1 flex flex-col">
-          <header className="bg-[var(--surface)] border-b border-[var(--border-subtle)] pt-safe animate-pulse">
-            <div className="h-16 md:h-20" />
-          </header>
-          <main className="p-4 sm:p-8 space-y-6">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="h-28 sm:h-32 bg-slate-200/80 dark:bg-slate-800/80 rounded-xl animate-pulse" />
-              ))}
-            </div>
-            <div className="h-80 bg-slate-200/80 dark:bg-slate-800/80 rounded-xl animate-pulse" />
-          </main>
+      <div className="min-h-screen bg-[#0F172A] flex items-center justify-center p-6 text-white">
+        <div className="text-center space-y-3">
+          <div className="w-10 h-10 mx-auto rounded-full border-2 border-sky-400 border-t-transparent animate-spin" />
+          <p className="text-xs font-bold tracking-wide text-slate-300">
+            Đang xác thực phiên Cloud bảo mật HOME MONI…
+          </p>
         </div>
       </div>
     );
+  }
+
+  if (authGateStage === "UNAUTHENTICATED" || authGateStage === "NEEDS_HOUSEHOLD") {
+    return <CloudGateScreen />;
+  }
+
+  if (
+    authGateStage === "PENDING_APPROVAL" ||
+    authGateStage === "REJECTED" ||
+    authGateStage === "SUSPENDED"
+  ) {
+    return <PendingApprovalView />;
   }
 
   if (isAppLocked) {
@@ -238,7 +245,7 @@ export default function HomePage() {
               <div className="space-y-4">
                 <div className="h-20 rounded-xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
                 <div className="h-[520px] rounded-xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse flex items-center justify-center text-xs font-bold text-slate-500">
-                  Đang khởi tạo không gian 3D SKYONE A.12A.07…
+                  Đang khởi tạo không gian nội thất 3D…
                 </div>
               </div>
             }
@@ -468,11 +475,11 @@ export default function HomePage() {
 
       <ConfirmDialog
         isOpen={isResetConfirmOpen}
-        title="Khôi phục toàn bộ dữ liệu mẫu?"
-        message="Hệ thống sẽ nạp lại toàn bộ dữ liệu mẫu chuẩn (Tài khoản, Khoản nợ, Đầu tư, Kế hoạch & Giao dịch) theo bộ thiết kế tham khảo. Các thay đổi của bạn sẽ được thiết lập lại."
-        confirmLabel="Nạp lại mẫu chuẩn"
+        title="Đặt lại toàn bộ sổ sách về trạng thái trống?"
+        message="Hệ thống sẽ xóa dữ liệu giao dịch hiện tại trong Tổ ấm và đưa sổ sách về trạng thái khởi đầu sạch. Hành động này sẽ đồng bộ lên Cloud nếu đang kết nối."
+        confirmLabel="Đặt lại sổ trống"
         cancelLabel="Hủy"
-        isDanger={false}
+        isDanger={true}
         onConfirm={() => {
           setIsResetConfirmOpen(false);
           if (settings.requireAuthForDangerActions && hasPasscodeProtection) {
@@ -486,8 +493,8 @@ export default function HomePage() {
 
       <StepUpAuthModal
         isOpen={isResetStepUpOpen}
-        title="Xác thực khôi phục dữ liệu mẫu"
-        description="Thao tác này sẽ đặt lại toàn bộ sổ sách về mẫu mặc định. Nhập mã Code hoặc Face ID để xác nhận."
+        title="Xác thực đặt lại sổ sách"
+        description="Thao tác này sẽ đưa sổ sách Tổ ấm về trạng thái trống. Nhập mã Code hoặc Face ID để xác nhận."
         onVerified={() => {
           setIsResetStepUpOpen(false);
           resetToMockData();

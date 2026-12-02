@@ -88,8 +88,8 @@ export const APP_ECOSYSTEM_REGISTRY: readonly EcosystemAppDefinition[] = [
   {
     id: "INTERIOR",
     title: "SKYONE 3D Interior",
-    waffleSubtitle: "Phối cảnh 3D A.12A.07 & Dự toán BOQ",
-    launcherDescription: "Thiết kế 3D Three.js căn hộ A.12A.07 (51m²) & dự toán trọn gói",
+    waffleSubtitle: "Phối cảnh 3D Tổ ấm & Dự toán BOQ",
+    launcherDescription: "Thiết kế 3D Three.js căn hộ (51m²) & dự toán trọn gói",
     ctaLabel: "Mở 3D Studio",
     accentTone: "teal",
     testIdKey: "interior",
@@ -222,7 +222,7 @@ export function computeEcosystemAlertBadges(input: {
       severity: "danger",
       count: criticalSnags,
       compactLabel: `${criticalSnags} lỗi nghiệm thu nặng`,
-      detailLabel: `Biên bản Snag List A.12A.07 có ${criticalSnags} lỗi nghiêm trọng cần CĐT xử lý`,
+      detailLabel: `Biên bản Snag List căn hộ có ${criticalSnags} lỗi nghiêm trọng cần CĐT xử lý`,
     };
   } else if (boq && boq.budgetStatus === "OVER_BUDGET") {
     interiorBadge = {

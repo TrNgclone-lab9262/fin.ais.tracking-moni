@@ -92,7 +92,7 @@ export function SkyOneLoanView() {
   const [linkToWallet, setLinkToWallet] = useState<boolean>(false);
   const [linkAccountId, setLinkAccountId] = useState<string>("");
 
-  // Single BIDV A.12A.07 Reset / Sync Confirmation Modal (triggered from Contract tab)
+  // Single Contract Reset Confirmation Modal (triggered from Contract tab)
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
 
   const nonCreditAccounts = useMemo(
@@ -325,7 +325,7 @@ export function SkyOneLoanView() {
         </div>
       )}
 
-      {/* Auto-Synced A.12A.07 / BIDV Banner */}
+      {/* Auto-Synced Loan Banner */}
       {skyoneAutoSyncedNotice && (
         <div className="p-3.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-indigo-900 dark:text-indigo-200 text-xs sm:text-sm font-semibold flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
@@ -613,20 +613,18 @@ export function SkyOneLoanView() {
         </div>
       )}
 
-      {/* SINGLE CENTRALIZED A.12A.07 & BIDV RESET CONFIRMATION MODAL */}
+      {/* CENTRALIZED CONTRACT RESET CONFIRMATION MODAL */}
       <ConfirmDialog
         isOpen={isResetModalOpen}
-        title="Khôi phục chuẩn HĐMB A.12A.07 & BIDV?"
-        message="Hệ thống sẽ đặt lại thông số gốc căn hộ A.12A.07 (HĐMB 1.573.480.430 đ · Tự có 5 đợt 323.655.950 đ · Đợt 1 BIDV 708.066.194 đ · Đợt 2 Q3/2027 393.370.110 đ · Lãi 5,5%/năm cố định 36 tháng tới 08/2028) cùng đủ 15 kỳ gốc đều 3.056.000 đ/kỳ (3 kỳ đầu + 12 kỳ sao kê xác thực → dư nợ 662.226.194 đ). Giao dịch trên HOME MONI không bị ảnh hưởng."
-        confirmLabel="Khôi phục chuẩn A.12A.07"
+        title="Đặt lại thông số hợp đồng khoản vay?"
+        message="Hệ thống sẽ đặt lại hồ sơ khoản vay bất động sản về cấu hình mặc định ban đầu. Giao dịch trong Sổ Thu Chi sẽ không bị ảnh hưởng."
+        confirmLabel="Đặt lại thông số"
         cancelLabel="Hủy"
-        isDanger={false}
+        isDanger={true}
         onConfirm={() => {
           resetSkyOneLoan();
           setIsResetModalOpen(false);
-          showToast(
-            "Đã khôi phục chuẩn hồ sơ HĐMB A.12A.07 & BIDV (Đợt 1: 708,07tr · 15 kỳ khớp dư nợ 662,23tr)."
-          );
+          showToast("Đã đặt lại thông số hợp đồng khoản vay về mặc định.");
         }}
         onCancel={() => setIsResetModalOpen(false)}
       />

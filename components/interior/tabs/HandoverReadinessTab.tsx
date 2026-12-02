@@ -27,6 +27,7 @@ export function HandoverReadinessTab({
   const {
     goldPortfolio,
     interiorStudio,
+    skyoneLoan,
     updateInteriorTargetHandoverDate,
     summary,
     isPrivacyMode,
@@ -75,6 +76,7 @@ export function HandoverReadinessTab({
         goldNhan9999BidPerChiVnd: nhanBidPerChi,
         interiorBoqTotalVnd: effectiveBoqTotal,
         interiorBoqPaidVnd: activeBoq.paidOrDepositedVnd,
+        propertyValueVnd: skyoneLoan.propertyValue,
         includePinkBook5Pct,
         monthsUntilHandover,
       }),
@@ -85,6 +87,7 @@ export function HandoverReadinessTab({
       nhanBidPerChi,
       effectiveBoqTotal,
       activeBoq.paidOrDepositedVnd,
+      skyoneLoan.propertyValue,
       includePinkBook5Pct,
       monthsUntilHandover,
     ]
@@ -192,7 +195,8 @@ export function HandoverReadinessTab({
       >
         <div className="space-y-1">
           <p className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
-            Cầu nối 4 Sub-App · Mốc Nhận Bàn Giao Căn A.12A.07 (Q3/2027)
+            Cầu nối 4 Sub-App · Mốc Nhận Bàn Giao{" "}
+            {interiorStudio.apartmentCode || "Căn hộ"} (Q3/2027)
           </p>
           <h2 className="font-display text-lg font-black text-[var(--heading)]">
             {readiness.status === "READY_CASH_ONLY"
@@ -314,7 +318,7 @@ export function HandoverReadinessTab({
                     updateInteriorTargetHandoverDate(e.target.value);
                   }
                 }}
-                aria-label="Ngày nhận bàn giao căn hộ A.12A.07"
+                aria-label="Ngày nhận bàn giao căn hộ"
                 className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold tabular-nums shrink-0"
               />
               <input
@@ -475,7 +479,7 @@ export function HandoverReadinessTab({
           <div className="space-y-2.5 text-xs">
             <div className="flex justify-between py-2 border-b border-[var(--border-hairline)]">
               <span className="text-slate-600 dark:text-slate-300">
-                Phí bảo trì 2% (SKYONE A.12A.07)
+                Phí bảo trì 2% ({interiorStudio.apartmentCode || "Căn hộ"})
               </span>
               <span className="font-bold tabular-nums">
                 {formatVNDMasked(readiness.maintenanceFee2PctVnd, isPrivacyMode)}

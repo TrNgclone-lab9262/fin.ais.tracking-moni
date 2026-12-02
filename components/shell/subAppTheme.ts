@@ -190,7 +190,7 @@ export const SUB_APP_THEMES: Record<EcosystemAppId, SubAppVisualTheme> = {
   INTERIOR: {
     id: "INTERIOR",
     brandTitle: "SKYONE STUDIO",
-    brandSubtitle: "Nội thất 3D · A.12A.07",
+    brandSubtitle: "Nội thất 3D · SKYONE",
     IconSvg: InteriorAppIconSvg,
     sidebarBg:
       "bg-gradient-to-b from-[#134E4A] via-[#0F2426] to-[#0B1B1D] dark:from-[#0F172A] dark:via-[#111827] dark:to-[#090F1D]",
