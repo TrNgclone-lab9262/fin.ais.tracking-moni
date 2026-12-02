@@ -168,7 +168,8 @@ interface DbProfileRow {
   is_system_admin?: boolean | null;
   approved_by?: string | null;
   approved_at?: string | null;
-  updated_at: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 function normalizeAccessStatus(raw: unknown): AccessStatus {
@@ -191,7 +192,7 @@ function mapDbProfileToCloudProfile(data: DbProfileRow): CloudProfile {
     isSystemAdmin: Boolean(data.is_system_admin),
     approvedBy: data.approved_by || null,
     approvedAt: data.approved_at || null,
-    updatedAt: data.updated_at,
+    updatedAt: data.updated_at || data.created_at || new Date().toISOString(),
   };
 }
 
@@ -602,7 +603,7 @@ export const supabaseService = {
       householdId: r.household_id || null,
       approvedBy: r.approved_by || null,
       approvedAt: r.approved_at || null,
-      updatedAt: r.updated_at,
+      updatedAt: r.updated_at || r.created_at || new Date().toISOString(),
     }));
     return { rows: list };
   },
@@ -618,7 +619,7 @@ export const supabaseService = {
     const { error } = await withAuthRetry(async () =>
       db.rpc("admin_set_user_access_status", {
         p_target_user_id: targetUserId,
-        p_next_status: nextStatus,
+        p_status: nextStatus,
       })
     );
     if (error) {

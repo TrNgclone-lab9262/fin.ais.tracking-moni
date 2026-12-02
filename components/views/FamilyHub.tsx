@@ -892,6 +892,25 @@ export function FamilyHub({ onStatusToast }: FamilyHubProps) {
                 </div>
               </div>
 
+              {cloudError && (
+                <div
+                  role="alert"
+                  className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-start justify-between gap-2"
+                >
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{cloudError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={clearCloudError}
+                    className="text-[11px] font-bold underline shrink-0 cursor-pointer"
+                  >
+                    Đóng
+                  </button>
+                </div>
+              )}
+
               {accessRequests.length === 0 ? (
                 <div className="p-3 rounded-lg bg-white dark:bg-slate-900 border border-[#E9EEF5] dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
                   {isLoadingRequests
@@ -965,7 +984,9 @@ export function FamilyHub({ onStatusToast }: FamilyHubProps) {
                                 className="min-h-[32px] px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
                               >
                                 <Check className="w-3 h-3" />
-                                <span>Phê duyệt</span>
+                                <span>
+                                  {mutatingUserId === req.id ? "Đang duyệt..." : "Phê duyệt"}
+                                </span>
                               </button>
                             )}
                             {req.accessStatus === "PENDING" && (
@@ -990,7 +1011,7 @@ export function FamilyHub({ onStatusToast }: FamilyHubProps) {
                                 }
                                 className="min-h-[32px] px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-rose-600 text-[11px] font-bold cursor-pointer disabled:opacity-60"
                               >
-                                Tạm khóa
+                                {mutatingUserId === req.id ? "Đang khóa..." : "Tạm khóa"}
                               </button>
                             )}
                           </div>
