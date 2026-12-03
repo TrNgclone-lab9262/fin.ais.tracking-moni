@@ -122,13 +122,26 @@ import {
 } from "@/lib/authSecurity";
 import {
   MAX_MORTGAGE_TERM_MONTHS,
+  SkyOneReminderItem,
   applyActualPaymentDateOverrides,
   createDefaultSkyOneLoan,
+  evaluateSkyOneReminders,
   generateMortgageSchedule,
   getTodayIsoDate,
   simulatePrepayment,
   togglePinkBook5PctDisbursement,
 } from "@/lib/mortgageEngine";
+import {
+  FloatingToastItem,
+  buildFloatingToastQueue,
+  clearLoginSessionSnooze,
+  clearSnoozedToastIds,
+  getLocalDateKey,
+  getOrCreateLoginSessionId,
+  getSnoozedToastIds,
+  rotateLoginSessionId,
+  snoozeToastIdInSession,
+} from "@/lib/toastSnooze";
 import {
   allocateBatchGoldSale,
   allocateFifoGoldSale,
@@ -413,6 +426,11 @@ interface FinanceContextType {
   settings: AppSettings;
   notifications: AppNotification[];
   unifiedDueReminders: UnifiedDueReminder[];
+  skyoneReminders: SkyOneReminderItem[];
+  floatingToastItems: FloatingToastItem[];
+  snoozedToastIds: string[];
+  snoozeFloatingToast: (toastId: string) => void;
+  restoreSnoozedToasts: () => void;
   quickRecordUndo: QuickRecordUndoEntry | null;
   quickApplyRecurringNotification: (ruleId: string, monthKey?: string) => Transaction | null;
   quickPayInstallmentNotification: (period: number) => boolean;
@@ -820,11 +838,56 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   } | null>(null);
   const [skyoneAutoSyncedNotice, setSkyoneAutoSyncedNotice] = useState<string | null>(null);
   const [readNotifIds, setReadNotifIds] = useState<Set<string>>(new Set());
+  const [loginSessionId, setLoginSessionId] = useState<string>(() => getOrCreateLoginSessionId(null));
+  const [currentDateKey, setCurrentDateKey] = useState<string>(() => getLocalDateKey());
+  const [snoozedToastIds, setSnoozedToastIds] = useState<string[]>([]);
   const [isAppLocked, setIsAppLocked] = useState<boolean>(false);
   const [unlockedProtectedViews, setUnlockedProtectedViews] = useState<QuickAuthViewId[]>([]);
   const [browserNotifStatus, setBrowserNotifStatus] =
     useState<BrowserNotificationStatus>("default");
   const [browserNotifEnabled, setBrowserNotifEnabled] = useState<boolean>(false);
+
+  const activeUserKey = cloudUser?.id ?? null;
+
+  useEffect(() => {
+    const sessId = getOrCreateLoginSessionId(activeUserKey);
+    setLoginSessionId(sessId);
+    const todayKey = getLocalDateKey();
+    setCurrentDateKey(todayKey);
+    setSnoozedToastIds(
+      getSnoozedToastIds({
+        userId: activeUserKey,
+        loginSessionId: sessId,
+        dateKey: todayKey,
+      })
+    );
+  }, [activeUserKey]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncDateRollover = () => {
+      const nextKey = getLocalDateKey();
+      setCurrentDateKey((prev) => {
+        if (prev === nextKey) return prev;
+        setSnoozedToastIds(
+          getSnoozedToastIds({
+            userId: activeUserKey,
+            loginSessionId,
+            dateKey: nextKey,
+          })
+        );
+        return nextKey;
+      });
+    };
+    const intervalId = window.setInterval(syncDateRollover, 60_000);
+    window.addEventListener("visibilitychange", syncDateRollover);
+    window.addEventListener("focus", syncDateRollover);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("visibilitychange", syncDateRollover);
+      window.removeEventListener("focus", syncDateRollover);
+    };
+  }, [activeUserKey, loginSessionId]);
 
   const householdRef = useRef<HouseholdInfo | null>(null);
   const ignoreRealtimeUntilRef = useRef<number>(0);
@@ -1153,6 +1216,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       setCloudError(res.error || "Đăng nhập thất bại.");
       return false;
     }
+    const nextSess = rotateLoginSessionId(res.user.id);
+    setLoginSessionId(nextSess);
+    setSnoozedToastIds([]);
     setCloudUser(res.user);
     return true;
   }, []);
@@ -1476,6 +1542,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       if (options?.purgeLocalDeviceCache) {
         purgeUserScopedStorage(currentUserId);
       }
+      clearLoginSessionSnooze(currentUserId);
+      setSnoozedToastIds([]);
       setActiveStorageScope(null);
       clearLocalFinanceMemory();
       setCloudUser(null);
@@ -2463,6 +2531,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     async (member: AuthMemberId, code: string): Promise<boolean> => {
       const isValid = await verifyMemberPasscode(member, code);
       if (isValid) {
+        const nextSess = rotateLoginSessionId(activeUserKey);
+        setLoginSessionId(nextSess);
+        setSnoozedToastIds([]);
         setIsAppLocked(false);
         setActiveApp("LAUNCHER");
         saveActiveApp("LAUNCHER");
@@ -2474,11 +2545,14 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       }
       return false;
     },
-    [verifyMemberPasscode]
+    [verifyMemberPasscode, activeUserKey]
   );
 
   const unlockWithBiometricSuccess = useCallback(
     (member: AuthMemberId, switchPerspective = false) => {
+      const nextSess = rotateLoginSessionId(activeUserKey);
+      setLoginSessionId(nextSess);
+      setSnoozedToastIds([]);
       setIsAppLocked(false);
       setActiveApp("LAUNCHER");
       saveActiveApp("LAUNCHER");
@@ -2490,7 +2564,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         window.history.replaceState(null, "", "/launcher");
       }
     },
-    []
+    [activeUserKey]
   );
 
   const setMemberPasscode = useCallback(
@@ -6218,6 +6292,53 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [recurringRules, skyoneLoan, defaultInstallmentAccount?.id]
   );
 
+  const skyoneToastSchedule = useMemo(
+    () => generateMortgageSchedule(skyoneLoan, currentDateKey),
+    [skyoneLoan, currentDateKey]
+  );
+
+  const skyoneReminders = useMemo(
+    () => evaluateSkyOneReminders(skyoneLoan, skyoneToastSchedule),
+    [skyoneLoan, skyoneToastSchedule]
+  );
+
+  const floatingToastItems = useMemo(
+    () =>
+      buildFloatingToastQueue({
+        unifiedDueReminders,
+        skyoneReminders,
+        skyoneLoan,
+        skyoneSchedule: skyoneToastSchedule,
+        accounts,
+        settings,
+        snoozedIds: [],
+        maxVisible: 100,
+      }).allActive,
+    [unifiedDueReminders, skyoneReminders, skyoneLoan, skyoneToastSchedule, accounts, settings]
+  );
+
+  const snoozeFloatingToast = useCallback(
+    (toastId: string) => {
+      const next = snoozeToastIdInSession({
+        userId: activeUserKey,
+        loginSessionId,
+        dateKey: currentDateKey,
+        toastId,
+      });
+      setSnoozedToastIds(next);
+    },
+    [activeUserKey, loginSessionId, currentDateKey]
+  );
+
+  const restoreSnoozedToasts = useCallback(() => {
+    clearSnoozedToastIds({
+      userId: activeUserKey,
+      loginSessionId,
+      dateKey: currentDateKey,
+    });
+    setSnoozedToastIds([]);
+  }, [activeUserKey, loginSessionId, currentDateKey]);
+
   const quickPayInstallmentNotification = useCallback(
     (period: number): boolean => {
       const target = unifiedDueReminders.find(
@@ -6632,6 +6753,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     updateSettings,
     markNotificationRead,
     unifiedDueReminders,
+    skyoneReminders,
+    floatingToastItems,
+    snoozedToastIds,
+    snoozeFloatingToast,
+    restoreSnoozedToasts,
     quickRecordUndo,
     quickApplyRecurringNotification,
     quickPayInstallmentNotification,

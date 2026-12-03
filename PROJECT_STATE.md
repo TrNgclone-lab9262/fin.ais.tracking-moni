@@ -169,6 +169,8 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `lib/useInteriorState.test.ts` | Unit test cho `useInteriorState.ts` | **STABLE** |
 | `lib/browserNotifications.ts` | Nhắc lịch trình duyệt cho ngân sách >80%, định kỳ & kỳ trả nợ vay | **STABLE** |
 | `lib/browserNotifications.test.ts` | Unit test cho `browserNotifications.ts` | **STABLE** |
+| `lib/toastSnooze.ts` | Hàng đợi Floating Action Toast 4 phân hệ & bộ nhớ tạm ẩn theo phiên đăng nhập/ngày mới phân tách theo userId | **STABLE** |
+| `lib/toastSnooze.test.ts` | Unit test cho `toastSnooze.ts` (snooze phiên, đổi ngày, 2 vợ chồng & xếp hạng ưu tiên) | **STABLE** |
 | `lib/categoryUtils.ts` | Tiện ích chuẩn hóa & gợi ý danh mục thu/chi | **STABLE** |
 | `lib/categoryUtils.test.ts` | Unit test cho `categoryUtils.ts` | **STABLE** |
 | `lib/contextExporter.ts` | Xuất snapshot ngữ cảnh tài chính Markdown kèm tùy chọn che số tài khoản | **STABLE** |
@@ -203,6 +205,7 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 ### 4.2. State Management & App Routing
 | Tệp mã nguồn | Trách nhiệm chính | Trạng thái |
 | :--- | :--- | :--- |
+| `context/ActiveTaskContext.tsx` | Hàng đợi tác vụ đang chạy trực tiếp (Cloud Sync, AI Scan, PDF, Giá Vàng, Khôi phục) phục vụ Compact Pill | **STABLE** |
 | `context/FinanceContext.tsx` | Quản lý state toàn cục, Event Sourcing calculations, CRUD giao dịch, bộ lọc 4 chiều, đồng bộ cloud không vòng lặp | **STABLE** |
 | `context/PWAUpdateContext.tsx` | Quản lý vòng đời cập nhật PWA (kiểm tra SW + `/api/app-version` no-store, `SKIP_WAITING` 1 chạm, reload an toàn) | **STABLE** |
 | `app/page.tsx` | View Router điều phối layout Desktop/Mobile thích ứng, mount độc quyền shell hiển thị | **STABLE** |
@@ -244,10 +247,12 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/common/AppSwitcherWaffle.tsx` | Popover chuyển đổi nhanh giữa 4 Sub-app (`FINANCE`, `SKYONE`, `GOLD`, `INTERIOR`) trên TopBar | **STABLE** |
 | `components/common/SubAppIcons.tsx` | Bộ icon vector định danh chuẩn mực cho 4 Sub-app hệ sinh thái HOME MONI | **STABLE** |
 | `components/common/SyncOutboxInspector.tsx` | Trình quản trị Hàng đợi Đồng bộ ngoại tuyến (Outbox DLQ): xem trạng thái, thử lại & Smart Merge | **STABLE** |
-| `components/notifications/RecurringReminderBanner.tsx` | Banner nhắc lịch thu/chi định kỳ & kỳ trả nợ đến hạn | **STABLE** |
+| `components/notifications/FloatingToastHost.tsx` | Cụm Floating Action Toast góc dưới phải (Desktop max 2) & trên bottom nav (Mobile max 1) kèm Undo & vuốt ẩn | **STABLE** |
+| `components/notifications/UnifiedNotificationCenter.tsx` | Chuông Thông báo Trung tâm hợp nhất 4 phân hệ dùng chung trên Desktop TopBar, hỗ trợ Privacy Mode & Hiện lại thẻ đã ẩn | **STABLE** |
 | `components/planning/ConcentricSavingsRings.tsx` | Vòng tròn đồng tâm hiển thị tiến độ thử thách tiết kiệm | **STABLE** |
 | `components/planning/SavingsChallengesSection.tsx` | Khu vực quản lý thử thách tiết kiệm hàng tháng | **STABLE** |
 | `components/reports/MonthlyPdfReportModal.tsx` | Modal xem trước & xuất báo cáo PDF tài chính hàng tháng | **STABLE** |
+| `components/shell/ActiveTaskCompactPill.tsx` | Compact Pill nổi cạnh trên chỉ hiển thị duy nhất khi có tác vụ đang xử lý trực tiếp | **STABLE** |
 | `components/shell/KpiCards.tsx` | Bộ thẻ KPI dùng chung giữa các Shell phân hệ | **STABLE** |
 | `components/shell/UnifiedBottomNavBar.tsx` | Bottom navigation thống nhất cho hệ sinh thái 4 Sub-App | **STABLE** |
 | `components/shell/UnifiedMobileHeader.tsx` | Header di động thống nhất cho hệ sinh thái 4 Sub-App | **STABLE** |

@@ -14,6 +14,7 @@ import {
 import { useFinance } from "@/context/FinanceContext";
 import { EcosystemAppId } from "@/lib/appRegistry";
 import { CloudAuthModal } from "@/components/auth/CloudAuthModal";
+import { UnifiedNotificationCenter } from "@/components/notifications/UnifiedNotificationCenter";
 import { SUB_APP_THEMES } from "./subAppTheme";
 
 interface UnifiedTopBarProps {
@@ -84,16 +85,20 @@ export function UnifiedTopBar({
                           )})`
                         : "Cloud Sync · Bấm để đồng bộ lại"
                     }
-                    className="hidden 2xl:inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/60 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                    className="hidden 2xl:inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                   >
-                    <RefreshCw
-                      className={`w-3 h-3 text-emerald-600 dark:text-emerald-400 ${
-                        isSyncing ? "animate-spin" : ""
-                      }`}
-                    />
-                    <span>
+                    {isSyncing ? (
+                      <RefreshCw className="w-3 h-3 text-blue-600 dark:text-blue-400 animate-spin" />
+                    ) : (
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          pendingOutboxCount > 0 ? "bg-amber-500" : "bg-emerald-500"
+                        }`}
+                      />
+                    )}
+                    <span className="tabular-nums">
                       {isSyncing
-                        ? "Đang đồng bộ..."
+                        ? "Đang đồng bộ…"
                         : pendingOutboxCount > 0
                         ? `Chờ đẩy (${pendingOutboxCount})`
                         : "Cloud Realtime"}
@@ -103,7 +108,7 @@ export function UnifiedTopBar({
                   <button
                     type="button"
                     onClick={() => setIsCloudAuthOpen(true)}
-                    className="hidden 2xl:inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 px-2 py-0.5 rounded-md border border-blue-200 dark:border-blue-800 cursor-pointer shrink-0 whitespace-nowrap"
+                    className="hidden 2xl:inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:underline cursor-pointer shrink-0 whitespace-nowrap"
                   >
                     <CloudOff className="w-3 h-3" />
                     <span>{cloudUser ? "Ghép FamilyHub" : "Đăng nhập Cloud"}</span>
@@ -111,9 +116,9 @@ export function UnifiedTopBar({
                 ) : (
                   <span
                     title="Đang hoạt động chế độ lưu máy (Offline-first)"
-                    className="hidden 2xl:inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md border border-[var(--border-subtle)] shrink-0 whitespace-nowrap"
+                    className="hidden 2xl:inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0 whitespace-nowrap"
                   >
-                    <CloudOff className="w-3 h-3 text-slate-500 dark:text-slate-400" />
+                    <CloudOff className="w-3 h-3 text-slate-400" />
                     <span>Lưu máy</span>
                   </span>
                 )}
@@ -130,9 +135,11 @@ export function UnifiedTopBar({
           {/* Zone 2 (Optional Center Slot) */}
           {centerSlot && <div className="shrink-0">{centerSlot}</div>}
 
-          {/* Zone 3 (Right): Domain Actions + Unified Utility Cluster [Backup -> Theme -> Privacy -> Lock] */}
+          {/* Zone 3 (Right): Domain Actions + Unified Notification Bell + Utility Cluster */}
           <div className="flex items-center gap-2 shrink-0">
             {domainActions}
+
+            <UnifiedNotificationCenter />
 
             <button
               type="button"

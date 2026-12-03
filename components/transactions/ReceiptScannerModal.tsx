@@ -20,6 +20,7 @@ import {
 } from "@/lib/geminiReceiptService";
 import { formatVND } from "@/lib/formatters";
 import { useFinance, TransactionInput } from "@/context/FinanceContext";
+import { useActiveTasks } from "@/context/ActiveTaskContext";
 import { FamilyMember, ExpenseScope } from "@/types/finance";
 import { useHaptic } from "@/src/hooks/useHaptic";
 
@@ -37,6 +38,7 @@ export function ReceiptScannerModal({
   onApplyTransactions,
 }: ReceiptScannerModalProps) {
   const { categories, accounts, activePerspective, settings } = useFinance();
+  const { startTask, finishTask } = useActiveTasks();
   const haptic = useHaptic();
 
   const [imagePreview, setImagePreview] = useState<string | null>(null);
@@ -92,11 +94,14 @@ export function ReceiptScannerModal({
     reader.readAsDataURL(file);
 
     setIsScanning(true);
+    startTask("ai-receipt-scan", "Đang đọc hóa đơn bằng AI…", "finance");
     try {
       const result = await parseReceiptWithGemini(file, categories);
       setScanResult(result);
       hydrateEditableFields(result);
+      finishTask("ai-receipt-scan", "Đã bóc tách hóa đơn AI");
     } catch {
+      finishTask("ai-receipt-scan");
       setErrorMsg("Không thể bóc tách hóa đơn. Vui lòng thử lại với ảnh rõ nét hơn.");
     } finally {
       setIsScanning(false);

@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Menu, Sun, Moon, Eye, EyeOff, Lock, RefreshCw } from "lucide-react";
+import { Menu, Sun, Moon, Eye, EyeOff, Lock, RefreshCw, Bell } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { usePWAUpdate } from "@/context/PWAUpdateContext";
 import { EcosystemAppId } from "@/lib/appRegistry";
@@ -15,6 +15,7 @@ interface UnifiedMobileHeaderProps {
   brandSubtitle?: string;
   hideTitleOnExtraCompact?: boolean;
   onOpenDrawer: () => void;
+  onOpenNotifications?: () => void;
   centerSlot?: React.ReactNode;
   domainActions?: React.ReactNode;
   themeToggleTestId?: string;
@@ -26,6 +27,7 @@ export function UnifiedMobileHeader({
   brandSubtitle,
   hideTitleOnExtraCompact = false,
   onOpenDrawer,
+  onOpenNotifications,
   centerSlot,
   domainActions,
   themeToggleTestId,
@@ -40,8 +42,11 @@ export function UnifiedMobileHeader({
     togglePrivacyMode,
     hasPasscodeProtection,
     lockApp,
+    notifications,
+    unifiedEcosystemAlerts,
   } = useFinance();
 
+  const totalAlertCount = notifications.length + unifiedEcosystemAlerts.length;
   const { hasUpdate } = usePWAUpdate();
   const haptic = useHaptic();
   const theme = SUB_APP_THEMES[appId];
@@ -100,9 +105,30 @@ export function UnifiedMobileHeader({
         {/* Center Optional Slot */}
         {centerSlot && <div className="shrink-0">{centerSlot}</div>}
 
-        {/* Right: Optional Domain Icons + Theme + Privacy + Lock + Live Sync Indicator */}
+        {/* Right: Optional Domain Icons + Unified Bell + Theme + Privacy + Lock + Live Sync Indicator */}
         <div className="flex items-center gap-1 shrink-0">
           {domainActions}
+
+          {onOpenNotifications && (
+            <button
+              type="button"
+              data-testid="mobile-unified-notification-bell-btn"
+              onClick={() => {
+                haptic.light();
+                onOpenNotifications();
+              }}
+              aria-label="Trung tâm thông báo"
+              title="Trung tâm thông báo 4 phân hệ"
+              className="relative w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-[var(--border-subtle)] flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              {totalAlertCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-500 text-white text-[9px] font-extrabold flex items-center justify-center border border-white dark:border-slate-900 tabular-nums">
+                  {totalAlertCount > 9 ? "9+" : totalAlertCount}
+                </span>
+              )}
+            </button>
+          )}
 
           <button
             type="button"

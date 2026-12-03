@@ -3,13 +3,8 @@
 import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
-  ArrowRight,
-  BadgeCheck,
-  Calendar,
   CheckCircle2,
-  Clock,
   Wallet,
-  X,
 } from "lucide-react";
 import { SkyOneAdvisorView } from "@/components/views/SkyOneAdvisorView";
 import { SkyOneOverviewTab } from "@/components/skyone/tabs/SkyOneOverviewTab";
@@ -18,6 +13,7 @@ import { SkyOnePrepaymentTab } from "@/components/skyone/tabs/SkyOnePrepaymentTa
 import { SkyOneContractTab } from "@/components/skyone/tabs/SkyOneContractTab";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { useFinance } from "@/context/FinanceContext";
+import { useActiveTasks } from "@/context/ActiveTaskContext";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { formatDateVN, formatVNDMasked } from "@/lib/formatters";
 import {
@@ -26,7 +22,6 @@ import {
   calculateRateStressTest,
   calculateRealEstateMetrics,
   calculateSkyOneTabMetrics,
-  evaluateSkyOneReminders,
   generateMortgageSchedule,
   getTodayIsoDate,
   isValidIsoDate,
@@ -47,8 +42,6 @@ interface PendingConfirmState {
 export function SkyOneLoanView() {
   const {
     skyoneLoan,
-    skyoneAutoSyncedNotice,
-    dismissSkyoneAutoSyncedNotice,
     skyoneTab,
     setSkyoneTab,
     skyoneHighlightPeriod,
@@ -74,6 +67,7 @@ export function SkyOneLoanView() {
     isSupabaseEnvReady,
     restoreSkyOneFromServerSeed,
   } = useFinance();
+  const { startTask, finishTask } = useActiveTasks();
 
   const isDark = themeMode === "dark";
   const { isMobile } = useResponsive();
@@ -87,7 +81,6 @@ export function SkyOneLoanView() {
       : "OVERVIEW";
 
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
-  const [dismissedReminderIds, setDismissedReminderIds] = useState<string[]>([]);
 
   // Payment / Prepayment Confirmation Modal (Independent default + Opt-in Wallet link)
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmState | null>(null);
@@ -139,16 +132,6 @@ export function SkyOneLoanView() {
     [skyoneLoan, schedule, incomeInfo.monthlyIncome]
   );
 
-  const internalReminders = useMemo(
-    () => evaluateSkyOneReminders(skyoneLoan, schedule),
-    [skyoneLoan, schedule]
-  );
-
-  const visibleReminders = useMemo(
-    () => internalReminders.filter((item) => !dismissedReminderIds.includes(item.id)),
-    [internalReminders, dismissedReminderIds]
-  );
-
   const tabMetrics = useMemo(
     () => calculateSkyOneTabMetrics(skyoneLoan, schedule),
     [skyoneLoan, schedule]
@@ -161,15 +144,20 @@ export function SkyOneLoanView() {
 
   const handleRestoreSkyOneSeed = async () => {
     setIsRestoringSkyOneSeed(true);
+    startTask("skyone-seed-restore", "Đang khôi phục lịch SKYONE…", "skyone");
     try {
       const res = await restoreSkyOneFromServerSeed();
       if (res.ok) {
+        finishTask("skyone-seed-restore", "Đã khôi phục lịch SKYONE");
         showToast(
           "Đã khôi phục toàn bộ lịch sử 15 kỳ BIDV & 360 kỳ dòng tiền SKYONE lên Cloud!"
         );
       } else {
+        finishTask("skyone-seed-restore");
         showToast(res.error || "Không thể khôi phục dữ liệu SKYONE từ máy chủ.");
       }
+    } catch {
+      finishTask("skyone-seed-restore");
     } finally {
       setIsRestoringSkyOneSeed(false);
     }
@@ -348,78 +336,6 @@ export function SkyOneLoanView() {
           <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span>{statusFeedback}</span>
         </div>
-      )}
-
-      {/* Auto-Synced Loan Banner */}
-      {skyoneAutoSyncedNotice && (
-        <div className="p-3.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-indigo-900 dark:text-indigo-200 text-xs sm:text-sm font-semibold flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <BadgeCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-            <span>{skyoneAutoSyncedNotice}</span>
-          </div>
-          <button
-            type="button"
-            onClick={dismissSkyoneAutoSyncedNotice}
-            aria-label="Đóng thông báo đồng bộ BIDV"
-            className="p-1 rounded-md hover:bg-indigo-100 dark:hover:bg-indigo-900/60 shrink-0 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-      {/* Cross-Tab Urgent Reminder Stack */}
-      {visibleReminders.length > 0 && (
-        <section aria-label="Nhắc lịch thanh toán Phú Đông SKYONE" className="space-y-2">
-          {visibleReminders.map((item) => (
-            <div
-              key={item.id}
-              data-testid="skyone-reminder-banner"
-              className={`rounded-xl border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                item.severity === "danger"
-                  ? "bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200"
-                  : item.severity === "warning"
-                  ? "bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200"
-                  : "bg-slate-50 dark:bg-slate-900 border-[#DCE4EE] dark:border-slate-800 text-slate-800 dark:text-slate-200"
-              }`}
-            >
-              <div className="flex items-start gap-2.5 min-w-0">
-                {item.severity === "danger" ? (
-                  <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-                ) : item.severity === "warning" ? (
-                  <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                ) : (
-                  <Calendar className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-                )}
-                <div className="min-w-0">
-                  <p className="text-xs sm:text-sm font-extrabold">{item.title}</p>
-                  <p className="text-xs opacity-90 mt-0.5 leading-relaxed">{item.message}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                {item.targetPeriod && (
-                  <button
-                    type="button"
-                    onClick={() => setSkyoneTab("SCHEDULE", item.targetPeriod)}
-                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                  >
-                    <span>Tới kỳ #{item.targetPeriod}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setDismissedReminderIds((prev) => [...prev, item.id])}
-                  aria-label="Đóng thông báo nhắc lịch"
-                  data-testid="skyone-reminder-close"
-                  className="min-h-[38px] min-w-[38px] p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          ))}
-        </section>
       )}
 
       {/* 5 UNIFIED MODULAR SUB-TABS */}

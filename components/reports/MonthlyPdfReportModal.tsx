@@ -16,6 +16,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
+import { useActiveTasks } from "@/context/ActiveTaskContext";
 import {
   formatVNDMasked,
   getCurrentMonthKey,
@@ -40,6 +41,7 @@ export function MonthlyPdfReportModal({ isOpen, onClose }: MonthlyPdfReportModal
     settings,
     isPrivacyMode,
   } = useFinance();
+  const { startTask, finishTask } = useActiveTasks();
 
   const defaultMonthKey =
     selectedMonth === "ALL" ? getCurrentMonthKey() : selectedMonth;
@@ -103,6 +105,7 @@ export function MonthlyPdfReportModal({ isOpen, onClose }: MonthlyPdfReportModal
     if (!sheetRef.current) return;
     setIsExportingPdf(true);
     setStatusMessage(null);
+    startTask("monthly-pdf-export", `Đang kết xuất PDF ${report.monthLabel}…`, "finance");
 
     try {
       const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
@@ -151,11 +154,13 @@ export function MonthlyPdfReportModal({ isOpen, onClose }: MonthlyPdfReportModal
       }
 
       pdf.save(`home-moni-bao-cao-${report.monthKey}.pdf`);
+      finishTask("monthly-pdf-export", "Đã xuất báo cáo PDF");
       setStatusMessage({
         type: "success",
         text: `Đã tải xuống tệp PDF báo cáo ${report.monthLabel}.`,
       });
     } catch (err) {
+      finishTask("monthly-pdf-export");
       console.error("Lỗi tạo PDF:", err);
       setStatusMessage({
         type: "error",

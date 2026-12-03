@@ -7,9 +7,13 @@ import { UnifiedMobileHeader } from "@/components/shell/UnifiedMobileHeader";
 
 interface InteriorMobileHeaderProps {
   onOpenDrawer: () => void;
+  onOpenNotifications?: () => void;
 }
 
-export function InteriorMobileHeader({ onOpenDrawer }: InteriorMobileHeaderProps) {
+export function InteriorMobileHeader({
+  onOpenDrawer,
+  onOpenNotifications,
+}: InteriorMobileHeaderProps) {
   const { interiorStudio } = useFinance();
   const activeScenario =
     interiorStudio.scenarios.find((s) => s.id === interiorStudio.activeScenarioId) ||
@@ -30,6 +34,7 @@ export function InteriorMobileHeader({ onOpenDrawer }: InteriorMobileHeaderProps
       brandTitle="SKYONE 3D"
       brandSubtitle={`${interiorStudio.apartmentCode || "Căn hộ"} · ${activeScenario.shortLabel}`}
       onOpenDrawer={onOpenDrawer}
+      onOpenNotifications={onOpenNotifications}
       domainActions={domainActions}
     />
   );

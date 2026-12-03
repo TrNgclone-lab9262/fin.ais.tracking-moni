@@ -140,7 +140,8 @@ import { StepUpAuthModal } from "@/components/auth/StepUpAuthModal";
 import { QuickAuthGate } from "@/components/auth/QuickAuthGate";
 import { MobileNotificationSheet } from "@/components/mobile/sheets/MobileNotificationSheet";
 import { MonthlyPdfReportModal } from "@/components/reports/MonthlyPdfReportModal";
-import { RecurringReminderBanner } from "@/components/notifications/RecurringReminderBanner";
+import { FloatingToastHost } from "@/components/notifications/FloatingToastHost";
+import { ActiveTaskCompactPill } from "@/components/shell/ActiveTaskCompactPill";
 import { ParsedReceiptResult } from "@/lib/geminiReceiptService";
 
 export default function HomePage() {
@@ -365,13 +366,28 @@ export default function HomePage() {
 
   const renderMobileHeader = () => {
     if (activeApp === "SKYONE") {
-      return <SkyOneMobileHeader onOpenDrawer={() => setIsMobileMenuOpen(true)} />;
+      return (
+        <SkyOneMobileHeader
+          onOpenDrawer={() => setIsMobileMenuOpen(true)}
+          onOpenNotifications={() => setIsMobileNotifOpen(true)}
+        />
+      );
     }
     if (activeApp === "GOLD") {
-      return <GoldMobileHeader onOpenDrawer={() => setIsMobileMenuOpen(true)} />;
+      return (
+        <GoldMobileHeader
+          onOpenDrawer={() => setIsMobileMenuOpen(true)}
+          onOpenNotifications={() => setIsMobileNotifOpen(true)}
+        />
+      );
     }
     if (activeApp === "INTERIOR") {
-      return <InteriorMobileHeader onOpenDrawer={() => setIsMobileMenuOpen(true)} />;
+      return (
+        <InteriorMobileHeader
+          onOpenDrawer={() => setIsMobileMenuOpen(true)}
+          onOpenNotifications={() => setIsMobileNotifOpen(true)}
+        />
+      );
     }
     return (
       <MobileHeader
@@ -402,7 +418,6 @@ export default function HomePage() {
           <div className="flex-1 flex flex-col min-w-0">
             {renderDesktopTopBar()}
             <main className="flex-1 max-w-7xl w-full mx-auto px-6 lg:px-8 py-8">
-              {activeApp === "FINANCE" && <RecurringReminderBanner />}
               {renderMainView(false)}
             </main>
           </div>
@@ -413,7 +428,6 @@ export default function HomePage() {
           {renderMobileHeader()}
 
           <main className="p-3.5 space-y-4">
-            {activeApp === "FINANCE" && <RecurringReminderBanner />}
             {renderMainView(true)}
           </main>
 
@@ -421,7 +435,19 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* 3. FINANCE-SCOPED MODALS & SHEETS */}
+      {/* 3. FLOATING ACTION TOAST & LIVE ACTIVE-TASK COMPACT PILL */}
+      <ActiveTaskCompactPill />
+      <FloatingToastHost
+        onOpenNotifications={() => {
+          if (isMobileShell) {
+            setIsMobileNotifOpen(true);
+          } else if (typeof window !== "undefined") {
+            window.dispatchEvent(new CustomEvent("homemoni:open-notifications"));
+          }
+        }}
+      />
+
+      {/* 4. FINANCE-SCOPED MODALS & SHEETS */}
       {activeApp === "FINANCE" && (
         <>
           <ReceiptScannerModal
@@ -429,11 +455,6 @@ export default function HomePage() {
             onClose={() => setIsGlobalScannerOpen(false)}
             onApplyReceipt={handleApplyGlobalReceipt}
             onApplyTransactions={(batch) => addTransactionsBatch(batch)}
-          />
-
-          <MobileNotificationSheet
-            isOpen={isMobileNotifOpen}
-            onClose={() => setIsMobileNotifOpen(false)}
           />
 
           <MobileNumpadSheet
@@ -448,7 +469,12 @@ export default function HomePage() {
         </>
       )}
 
-      {/* 4. SHARED SYSTEM MODALS & DRAWER */}
+      {/* 5. SHARED SYSTEM MODALS, NOTIFICATION SHEET & DRAWER */}
+      <MobileNotificationSheet
+        isOpen={isMobileNotifOpen}
+        onClose={() => setIsMobileNotifOpen(false)}
+      />
+
       <MobileDrawer
         isOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}

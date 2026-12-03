@@ -6,9 +6,13 @@ import { UnifiedMobileHeader } from "@/components/shell/UnifiedMobileHeader";
 
 interface SkyOneMobileHeaderProps {
   onOpenDrawer: () => void;
+  onOpenNotifications?: () => void;
 }
 
-export function SkyOneMobileHeader({ onOpenDrawer }: SkyOneMobileHeaderProps) {
+export function SkyOneMobileHeader({
+  onOpenDrawer,
+  onOpenNotifications,
+}: SkyOneMobileHeaderProps) {
   const { skyoneLoan } = useFinance();
 
   return (
@@ -17,6 +21,7 @@ export function SkyOneMobileHeader({ onOpenDrawer }: SkyOneMobileHeaderProps) {
       brandTitle="SKYONE"
       brandSubtitle={skyoneLoan.unitCode}
       onOpenDrawer={onOpenDrawer}
+      onOpenNotifications={onOpenNotifications}
     />
   );
 }

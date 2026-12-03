@@ -18,6 +18,7 @@ import {
   FileText,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
+import { useActiveTasks } from "@/context/ActiveTaskContext";
 import { MergeDiffPreview, StoredAppStateV3 } from "@/lib/storage";
 import { StepUpAuthModal } from "@/components/auth/StepUpAuthModal";
 
@@ -46,6 +47,7 @@ export function ExportImportModal({
     previewSyncBundle,
     importSyncBundle,
   } = useFinance();
+  const { startTask, finishTask } = useActiveTasks();
 
   const [activeTab, setActiveTab] = useState<"EXPORT" | "IMPORT">("EXPORT");
   const [importStatus, setImportStatus] = useState<{
@@ -127,6 +129,7 @@ export function ExportImportModal({
     if (!file) return;
 
     setImportStatus({ type: "loading", message: "Đang kiểm tra gói dữ liệu..." });
+    startTask("backup-read", "Đang đọc tệp sao lưu JSON…", "neutral");
 
     try {
       const text = await file.text();
@@ -136,6 +139,8 @@ export function ExportImportModal({
         type: "error",
         message: "Có lỗi xảy ra khi đọc file JSON.",
       });
+    } finally {
+      finishTask("backup-read");
     }
 
     if (fileInputRef.current) {
