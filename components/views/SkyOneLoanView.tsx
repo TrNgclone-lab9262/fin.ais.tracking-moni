@@ -69,6 +69,10 @@ export function SkyOneLoanView() {
     addSkyOneRateAdjustment,
     deleteSkyOneRateAdjustment,
     resetSkyOneLoan,
+    cloudProfile,
+    household,
+    isSupabaseEnvReady,
+    restoreSkyOneFromServerSeed,
   } = useFinance();
 
   const isDark = themeMode === "dark";
@@ -94,6 +98,11 @@ export function SkyOneLoanView() {
 
   // Single Contract Reset Confirmation Modal (triggered from Contract tab)
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+  const [isRestoringSkyOneSeed, setIsRestoringSkyOneSeed] = useState(false);
+
+  const canRestoreSkyOneSeed = Boolean(
+    !isSupabaseEnvReady || cloudProfile?.isSystemAdmin || household?.myRole === "OWNER"
+  );
 
   const nonCreditAccounts = useMemo(
     () => accounts.filter((a) => a.type !== "CREDIT_CARD"),
@@ -148,6 +157,22 @@ export function SkyOneLoanView() {
   const showToast = (msg: string) => {
     setStatusFeedback(msg);
     setTimeout(() => setStatusFeedback(null), 4500);
+  };
+
+  const handleRestoreSkyOneSeed = async () => {
+    setIsRestoringSkyOneSeed(true);
+    try {
+      const res = await restoreSkyOneFromServerSeed();
+      if (res.ok) {
+        showToast(
+          "Đã khôi phục toàn bộ lịch sử 15 kỳ BIDV & 360 kỳ dòng tiền SKYONE lên Cloud!"
+        );
+      } else {
+        showToast(res.error || "Không thể khôi phục dữ liệu SKYONE từ máy chủ.");
+      }
+    } finally {
+      setIsRestoringSkyOneSeed(false);
+    }
   };
 
   const openConfirmPeriodsModal = (periods: number[]) => {
@@ -430,6 +455,10 @@ export function SkyOneLoanView() {
           }}
           onOpenConfirmPeriods={openConfirmPeriodsModal}
           onUndoPeriod={undoSkyOnePeriod}
+          canRestoreServerSeed={canRestoreSkyOneSeed}
+          isRestoringSeed={isRestoringSkyOneSeed}
+          onRestoreServerSeed={handleRestoreSkyOneSeed}
+          onOpenContractTab={() => setSkyoneTab("CONTRACT")}
         />
       )}
 

@@ -8,7 +8,9 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Database,
   Lock,
+  RefreshCw,
   Save,
   Undo2,
   Unlock,
@@ -48,6 +50,10 @@ interface SkyOneScheduleTabProps {
   onSaveAndLockOverrides: (overrides: MortgagePeriodCashflowOverride[]) => void;
   onOpenConfirmPeriods: (periods: number[]) => void;
   onUndoPeriod: (period: number) => void;
+  canRestoreServerSeed?: boolean;
+  isRestoringSeed?: boolean;
+  onRestoreServerSeed?: () => Promise<void> | void;
+  onOpenContractTab?: () => void;
 }
 
 export function SkyOneScheduleTab({
@@ -61,6 +67,10 @@ export function SkyOneScheduleTab({
   onSaveAndLockOverrides,
   onOpenConfirmPeriods,
   onUndoPeriod,
+  canRestoreServerSeed = false,
+  isRestoringSeed = false,
+  onRestoreServerSeed,
+  onOpenContractTab,
 }: SkyOneScheduleTabProps) {
   const isCashflowLocked = contract.cashflowLocked !== false;
   const [viewMode, setViewMode] = useState<ScheduleViewMode>("MONTHLY");
@@ -703,8 +713,62 @@ export function SkyOneScheduleTab({
         )}
       </div>
 
+      {/* UNCONFIGURED CONTRACT EMPTY-STATE RECOVERY PANEL */}
+      {schedule.rows.length === 0 ? (
+        <div
+          data-testid="skyone-empty-schedule-recovery"
+          className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-6 sm:p-8 text-center space-y-4"
+        >
+          <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-300 flex items-center justify-center mx-auto">
+            <Database className="w-6 h-6" />
+          </div>
+          <div className="max-w-lg mx-auto space-y-1.5">
+            <h3 className="text-sm sm:text-base font-extrabold text-[#172B4D] dark:text-slate-100">
+              Chưa nạp cơ sở dữ liệu Lịch trả nợ &amp; Dòng tiền SKYONE
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Dữ liệu các kỳ đã đóng và sao kê BIDV trước đây vẫn được lưu an toàn trên máy chủ
+              (chỉ ẩn khỏi khách vãng lai theo chuẩn bảo mật Zero-Exposure). Bạn có thể khôi phục lại
+              ngay toàn bộ lịch sử 15 kỳ &amp; dòng tiền 360 tháng vào Cloud Tổ ấm.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+            {canRestoreServerSeed && onRestoreServerSeed ? (
+              <button
+                type="button"
+                disabled={isRestoringSeed}
+                onClick={() => void onRestoreServerSeed()}
+                data-testid="skyone-restore-seed-btn"
+                className="min-h-[42px] px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-xs cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-4 h-4 ${isRestoringSeed ? "animate-spin" : ""}`} />
+                <span>
+                  {isRestoringSeed
+                    ? "Đang khôi phục 360 kỳ lên Cloud..."
+                    : "Khôi phục Lịch sử & Dòng tiền SKYONE (360 kỳ)"}
+                </span>
+              </button>
+            ) : (
+              <span className="text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 px-3 py-2 rounded-lg">
+                Hãy nhờ Quản trị viên (Admin) bấm khôi phục dữ liệu từ máy chủ hoặc Family Hub.
+              </span>
+            )}
+            {onOpenContractTab && (
+              <button
+                type="button"
+                onClick={onOpenContractTab}
+                className="min-h-[42px] px-4 py-2 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-[#DCE4EE] dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>Thiết lập Hợp đồng thủ công</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      ) : null}
+
       {/* YEARLY AMORTIZATION TABLE */}
-      {viewMode === "YEARLY" && (
+      {schedule.rows.length > 0 && viewMode === "YEARLY" && (
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-left border-collapse text-xs">
@@ -805,7 +869,7 @@ export function SkyOneScheduleTab({
       )}
 
       {/* MONTHLY SCHEDULE: DESKTOP TABLE + MOBILE CARDS */}
-      {viewMode === "MONTHLY" && (
+      {schedule.rows.length > 0 && viewMode === "MONTHLY" && (
         <>
           {/* Desktop Table */}
           <div className="hidden md:block bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs overflow-hidden">

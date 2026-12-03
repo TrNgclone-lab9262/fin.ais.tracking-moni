@@ -350,6 +350,7 @@ interface FinanceContextType {
     status: Extract<AccessStatus, "REJECTED" | "SUSPENDED">
   ) => Promise<boolean>;
   bootstrapFamilyDataToCloud: () => Promise<boolean>;
+  restoreSkyOneFromServerSeed: () => Promise<{ ok: boolean; error?: string }>;
   signInCloud: (email: string, password: string) => Promise<boolean>;
   signUpCloud: (
     email: string,
@@ -1297,17 +1298,75 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       });
       if (!response.ok) {
         const errBody = await response.json().catch(() => ({}));
-        throw new Error(errBody?.error || "Chỉ Quản trị viên đã được phê duyệt mới có quyền nạp dữ liệu chuẩn.");
+        throw new Error(
+          errBody?.error || "Chỉ Quản trị viên đã được phê duyệt mới có quyền nạp dữ liệu chuẩn."
+        );
       }
-      const payload = (await response.json()) as { data?: StoredAppStateV3 };
-      const seed = payload?.data;
+      const payload = (await response.json()) as {
+        seed?: Partial<StoredAppStateV3> & { settings?: Partial<AppSettings> };
+        data?: Partial<StoredAppStateV3> & { settings?: Partial<AppSettings> };
+      };
+      const seed = payload?.seed ?? payload?.data;
       if (!seed) {
         throw new Error("Không nhận được dữ liệu khởi tạo từ máy chủ.");
       }
-      const normalizedAccounts = recalculateAccountBalances(seed.accounts, seed.transactions);
+
+      const currentSnapshot = stateSnapshotRef.current;
+      const mergedCategories =
+        seed.categories && seed.categories.length > 0
+          ? seed.categories
+          : currentSnapshot.categories;
+      const seedAccounts = seed.accounts || [];
+      const seedAccountIds = new Set(seedAccounts.map((a) => a.id));
+      const mergedRawAccounts = [
+        ...seedAccounts,
+        ...currentSnapshot.accounts.filter((a) => !seedAccountIds.has(a.id)),
+      ];
+      const mergedTransactions =
+        seed.transactions && seed.transactions.length > 0
+          ? seed.transactions
+          : currentSnapshot.transactions;
+      const mergedBudgets =
+        seed.budgets && seed.budgets.length > 0 ? seed.budgets : currentSnapshot.budgets;
+      const mergedGoals =
+        seed.goals && seed.goals.length > 0 ? seed.goals : currentSnapshot.goals;
+      const mergedDebts =
+        seed.debts && seed.debts.length > 0 ? seed.debts : currentSnapshot.debts;
+      const mergedInvestments =
+        seed.investments && seed.investments.length > 0
+          ? seed.investments
+          : currentSnapshot.investments;
+      const mergedRecurringRules =
+        seed.recurringRules && seed.recurringRules.length > 0
+          ? seed.recurringRules
+          : currentSnapshot.recurringRules;
+      const mergedChallenges =
+        seed.savingsChallenges && seed.savingsChallenges.length > 0
+          ? seed.savingsChallenges
+          : currentSnapshot.savingsChallenges || [];
+      const mergedSettings: AppSettings = {
+        ...DEFAULT_SETTINGS,
+        ...currentSnapshot.settings,
+        ...(seed.settings || {}),
+      };
+      const normalizedAccounts = recalculateAccountBalances(
+        mergedRawAccounts,
+        mergedTransactions
+      );
       const nextState: StoredAppStateV3 = {
-        ...seed,
+        categories: mergedCategories,
         accounts: normalizedAccounts,
+        transactions: mergedTransactions,
+        budgets: mergedBudgets,
+        goals: mergedGoals,
+        debts: mergedDebts,
+        investments: mergedInvestments,
+        recurringRules: mergedRecurringRules,
+        savingsChallenges: mergedChallenges,
+        settings: mergedSettings,
+        skyoneLoan: seed.skyoneLoan || currentSnapshot.skyoneLoan,
+        goldPortfolio: seed.goldPortfolio || currentSnapshot.goldPortfolio,
+        interiorStudio: seed.interiorStudio || currentSnapshot.interiorStudio,
       };
 
       setActiveStorageScope({ userId: cloudUser.id, householdId: hh.id });
@@ -1342,6 +1401,70 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       setIsSyncing(false);
     }
   }, [cloudUser]);
+
+  const restoreSkyOneFromServerSeed = useCallback(async (): Promise<{
+    ok: boolean;
+    error?: string;
+  }> => {
+    setIsSyncing(true);
+    setCloudError(null);
+    try {
+      const response = await fetchWithCloudAuth("/api/admin/bootstrap-family-seed", {
+        method: "GET",
+      });
+      if (!response.ok) {
+        const errBody = await response.json().catch(() => ({}));
+        const msg =
+          errBody?.error ||
+          "Chỉ Quản trị viên đã được phê duyệt mới có quyền khôi phục lịch sử SKYONE từ máy chủ.";
+        setCloudError(msg);
+        return { ok: false, error: msg };
+      }
+      const payload = (await response.json()) as {
+        seed?: Partial<StoredAppStateV3>;
+        data?: Partial<StoredAppStateV3>;
+      };
+      const seed = payload?.seed ?? payload?.data;
+      if (!seed?.skyoneLoan) {
+        const msg = "Không tìm thấy dữ liệu hợp đồng SKYONE trên máy chủ.";
+        setCloudError(msg);
+        return { ok: false, error: msg };
+      }
+
+      const nextContract: MortgageContract = {
+        ...seed.skyoneLoan,
+        updatedAt: new Date().toISOString(),
+      };
+      setSkyoneLoan(nextContract);
+      const nextState: StoredAppStateV3 = {
+        ...stateSnapshotRef.current,
+        skyoneLoan: nextContract,
+      };
+      if (cloudUser?.id) {
+        setActiveStorageScope({
+          userId: cloudUser.id,
+          householdId: householdRef.current?.id ?? null,
+        });
+      }
+      saveStoredDataV3(nextState);
+
+      const hh = householdRef.current;
+      if (isSupabaseConfigured && hh) {
+        ignoreRealtimeUntilRef.current = Date.now() + 3000;
+        queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: nextContract });
+        await flushOutboxQueue(hh.id);
+        setLastSyncedAt(new Date());
+      }
+      return { ok: true };
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Lỗi khôi phục lịch sử khoản vay từ máy chủ.";
+      setCloudError(msg);
+      return { ok: false, error: msg };
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [cloudUser?.id, flushOutboxQueue, queueCloudMutation]);
 
   const signOutCloud = useCallback(
     async (options?: { purgeLocalDeviceCache?: boolean }) => {
@@ -6334,6 +6457,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     approveUserAccess,
     rejectOrSuspendUserAccess,
     bootstrapFamilyDataToCloud,
+    restoreSkyOneFromServerSeed,
     signInCloud,
     signUpCloud,
     resendSignupConfirmationCloud,
