@@ -1,6 +1,7 @@
 import { Account, AppSettings, MortgageContract } from "@/types/finance";
 import { UnifiedDueReminder } from "./browserNotifications";
 import { MortgageScheduleSummary, SkyOneReminderItem } from "./mortgageEngine";
+import { resolveUpcomingDueDayInfo } from "./unifiedAlertsEngine";
 
 export type FloatingToastSeverity = "urgent" | "warning" | "info";
 
@@ -15,6 +16,15 @@ export type FloatingToastAction =
       kind: "QUICK_PAY_INSTALLMENT";
       label: string;
       period: number;
+    }
+  | {
+      kind: "OPEN_CREDIT_REPAYMENT";
+      label: string;
+      accountId: string;
+    }
+  | {
+      kind: "GOTO_FINANCE_ACCOUNTS";
+      label: string;
     }
   | {
       kind: "GOTO_SKYONE_PERIOD";
@@ -195,6 +205,21 @@ export function clearSnoozedToastIds(params: {
   }
 }
 
+export function formatUnitCodeLabel(unitCode?: string): string | undefined {
+  const trimmed = (unitCode || "").trim();
+  if (!trimmed) return undefined;
+  if (/^căn(\s+hộ)?\b/i.test(trimmed)) return trimmed;
+  return `Căn ${trimmed}`;
+}
+
+function getAccountOwnerLabel(owner: Account["owner"], settings: AppSettings): string {
+  return owner === "HUSBAND"
+    ? settings.husbandName
+    : owner === "WIFE"
+    ? settings.wifeName
+    : "Chung";
+}
+
 function getAccountAttribution(
   accountId: string | undefined,
   accounts: Account[],
@@ -203,13 +228,15 @@ function getAccountAttribution(
   if (!accountId) return undefined;
   const acc = accounts.find((a) => a.id === accountId);
   if (!acc) return undefined;
-  const ownerLabel =
-    acc.owner === "HUSBAND"
-      ? settings.husbandName
-      : acc.owner === "WIFE"
-      ? settings.wifeName
-      : "Chung";
-  return `${acc.name} · ${ownerLabel}`;
+  return `${acc.name} · ${getAccountOwnerLabel(acc.owner, settings)}`;
+}
+
+function parseReferenceDate(referenceDateKey?: string): Date {
+  if (referenceDateKey && /^\d{4}-\d{2}-\d{2}$/.test(referenceDateKey)) {
+    const [y, m, d] = referenceDateKey.split("-").map(Number);
+    return new Date(y, m - 1, d);
+  }
+  return new Date();
 }
 
 export function buildFloatingToastQueue(params: {
@@ -221,6 +248,7 @@ export function buildFloatingToastQueue(params: {
   settings: AppSettings;
   snoozedIds: string[];
   maxVisible: number;
+  referenceDateKey?: string;
 }): {
   visible: FloatingToastItem[];
   allActive: FloatingToastItem[];
@@ -236,10 +264,12 @@ export function buildFloatingToastQueue(params: {
     settings,
     snoozedIds,
     maxVisible,
+    referenceDateKey,
   } = params;
 
   const items: FloatingToastItem[] = [];
   const coveredSkyOnePeriods = new Set<number>();
+  const refDate = parseReferenceDate(referenceDateKey);
 
   // 1. Nhắc hạn định kỳ & kỳ trả góp (≤ 3 ngày hoặc quá hạn) -> có Ghi sổ nhanh 1 chạm
   for (const rem of unifiedDueReminders) {
@@ -265,7 +295,10 @@ export function buildFloatingToastQueue(params: {
         subtitle: `${skyoneLoan.bankName} (kỳ ${rem.installmentPeriod}/${skyoneSchedule.totalScheduledMonths})`,
         amount: rem.amount,
         timingLabel,
-        attributedTo: getAccountAttribution(rem.accountId, accounts, settings) || skyoneLoan.bankName,
+        attributedTo:
+          formatUnitCodeLabel(skyoneLoan.unitCode) ||
+          getAccountAttribution(rem.accountId, accounts, settings) ||
+          skyoneLoan.bankName,
         primaryAction: {
           kind: "QUICK_PAY_INSTALLMENT",
           label: "Ghi sổ nhanh",
@@ -303,7 +336,46 @@ export function buildFloatingToastQueue(params: {
     }
   }
 
-  // 2. Nhắc hạn SKYONE tầm xa hơn (VD: còn 4–7 ngày đến hạn kỳ #16 hoặc sắp hết ưu đãi cố định)
+  // 2. Nhắc hạn miễn lãi thẻ tín dụng (trước 5 ngày khi có dư nợ > 0) -> Thanh toán thẻ 1 chạm
+  for (const acc of accounts) {
+    if (acc.type !== "CREDIT_CARD") continue;
+    const usedAmount = Math.max(0, acc.currentBalance);
+    if (usedAmount <= 0) continue;
+
+    const dueDay = acc.dueDay || 6;
+    const { daysUntilDue, dueDateLabel } = resolveUpcomingDueDayInfo(refDate, dueDay);
+    if (daysUntilDue > 5) continue;
+
+    const ownerLabel = getAccountOwnerLabel(acc.owner, settings);
+    const isUrgent = daysUntilDue <= 2;
+    const isToday = daysUntilDue === 0;
+
+    items.push({
+      id: `fin-card-due-${acc.id}`,
+      app: "FINANCE",
+      severity: isUrgent ? "urgent" : "warning",
+      urgencyRank: isToday ? 1 : 2,
+      daysUntilDue,
+      title: `Thanh toán ${acc.name}`,
+      subtitle: `Hạn miễn lãi ${dueDateLabel}`,
+      amount: usedAmount,
+      timingLabel: isToday
+        ? `Miễn lãi hôm nay (${dueDateLabel})`
+        : `Còn ${daysUntilDue} ngày · Miễn lãi ${dueDateLabel}`,
+      attributedTo: `Thẻ ${ownerLabel}`,
+      primaryAction: {
+        kind: "OPEN_CREDIT_REPAYMENT",
+        label: "Thanh toán thẻ",
+        accountId: acc.id,
+      },
+      secondaryAction: {
+        kind: "GOTO_FINANCE_ACCOUNTS",
+        label: "Chi tiết",
+      },
+    });
+  }
+
+  // 3. Nhắc hạn SKYONE tầm xa hơn (VD: còn 4–7 ngày đến hạn kỳ #16 hoặc sắp hết ưu đãi cố định)
   for (const sky of skyoneReminders) {
     if (sky.targetPeriod !== undefined && coveredSkyOnePeriods.has(sky.targetPeriod)) {
       continue;
@@ -319,17 +391,24 @@ export function buildFloatingToastQueue(params: {
 
     if (sky.targetPeriod !== undefined) {
       const daysUntilDue = row?.daysUntilDue ?? 7;
+      const conciseTitle =
+        daysUntilDue < 0
+          ? `Quá hạn kỳ #${sky.targetPeriod} SKYONE (${Math.abs(daysUntilDue)} ngày)`
+          : daysUntilDue === 0
+          ? `Đến hạn kỳ #${sky.targetPeriod} SKYONE hôm nay`
+          : `Kỳ #${sky.targetPeriod} vay SKYONE · Còn ${daysUntilDue} ngày`;
+
       items.push({
         id: sky.id,
         app: "SKYONE",
         severity: sky.severity === "danger" ? "urgent" : "warning",
         urgencyRank: sky.severity === "danger" ? 0 : 2,
         daysUntilDue,
-        title: sky.title,
+        title: conciseTitle,
         subtitle: `Ngân hàng ${skyoneLoan.bankName} · Kỳ ${sky.targetPeriod}/${skyoneSchedule.totalScheduledMonths}`,
         amount: row?.totalPayment,
         timingLabel: row ? `Hạn ${row.dueDate}` : sky.title,
-        attributedTo: skyoneLoan.unitCode ? `Căn ${skyoneLoan.unitCode}` : skyoneLoan.projectName,
+        attributedTo: formatUnitCodeLabel(skyoneLoan.unitCode) || skyoneLoan.projectName,
         primaryAction: {
           kind: "GOTO_SKYONE_PERIOD",
           label: `Tới kỳ #${sky.targetPeriod}`,

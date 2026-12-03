@@ -42,11 +42,10 @@ export function UnifiedMobileHeader({
     togglePrivacyMode,
     hasPasscodeProtection,
     lockApp,
-    notifications,
-    unifiedEcosystemAlerts,
+    unifiedInbox,
   } = useFinance();
 
-  const totalAlertCount = notifications.length + unifiedEcosystemAlerts.length;
+  const totalAlertCount = unifiedInbox.actionableCount;
   const { hasUpdate } = usePWAUpdate();
   const haptic = useHaptic();
   const theme = SUB_APP_THEMES[appId];

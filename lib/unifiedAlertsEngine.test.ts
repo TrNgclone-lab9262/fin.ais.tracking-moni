@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildUnifiedEcosystemAlerts } from "./unifiedAlertsEngine";
+import {
+  buildUnifiedEcosystemAlerts,
+  buildUnifiedNotificationInbox,
+} from "./unifiedAlertsEngine";
 import { createTestGoldPortfolio, createTestSkyOneLoan } from "@/constants/testFixtures";
 import { createDefaultInteriorStudio } from "./interiorFloorplan";
-import { Account, BudgetProgressItem, RecurringRule } from "@/types/finance";
+import { Account, AppNotification, BudgetProgressItem, RecurringRule } from "@/types/finance";
 
 test("buildUnifiedEcosystemAlerts aggregates alerts across all 4 Sub-Apps and Outbox DLQ sorted by severity", () => {
   const now = new Date("2026-11-22T09:00:00");
@@ -103,4 +106,133 @@ test("buildUnifiedEcosystemAlerts aggregates alerts across all 4 Sub-Apps and Ou
       `Expected ${alerts[i - 1].severity} before ${alerts[i].severity}`
     );
   }
+});
+
+test("buildUnifiedNotificationInbox deduplicates overlapping alerts and excludes safe info items from badge count", () => {
+  const now = new Date("2026-12-03T09:00:00");
+  const accounts: Account[] = [
+    {
+      id: "acc_husband_bidv_credit",
+      name: "BIDV JCB Anh Chuột",
+      type: "CREDIT_CARD",
+      owner: "HUSBAND",
+      initialBalance: 0,
+      currentBalance: 2_100_000, // 4% -> safe <= 30%, due day 6 (in 3 days)
+      creditLimit: 50_000_000,
+      statementDay: 20,
+      dueDay: 6,
+      color: "#2563EB",
+    },
+  ];
+
+  const budgetItems: BudgetProgressItem[] = [
+    {
+      categoryId: "cat_house",
+      categoryName: "Tiền nhà",
+      categoryColor: "#F59E0B",
+      limitAmount: 7_000_000,
+      spentAmount: 6_500_000,
+      remainingAmount: 500_000,
+      percentage: 93,
+    },
+  ];
+
+  const recurringRules: RecurringRule[] = [
+    {
+      id: "rule_rent",
+      name: "Tiền thuê chung cư & dịch vụ",
+      amount: 6_500_000,
+      type: "EXPENSE",
+      categoryId: "cat_house",
+      accountId: "acc_1",
+      memberId: "HUSBAND",
+      scope: "FAMILY",
+      dayOfMonth: 6,
+      isActive: true,
+      lastAppliedMonth: "2026-11",
+    },
+  ];
+
+  const skyoneLoan = createTestSkyOneLoan();
+  const goldPortfolio = createTestGoldPortfolio();
+  const interiorStudio = createDefaultInteriorStudio();
+
+  const ecosystemAlerts = buildUnifiedEcosystemAlerts({
+    accounts,
+    budgetItems,
+    recurringRules,
+    currentMonthKey: "2026-12",
+    skyoneLoan,
+    goldPortfolio,
+    interiorStudio,
+    now,
+  });
+
+  const notifications: AppNotification[] = [
+    {
+      id: "info_husband_credit_cycle",
+      title: "Chu kỳ thẻ tín dụng Anh Chuột",
+      message: "Sao kê ngày 20, hạn trả 06/12. Tỷ lệ dùng 4% (An toàn ≤ 30%).",
+      type: "info",
+      date: "2026-12-03",
+      read: false,
+    },
+    {
+      id: "budget_warn_cat_house_2026-12",
+      title: 'Cảnh báo "Tiền nhà" vượt 80% (93%)',
+      message: "Danh mục Tiền nhà đã dùng 93% hạn mức tháng 2026-12.",
+      type: "warning",
+      date: "2026-12-03",
+      read: false,
+    },
+    {
+      id: "rec_due_rule_rent_2026-12",
+      title: "Sắp đến hạn (3 ngày): Tiền thuê chung cư & dịch vụ",
+      message: "Còn 3 ngày đến hạn · 6.500.000 đ.",
+      type: "warning",
+      date: "2026-12-03",
+      read: false,
+      actionType: "APPLY_RECURRING",
+      recurringRuleId: "rule_rent",
+      monthKey: "2026-12",
+    },
+  ];
+
+  const inbox = buildUnifiedNotificationInbox({
+    ecosystemAlerts,
+    notifications,
+    accounts,
+    recurringRules,
+    currentMonthKey: "2026-12",
+    readIds: new Set(),
+  });
+
+  // Budget warning appeared in both sources -> must merge into 1 row
+  const budgetRows = inbox.items.filter((i) => i.title.includes("Tiền nhà"));
+  assert.equal(budgetRows.length, 1);
+
+  // Recurring rule already shown individually with APPLY_RECURRING -> redundant summary skipped
+  const recRows = inbox.items.filter((i) => i.action?.kind === "APPLY_RECURRING");
+  assert.equal(recRows.length, 1);
+  assert.equal(
+    inbox.items.some((i) => i.id === "fin-recurring-pending-2026-12"),
+    false
+  );
+
+  // Safe credit cycle info item is still viewable, but NOT counted in actionableCount
+  const infoRow = inbox.items.find((i) => i.id === "info_husband_credit_cycle");
+  assert.ok(infoRow);
+  assert.equal(infoRow.countsTowardBadge, false);
+
+  // Actionable count excludes infoRow
+  assert.equal(inbox.infoCount, 1);
+  assert.equal(inbox.actionableCount, inbox.items.length - 1);
+  // Credit card due alert has OPEN_CREDIT_REPAYMENT action
+  assert.ok(
+    inbox.items.some(
+      (i) =>
+        i.id === "fin-card-due-acc_husband_bidv_credit" &&
+        i.action?.kind === "OPEN_CREDIT_REPAYMENT"
+    )
+  );
 });

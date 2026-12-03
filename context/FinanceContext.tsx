@@ -197,7 +197,9 @@ import { configureSnagPhotoCloudHousehold } from "@/lib/snagPhotoVault";
 import { configureGlbCloudHousehold } from "@/lib/interiorGlbVault";
 import {
   buildUnifiedEcosystemAlerts,
+  buildUnifiedNotificationInbox,
   UnifiedEcosystemAlert,
+  UnifiedInboxSummary,
 } from "@/lib/unifiedAlertsEngine";
 import {
   parseAppRoute,
@@ -436,6 +438,9 @@ interface FinanceContextType {
   quickPayInstallmentNotification: (period: number) => boolean;
   undoLastQuickRecord: () => boolean;
   dismissQuickRecordUndo: () => void;
+  repayingCreditCardInfo: CreditCardInfo | null;
+  openCreditCardRepayment: (accountId: string) => void;
+  closeCreditCardRepayment: () => void;
 
   // Browser Notifications (>80% hạn mức ngân sách tháng)
   browserNotifStatus: BrowserNotificationStatus;
@@ -703,7 +708,7 @@ interface FinanceContextType {
 
   // Cài đặt & Sao lưu
   updateSettings: (settings: Partial<AppSettings>) => void;
-  markNotificationRead: (id: string) => void;
+  markNotificationRead: (id: string, secondaryId?: string) => void;
   resetToMockData: () => void;
   exportBackup: () => void;
   exportCsvReport: () => void;
@@ -739,6 +744,7 @@ interface FinanceContextType {
   // Hệ sinh thái hợp nhất 4 Sub-App (Wave 4)
   unifiedNetWorth: UnifiedHouseholdNetWorth;
   unifiedEcosystemAlerts: UnifiedEcosystemAlert[];
+  unifiedInbox: UnifiedInboxSummary;
   navigateToEcosystemAlert: (alert: UnifiedEcosystemAlert) => void;
 }
 
@@ -838,6 +844,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   } | null>(null);
   const [skyoneAutoSyncedNotice, setSkyoneAutoSyncedNotice] = useState<string | null>(null);
   const [readNotifIds, setReadNotifIds] = useState<Set<string>>(new Set());
+  const [repayingCreditAccountId, setRepayingCreditAccountId] = useState<string | null>(null);
   const [loginSessionId, setLoginSessionId] = useState<string>(() => getOrCreateLoginSessionId(null));
   const [currentDateKey, setCurrentDateKey] = useState<string>(() => getLocalDateKey());
   const [snoozedToastIds, setSnoozedToastIds] = useState<string[]>([]);
@@ -6313,8 +6320,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         settings,
         snoozedIds: [],
         maxVisible: 100,
+        referenceDateKey: currentDateKey,
       }).allActive,
-    [unifiedDueReminders, skyoneReminders, skyoneLoan, skyoneToastSchedule, accounts, settings]
+    [unifiedDueReminders, skyoneReminders, skyoneLoan, skyoneToastSchedule, accounts, settings, currentDateKey]
   );
 
   const snoozeFloatingToast = useCallback(
@@ -6411,8 +6419,29 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     dismissQuickRecordUndo,
   ]);
 
-  const markNotificationRead = useCallback((id: string) => {
-    setReadNotifIds((prev) => new Set(prev).add(id));
+  const markNotificationRead = useCallback((id: string, secondaryId?: string) => {
+    setReadNotifIds((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      if (secondaryId) next.add(secondaryId);
+      return next;
+    });
+  }, []);
+
+  const repayingCreditCardInfo = useMemo<CreditCardInfo | null>(() => {
+    if (!repayingCreditAccountId) return null;
+    const acc = accounts.find((a) => a.id === repayingCreditAccountId && a.type === "CREDIT_CARD");
+    if (!acc) return null;
+    const activeMonth = selectedMonth === "ALL" ? getCurrentMonthKey() : selectedMonth;
+    return calculateCreditCardCycleInfo(acc, activeMonth);
+  }, [repayingCreditAccountId, accounts, selectedMonth]);
+
+  const openCreditCardRepayment = useCallback((accountId: string) => {
+    setRepayingCreditAccountId(accountId);
+  }, []);
+
+  const closeCreditCardRepayment = useCallback(() => {
+    setRepayingCreditAccountId(null);
   }, []);
 
   useEffect(() => {
@@ -6491,6 +6520,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const unifiedEcosystemAlerts = useMemo<UnifiedEcosystemAlert[]>(() => {
     const activeMonth = selectedMonth === "ALL" ? getCurrentMonthKey() : selectedMonth;
+    const [y, m, d] = currentDateKey.split("-").map(Number);
+    const nowDate = y && m && d ? new Date(y, m - 1, d) : new Date();
     return buildUnifiedEcosystemAlerts({
       accounts,
       budgetItems: budgetSummary.items,
@@ -6500,6 +6531,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       goldPortfolio,
       interiorStudio,
       failedOutboxCount,
+      now: nowDate,
     });
   }, [
     accounts,
@@ -6510,6 +6542,26 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     goldPortfolio,
     interiorStudio,
     failedOutboxCount,
+    currentDateKey,
+  ]);
+
+  const unifiedInbox = useMemo<UnifiedInboxSummary>(() => {
+    const activeMonth = selectedMonth === "ALL" ? getCurrentMonthKey() : selectedMonth;
+    return buildUnifiedNotificationInbox({
+      ecosystemAlerts: unifiedEcosystemAlerts,
+      notifications,
+      accounts,
+      recurringRules,
+      currentMonthKey: activeMonth,
+      readIds: readNotifIds,
+    });
+  }, [
+    unifiedEcosystemAlerts,
+    notifications,
+    accounts,
+    recurringRules,
+    selectedMonth,
+    readNotifIds,
   ]);
 
   const navigateToEcosystemAlert = useCallback(
@@ -6763,6 +6815,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     quickPayInstallmentNotification,
     undoLastQuickRecord,
     dismissQuickRecordUndo,
+    repayingCreditCardInfo,
+    openCreditCardRepayment,
+    closeCreditCardRepayment,
     browserNotifStatus,
     browserNotifEnabled,
     enableBrowserNotifications,
@@ -6788,6 +6843,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     wifeCreditCard,
     unifiedNetWorth,
     unifiedEcosystemAlerts,
+    unifiedInbox,
     navigateToEcosystemAlert,
   };
 

@@ -1,9 +1,20 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { X, Bell, Check, Repeat, AlertTriangle, BellRing, BellOff, RotateCcw } from "lucide-react";
+import {
+  X,
+  Bell,
+  Check,
+  CreditCard,
+  Repeat,
+  AlertTriangle,
+  BellRing,
+  BellOff,
+  RotateCcw,
+} from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { formatVNDMasked, getCurrentMonthKey } from "@/lib/formatters";
+import { UnifiedInboxAction, UnifiedInboxItem } from "@/lib/unifiedAlertsEngine";
 import { useHaptic } from "@/src/hooks/useHaptic";
 
 function maskVndAmountsIfPrivate(text: string, isPrivacyMode: boolean): string {
@@ -18,13 +29,6 @@ const APP_ACCENT_TEXT: Record<string, string> = {
   FINANCE: "text-blue-600 dark:text-blue-400",
 };
 
-const APP_ACCENT_DOT: Record<string, string> = {
-  SKYONE: "bg-indigo-500",
-  GOLD: "bg-amber-500",
-  INTERIOR: "bg-teal-500",
-  FINANCE: "bg-blue-500",
-};
-
 interface MobileNotificationSheetProps {
   isOpen: boolean;
   onClose: () => void;
@@ -35,7 +39,6 @@ export function MobileNotificationSheet({
   onClose,
 }: MobileNotificationSheetProps) {
   const {
-    notifications,
     markNotificationRead,
     recurringRules,
     selectedMonth,
@@ -44,11 +47,12 @@ export function MobileNotificationSheet({
     quickPayInstallmentNotification,
     quickRecordUndo,
     undoLastQuickRecord,
+    openCreditCardRepayment,
     browserNotifStatus,
     browserNotifEnabled,
     enableBrowserNotifications,
     disableBrowserNotifications,
-    unifiedEcosystemAlerts,
+    unifiedInbox,
     navigateToEcosystemAlert,
     floatingToastItems,
     snoozedToastIds,
@@ -71,7 +75,7 @@ export function MobileNotificationSheet({
   const pendingCount = recurringRules.filter(
     (r) => r.isActive && r.lastAppliedMonth !== activeMonth
   ).length;
-  const totalCount = notifications.length + unifiedEcosystemAlerts.length;
+  const badgeCount = unifiedInbox.actionableCount;
 
   const showFeedback = (msg: string) => {
     setAppliedMsg(msg);
@@ -120,6 +124,69 @@ export function MobileNotificationSheet({
     }
   };
 
+  const handleItemAction = (action: UnifiedInboxAction) => {
+    if (action.kind === "APPLY_RECURRING") {
+      handleApplySingleRecurring(action.ruleId, action.monthKey);
+      return;
+    }
+    if (action.kind === "PAY_INSTALLMENT") {
+      handlePaySingleInstallment(action.period);
+      return;
+    }
+    if (action.kind === "OPEN_CREDIT_REPAYMENT") {
+      haptic.light();
+      onClose();
+      openCreditCardRepayment(action.accountId);
+      return;
+    }
+    if (action.kind === "NAVIGATE_ECOSYSTEM") {
+      haptic.light();
+      onClose();
+      navigateToEcosystemAlert(action.alert);
+    }
+  };
+
+  const renderActionButton = (item: UnifiedInboxItem) => {
+    if (!item.action) return null;
+    const action = item.action;
+
+    if (action.kind === "APPLY_RECURRING" || action.kind === "PAY_INSTALLMENT") {
+      return (
+        <button
+          type="button"
+          onClick={() => handleItemAction(action)}
+          className="min-h-[40px] px-3 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Repeat className="w-3.5 h-3.5" />
+          <span>{action.label}</span>
+        </button>
+      );
+    }
+
+    if (action.kind === "OPEN_CREDIT_REPAYMENT") {
+      return (
+        <button
+          type="button"
+          onClick={() => handleItemAction(action)}
+          className="min-h-[40px] px-3 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <CreditCard className="w-3.5 h-3.5" />
+          <span>{action.label}</span>
+        </button>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        onClick={() => handleItemAction(action)}
+        className="min-h-[38px] px-3 py-1 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+      >
+        {action.label}
+      </button>
+    );
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end justify-center pt-safe md:hidden animate-in fade-in duration-150"
@@ -139,11 +206,12 @@ export function MobileNotificationSheet({
             <div className="flex items-center gap-2">
               <Bell className="w-4 h-4 text-blue-600 dark:text-blue-400" />
               <h3 className="text-sm font-extrabold text-[#172B4D] dark:text-slate-100 tabular-nums">
-                Trung tâm Thông báo ({totalCount})
+                Trung tâm Thông báo ({badgeCount})
               </h3>
             </div>
-            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
               Thu Chi · SKYONE · Kho Vàng · Nội Thất
+              {unifiedInbox.infoCount > 0 ? ` · ${unifiedInbox.infoCount} thông tin` : ""}
             </p>
           </div>
 
@@ -267,117 +335,67 @@ export function MobileNotificationSheet({
             </div>
           )}
 
-          {/* Cảnh báo Hợp nhất 4 Sub-App */}
-          {unifiedEcosystemAlerts.length > 0 && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 p-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 tabular-nums">
-                  Cảnh báo Hệ sinh thái ({unifiedEcosystemAlerts.length})
-                </span>
-              </div>
-              <div className="space-y-2">
-                {unifiedEcosystemAlerts.slice(0, 8).map((alert) => (
-                  <div
-                    key={alert.id}
-                    className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 p-2.5 flex items-start justify-between gap-2.5"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                            APP_ACCENT_DOT[alert.app] || "bg-slate-400"
-                          }`}
-                        />
-                        <span
-                          className={`text-[10px] font-extrabold uppercase tracking-wide ${
-                            APP_ACCENT_TEXT[alert.app] || "text-slate-600"
-                          }`}
-                        >
-                          {alert.app}
-                        </span>
-                        <span className="text-slate-300 dark:text-slate-600">·</span>
-                        <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                          {maskVndAmountsIfPrivate(alert.title, isPrivacyMode)}
-                        </p>
-                      </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug tabular-nums">
-                        {maskVndAmountsIfPrivate(alert.description, isPrivacyMode)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        navigateToEcosystemAlert(alert);
-                      }}
-                      className="min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      {alert.actionLabel}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {notifications.length === 0 ? (
+          {/* Danh sách hợp nhất đã khử trùng lặp */}
+          {unifiedInbox.items.length === 0 ? (
             <div className="py-8 text-center space-y-2">
               <AlertTriangle className="w-6 h-6 text-slate-300 dark:text-slate-600 mx-auto" />
               <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                Không còn thông báo nào chưa đọc.
+                Không còn thông báo nào cần xử lý.
               </p>
             </div>
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {notifications.map((n) => (
-                <div key={n.id} className="py-3 flex items-start gap-3">
+              {unifiedInbox.items.map((item) => (
+                <div
+                  key={item.id}
+                  className={`py-3 flex items-start gap-3 ${
+                    !item.countsTowardBadge ? "opacity-85" : ""
+                  }`}
+                >
                   <span
                     className={`w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${
-                      n.type === "danger"
+                      item.severity === "critical"
                         ? "bg-rose-500"
-                        : n.type === "warning"
+                        : item.severity === "warning"
                         ? "bg-amber-500"
                         : "bg-blue-500"
                     }`}
                   />
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                      {maskVndAmountsIfPrivate(n.title, isPrivacyMode)}
-                    </p>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed tabular-nums">
-                      {maskVndAmountsIfPrivate(n.message, isPrivacyMode)}
-                    </p>
-                    <div className="flex items-center justify-between gap-2 mt-2">
-                      <span className="text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
-                        {n.date}
+                    <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                      <span className={APP_ACCENT_TEXT[item.app] || "text-slate-600"}>
+                        {item.app}
                       </span>
-                      {n.actionType === "APPLY_RECURRING" && n.recurringRuleId && (
-                        <button
-                          type="button"
-                          onClick={() => handleApplySingleRecurring(n.recurringRuleId!, n.monthKey)}
-                          className="min-h-[40px] px-3 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          <Repeat className="w-3.5 h-3.5" />
-                          <span>Ghi sổ nhanh</span>
-                        </button>
-                      )}
-                      {n.actionType === "PAY_INSTALLMENT" && n.installmentPeriod !== undefined && (
-                        <button
-                          type="button"
-                          onClick={() => handlePaySingleInstallment(n.installmentPeriod!)}
-                          className="min-h-[40px] px-3 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          <Repeat className="w-3.5 h-3.5" />
-                          <span>Ghi sổ nhanh</span>
-                        </button>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {item.countsTowardBadge
+                          ? item.severity === "critical"
+                            ? "Khẩn cấp"
+                            : "Cần chú ý"
+                          : "Thông tin"}
+                      </span>
+                      {item.dateLabel && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular-nums">{item.dateLabel}</span>
+                        </>
                       )}
                     </div>
+
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100 mt-0.5">
+                      {maskVndAmountsIfPrivate(item.title, isPrivacyMode)}
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed tabular-nums">
+                      {maskVndAmountsIfPrivate(item.description, isPrivacyMode)}
+                    </p>
+
+                    {item.action && <div className="mt-2">{renderActionButton(item)}</div>}
                   </div>
                   <button
                     type="button"
                     onClick={() => {
                       haptic.light();
-                      markNotificationRead(n.id);
+                      markNotificationRead(item.dismissId, item.secondaryDismissId);
                     }}
                     aria-label="Đánh dấu đã đọc"
                     className="min-w-[40px] min-h-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-500/20 text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"

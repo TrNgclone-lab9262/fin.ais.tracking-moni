@@ -4,6 +4,7 @@ import {
   buildFloatingToastQueue,
   clearLoginSessionSnooze,
   clearSnoozedToastIds,
+  formatUnitCodeLabel,
   getLocalDateKey,
   getOrCreateLoginSessionId,
   getSnoozedToastIds,
@@ -13,6 +14,7 @@ import {
 import { createDefaultSkyOneLoan, generateMortgageSchedule } from "./mortgageEngine";
 import { DEFAULT_ACCOUNTS, DEFAULT_SETTINGS } from "@/constants/mockData";
 import { UnifiedDueReminder } from "./browserNotifications";
+import { Account } from "@/types/finance";
 
 function installMockWindowStorage() {
   const store = new Map<string, string>();
@@ -228,4 +230,87 @@ test("buildFloatingToastQueue prioritizes urgency, deduplicates SKYONE periods, 
   assert.equal(mobileRes.visible[0].id, "rec_internet_2026-12");
   assert.equal(mobileRes.overflowCount, 1);
   assert.equal(mobileRes.snoozedActiveCount, 1);
+});
+
+test("formatUnitCodeLabel prevents duplicated 'Căn' prefix and promotes 5-day credit card due toasts", () => {
+  assert.equal(formatUnitCodeLabel("Căn hộ A.12A.07"), "Căn hộ A.12A.07");
+  assert.equal(formatUnitCodeLabel("A.12A.07"), "Căn A.12A.07");
+  assert.equal(formatUnitCodeLabel(""), undefined);
+
+  const loan = {
+    ...createDefaultSkyOneLoan(),
+    unitCode: "Căn hộ A.12A.07",
+  };
+  const schedule = generateMortgageSchedule(loan, "2026-12-03");
+
+  const accounts: Account[] = [
+    {
+      id: "acc_cc_due",
+      name: "BIDV JCB",
+      type: "CREDIT_CARD",
+      owner: "HUSBAND",
+      initialBalance: 0,
+      currentBalance: 2_100_000,
+      creditLimit: 50_000_000,
+      statementDay: 20,
+      dueDay: 6, // 3 days from 2026-12-03 -> included
+      color: "#2563EB",
+    },
+    {
+      id: "acc_cc_zero",
+      name: "BIDV Visa Zero",
+      type: "CREDIT_CARD",
+      owner: "WIFE",
+      initialBalance: 0,
+      currentBalance: 0, // balance 0 -> excluded
+      creditLimit: 20_000_000,
+      statementDay: 20,
+      dueDay: 6,
+      color: "#EC4899",
+    },
+    {
+      id: "acc_cc_far",
+      name: "BIDV Visa Far",
+      type: "CREDIT_CARD",
+      owner: "WIFE",
+      initialBalance: 0,
+      currentBalance: 1_500_000,
+      creditLimit: 20_000_000,
+      statementDay: 20,
+      dueDay: 15, // 12 days from 2026-12-03 -> excluded (> 5 days)
+      color: "#EC4899",
+    },
+  ];
+
+  const skyoneReminders = [
+    {
+      id: "skyone_due_soon_16",
+      severity: "warning" as const,
+      title: "Còn 7 ngày đến hạn kỳ #16 (2026-12-10)",
+      message: "Chuẩn bị nguồn tiền thanh toán BIDV.",
+      targetPeriod: 16,
+    },
+  ];
+
+  const res = buildFloatingToastQueue({
+    unifiedDueReminders: [],
+    skyoneReminders,
+    skyoneLoan: loan,
+    skyoneSchedule: schedule,
+    accounts,
+    settings: DEFAULT_SETTINGS,
+    snoozedIds: [],
+    maxVisible: 2,
+    referenceDateKey: "2026-12-03",
+  });
+
+  assert.equal(res.visible.length, 2);
+  // First: credit card due in 3 days
+  assert.equal(res.visible[0].id, "fin-card-due-acc_cc_due");
+  assert.equal(res.visible[0].primaryAction.kind, "OPEN_CREDIT_REPAYMENT");
+  assert.equal(res.visible[0].amount, 2_100_000);
+  // Second: SKYONE concise title + non-duplicated Căn hộ label
+  assert.equal(res.visible[1].id, "skyone_due_soon_16");
+  assert.equal(res.visible[1].title, "Kỳ #16 vay SKYONE · Còn 7 ngày");
+  assert.equal(res.visible[1].attributedTo, "Căn hộ A.12A.07");
 });
