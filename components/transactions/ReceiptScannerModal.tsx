@@ -18,6 +18,7 @@ import {
   parseReceiptWithGemini,
   ParsedReceiptResult,
 } from "@/lib/geminiReceiptService";
+import { assertAiUploadFileSize, resolveSupportedAiMimeType } from "@/lib/aiFetch";
 import { formatVND } from "@/lib/formatters";
 import { useFinance, TransactionInput } from "@/context/FinanceContext";
 import { useActiveTasks } from "@/context/ActiveTaskContext";
@@ -57,18 +58,31 @@ export function ReceiptScannerModal({
   const [splitByItems, setSplitByItems] = useState<boolean>(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const wasOpenRef = useRef(false);
 
   const expenseCategories = categories.filter((c) => c.type === "EXPENSE" && !c.isHidden);
 
   useEffect(() => {
-    if (isOpen) {
-      const defMember: FamilyMember = activePerspective === "WIFE" ? "WIFE" : "HUSBAND";
-      setEditMemberId(defMember);
-      const preferredAcc =
-        accounts.find((a) => a.owner === defMember) || accounts[0];
-      if (preferredAcc) setEditAccountId(preferredAcc.id);
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
     }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+
+    const defMember: FamilyMember = activePerspective === "WIFE" ? "WIFE" : "HUSBAND";
+    setEditMemberId(defMember);
+    const preferredAcc =
+      accounts.find((a) => a.owner === defMember) || accounts[0];
+    if (preferredAcc) setEditAccountId(preferredAcc.id);
   }, [isOpen, activePerspective, accounts]);
+
+  useEffect(() => {
+    if (!isOpen || accounts.length === 0) return;
+    if (!editAccountId || !accounts.some((a) => a.id === editAccountId)) {
+      setEditAccountId(accounts[0].id);
+    }
+  }, [isOpen, accounts, editAccountId]);
 
   if (!isOpen) return null;
 
@@ -82,10 +96,26 @@ export function ReceiptScannerModal({
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
     if (!file) return;
 
     setErrorMsg(null);
     setScanResult(null);
+
+    try {
+      assertAiUploadFileSize(file);
+      resolveSupportedAiMimeType(file, false);
+    } catch (validationErr) {
+      haptic.error();
+      setErrorMsg(
+        validationErr instanceof Error
+          ? validationErr.message
+          : "Tệp ảnh hóa đơn không hợp lệ."
+      );
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = () => {
@@ -100,9 +130,14 @@ export function ReceiptScannerModal({
       setScanResult(result);
       hydrateEditableFields(result);
       finishTask("ai-receipt-scan", "Đã bóc tách hóa đơn AI");
-    } catch {
+    } catch (err) {
       finishTask("ai-receipt-scan");
-      setErrorMsg("Không thể bóc tách hóa đơn. Vui lòng thử lại với ảnh rõ nét hơn.");
+      haptic.error();
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Không thể bóc tách hóa đơn. Vui lòng thử lại với ảnh rõ nét hơn."
+      );
     } finally {
       setIsScanning(false);
     }
@@ -121,6 +156,13 @@ export function ReceiptScannerModal({
   const handleConfirm = () => {
     if (!scanResult) return;
 
+    const targetAccountId = editAccountId || accounts[0]?.id;
+    if (!targetAccountId) {
+      haptic.error();
+      setErrorMsg("Vui lòng tạo ít nhất 1 ví/tài khoản trước khi lưu hóa đơn.");
+      return;
+    }
+
     if (
       splitByItems &&
       scanResult.items &&
@@ -134,27 +176,34 @@ export function ReceiptScannerModal({
           date: editDate,
           type: "EXPENSE",
           categoryId: item.suggestedCategoryId || editCategoryId,
-          accountId: editAccountId || accounts[0]?.id || "acc_husband_bidv",
+          accountId: targetAccountId,
           memberId: editMemberId,
           scope: editScope,
           note: `${editMerchant ? editMerchant + ": " : ""}${item.name}`,
         }));
       if (batch.length > 0) {
         onApplyTransactions(batch);
+        haptic.success();
         onClose();
         handleReset();
         return;
       }
     }
 
+    if (!Number.isFinite(editAmount) || editAmount <= 0) {
+      haptic.error();
+      setErrorMsg("Vui lòng nhập tổng tiền hóa đơn hợp lệ lớn hơn 0.");
+      return;
+    }
+
     if (onApplyTransactions) {
       onApplyTransactions([
         {
-          amount: Math.max(1, editAmount),
+          amount: Math.round(editAmount),
           date: editDate,
           type: "EXPENSE",
           categoryId: editCategoryId,
-          accountId: editAccountId || accounts[0]?.id || "acc_husband_bidv",
+          accountId: targetAccountId,
           memberId: editMemberId,
           scope: editScope,
           note: `${editMerchant}${scanResult.notes ? " - " + scanResult.notes : ""}`,
@@ -163,7 +212,7 @@ export function ReceiptScannerModal({
     } else {
       onApplyReceipt({
         ...scanResult,
-        amount: editAmount,
+        amount: Math.round(editAmount),
         date: editDate,
         merchantName: editMerchant,
         suggestedCategoryId: editCategoryId,
@@ -346,11 +395,11 @@ export function ReceiptScannerModal({
                       <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block mb-1">
                         Thành viên
                       </label>
-                      <div className="grid grid-cols-2 gap-1">
+                      <div className="grid grid-cols-3 gap-1">
                         <button
                           type="button"
                           onClick={() => setEditMemberId("HUSBAND")}
-                          className={`py-1.5 rounded-lg font-bold border text-[11px] cursor-pointer ${
+                          className={`py-1.5 rounded-lg font-bold border text-[11px] truncate px-1 cursor-pointer ${
                             editMemberId === "HUSBAND"
                               ? "bg-blue-600 text-white border-blue-600"
                               : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
@@ -361,13 +410,24 @@ export function ReceiptScannerModal({
                         <button
                           type="button"
                           onClick={() => setEditMemberId("WIFE")}
-                          className={`py-1.5 rounded-lg font-bold border text-[11px] cursor-pointer ${
+                          className={`py-1.5 rounded-lg font-bold border text-[11px] truncate px-1 cursor-pointer ${
                             editMemberId === "WIFE"
                               ? "bg-emerald-600 text-white border-emerald-600"
                               : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                           }`}
                         >
                           👩 {settings.wifeName}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditMemberId("SHARED")}
+                          className={`py-1.5 rounded-lg font-bold border text-[11px] truncate px-1 cursor-pointer ${
+                            editMemberId === "SHARED"
+                              ? "bg-amber-600 text-white border-amber-600"
+                              : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                          }`}
+                        >
+                          🏡 Chung
                         </button>
                       </div>
                     </div>

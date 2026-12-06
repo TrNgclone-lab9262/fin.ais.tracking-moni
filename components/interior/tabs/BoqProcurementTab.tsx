@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   Download,
@@ -121,6 +121,28 @@ export function BoqProcurementTab({
   const [payDate, setPayDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [payNote, setPayNote] = useState("");
   const [payNotice, setPayNotice] = useState<string | null>(null);
+  const [payError, setPayError] = useState<string | null>(null);
+  const [extraError, setExtraError] = useState<string | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const flashNotice = (msg: string, durationMs = 4500) => {
+    setPayNotice(msg);
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      setPayNotice(null);
+      noticeTimerRef.current = null;
+    }, durationMs);
+  };
 
   const nhanBidPerChi = goldPortfolio.quotes.NHAN_9999?.buyPricePerChi || 9_050_000;
 
@@ -146,6 +168,7 @@ export function BoqProcurementTab({
   }, [isCompareModalOpen, activeScenario, compareTargetScenario]);
 
   const handleOpenPayModal = (row: BoqUnifiedRow) => {
+    setPayError(null);
     setPayRow(row);
     const remaining = Math.max(0, row.remainingAmountVnd);
     const defaultStage: InteriorBoqPaymentStage =
@@ -168,16 +191,25 @@ export function BoqProcurementTab({
 
   const handleConfirmBoqPayment = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!payRow || !payAccountId) return;
+    setPayError(null);
+    if (!payRow) return;
+    const resolvedAccountId = payAccountId || accounts[0]?.id || "";
+    if (!resolvedAccountId) {
+      setPayError("Chưa có tài khoản / ví khả dụng trong FINANCE để ghi chi.");
+      return;
+    }
     const amountNum = Number(payAmount.replace(/[^0-9]/g, ""));
-    if (!Number.isFinite(amountNum) || amountNum <= 0) return;
+    if (!Number.isFinite(amountNum) || amountNum <= 0) {
+      setPayError("Số tiền đợt thanh toán phải lớn hơn 0.");
+      return;
+    }
 
     recordBoqPaymentToFinance({
       origin: payRow.origin,
       itemId: payRow.id,
       itemName: payRow.name,
       amountVnd: amountNum,
-      accountId: payAccountId,
+      accountId: resolvedAccountId,
       memberId: payMemberId,
       date: payDate,
       stage: payStage,
@@ -186,18 +218,28 @@ export function BoqProcurementTab({
         `${BOQ_PAYMENT_STAGE_META[payStage].label} · ${interiorStudio.apartmentCode || "SKYONE STUDIO"} (${activeScenario.shortLabel})`,
     });
 
+    const rowName = payRow.name;
     setPayRow(null);
-    setPayNotice(
-      `Đã ghi nhận ${BOQ_PAYMENT_STAGE_META[payStage].label} ${formatShortVNDMasked(amountNum, isPrivacyMode)} cho "${payRow.name}" vào Sổ Thu Chi.`
+    setPayError(null);
+    flashNotice(
+      `Đã ghi nhận ${BOQ_PAYMENT_STAGE_META[payStage].label} ${formatShortVNDMasked(amountNum, isPrivacyMode)} cho "${rowName}" vào Sổ Thu Chi.`
     );
-    window.setTimeout(() => setPayNotice(null), 4500);
   };
 
   const handleCreateExtraBoq = (e: React.FormEvent) => {
     e.preventDefault();
-    const qty = Math.max(1, Number(extraQty) || 1);
-    const unitPrice = Math.max(0, Number(extraPrice.replace(/[^0-9]/g, "")) || 0);
-    if (!extraName.trim()) return;
+    setExtraError(null);
+    const parsedQty = Number(extraQty);
+    const qty = Number.isFinite(parsedQty) && parsedQty >= 1 ? Math.round(parsedQty) : 1;
+    const parsedPrice = Number(extraPrice.replace(/[^0-9]/g, ""));
+    const unitPrice = Number.isFinite(parsedPrice) && parsedPrice >= 0 ? parsedPrice : 0;
+    if (!extraName.trim()) {
+      setExtraError("Vui lòng nhập tên hạng mục BOQ.");
+      return;
+    }
+
+    const parsedLead = extraLeadDays ? Number(extraLeadDays) : NaN;
+    const parsedWarranty = extraWarranty ? Number(extraWarranty) : NaN;
 
     addInteriorExtraBoqItem({
       name: extraName.trim(),
@@ -209,8 +251,8 @@ export function BoqProcurementTab({
       unitPriceVnd: unitPrice,
       procurementStatus: "PLANNED",
       vendorName: extraVendor.trim() || undefined,
-      leadTimeDays: extraLeadDays ? Math.max(0, Number(extraLeadDays)) : undefined,
-      warrantyMonths: extraWarranty ? Math.max(0, Number(extraWarranty)) : undefined,
+      leadTimeDays: Number.isFinite(parsedLead) ? Math.max(0, Math.round(parsedLead)) : undefined,
+      warrantyMonths: Number.isFinite(parsedWarranty) ? Math.max(0, Math.round(parsedWarranty)) : undefined,
       note: extraNote.trim() || undefined,
     });
     setExtraName("");
@@ -218,11 +260,13 @@ export function BoqProcurementTab({
     setExtraLeadDays("");
     setExtraWarranty("");
     setExtraNote("");
+    setExtraError(null);
     setIsAddExtraModalOpen(false);
   };
 
   const handleRowUnitPriceChange = (row: BoqUnifiedRow, rawValue: string) => {
-    const val = Math.max(0, Number(rawValue.replace(/[^0-9]/g, "")) || 0);
+    const parsed = Number(rawValue.replace(/[^0-9]/g, ""));
+    const val = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
     if (row.origin === "3D_ITEM") {
       updateInteriorFurnitureItem(row.id, { unitPriceVnd: val });
     } else {
@@ -422,7 +466,10 @@ export function BoqProcurementTab({
             <button
               type="button"
               disabled={isScenarioLocked}
-              onClick={() => setIsAddExtraModalOpen(true)}
+              onClick={() => {
+                setExtraError(null);
+                setIsAddExtraModalOpen(true);
+              }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-700 disabled:opacity-45 text-white cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -732,6 +779,16 @@ export function BoqProcurementTab({
                   </React.Fragment>
                 );
               })}
+              {filteredRows.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="py-8 text-center text-xs text-slate-400 dark:text-slate-500"
+                  >
+                    Không có hạng mục BOQ nào khớp bộ lọc nhóm hoặc giai đoạn hiện tại.
+                  </td>
+                </tr>
+              )}
             </tbody>
             <tfoot>
               <tr className="border-t border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300">
@@ -746,7 +803,10 @@ export function BoqProcurementTab({
                       disabled={isScenarioLocked}
                       value={activeScenario.contingencyPercent}
                       onChange={(e) => {
-                        const pct = Math.max(0, Math.min(30, Number(e.target.value) || 0));
+                        const rawPct = Number(e.target.value);
+                        const pct = Number.isFinite(rawPct)
+                          ? Math.max(0, Math.min(30, rawPct))
+                          : 0;
                         updateInteriorScenarioMeta(activeScenario.id, {
                           contingencyPercent: pct,
                         });
@@ -927,12 +987,23 @@ export function BoqProcurementTab({
               </h3>
               <button
                 type="button"
-                onClick={() => setIsAddExtraModalOpen(false)}
+                onClick={() => {
+                  setExtraError(null);
+                  setIsAddExtraModalOpen(false);
+                }}
                 className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+            {extraError && (
+              <div
+                role="alert"
+                className="px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs font-bold text-rose-700 dark:text-rose-300"
+              >
+                {extraError}
+              </div>
+            )}
             <div className="space-y-1">
               <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
                 Tên hạng mục
@@ -1063,12 +1134,23 @@ export function BoqProcurementTab({
               </h3>
               <button
                 type="button"
-                onClick={() => setPayRow(null)}
+                onClick={() => {
+                  setPayError(null);
+                  setPayRow(null);
+                }}
                 className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+            {payError && (
+              <div
+                role="alert"
+                className="px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs font-bold text-rose-700 dark:text-rose-300"
+              >
+                {payError}
+              </div>
+            )}
 
             <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/70 text-xs space-y-1">
               <p className="font-extrabold text-slate-900 dark:text-white">{payRow.name}</p>
@@ -1176,17 +1258,23 @@ export function BoqProcurementTab({
                 <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
                   Tài khoản chi
                 </label>
-                <select
-                  value={payAccountId}
-                  onChange={(e) => setPayAccountId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
-                >
-                  {accounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.name}
-                    </option>
-                  ))}
-                </select>
+                  {accounts.length === 0 ? (
+                    <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 py-1.5">
+                      Chưa có tài khoản ví trong FINANCE.
+                    </p>
+                  ) : (
+                    <select
+                      value={payAccountId}
+                      onChange={(e) => setPayAccountId(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                    >
+                      {accounts.map((acc) => (
+                        <option key={acc.id} value={acc.id}>
+                          {acc.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
@@ -1199,6 +1287,7 @@ export function BoqProcurementTab({
                 >
                   <option value="HUSBAND">{settings.husbandName}</option>
                   <option value="WIFE">{settings.wifeName}</option>
+                  <option value="SHARED">Quỹ Chung</option>
                 </select>
               </div>
             </div>
@@ -1219,14 +1308,18 @@ export function BoqProcurementTab({
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setPayRow(null)}
+                onClick={() => {
+                  setPayError(null);
+                  setPayRow(null);
+                }}
                 className="px-3.5 py-2 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 Hủy
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-lg text-xs font-extrabold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
+                disabled={accounts.length === 0}
+                className="px-4 py-2 rounded-lg text-xs font-extrabold bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white cursor-pointer"
               >
                 Xác nhận ghi chi
               </button>
@@ -1262,12 +1355,12 @@ export function BoqProcurementTab({
           );
           setPendingDeletePayment(null);
           if (res.ok) {
-            setPayNotice(
+            flashNotice(
               deleteWalletTx
                 ? `Đã hủy đợt "${target.stageLabel}" của "${target.itemName}" và xóa kèm giao dịch ví FINANCE.`
-                : `Đã hủy đợt "${target.stageLabel}" của "${target.itemName}" (giữ nguyên giao dịch trong Sổ Thu Chi).`
+                : `Đã hủy đợt "${target.stageLabel}" của "${target.itemName}" (giữ nguyên giao dịch trong Sổ Thu Chi).`,
+              5000
             );
-            setTimeout(() => setPayNotice(null), 5000);
           }
         }}
       >

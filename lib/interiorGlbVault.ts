@@ -6,7 +6,7 @@
  *   để 2 vợ chồng xem chung mô hình 3D trên mọi thiết bị.
  */
 
-import { isSupabaseConfigured, supabase } from "./supabaseClient";
+import { isSupabaseConfigured, supabase, withSupabaseAuthRetry } from "./supabaseClient";
 
 const DB_NAME = "skyone_studio_glb_vault_v1";
 const STORE_NAME = "glb_models";
@@ -30,9 +30,30 @@ export function configureGlbCloudHousehold(householdId: string | null): void {
   activeCloudHouseholdId = householdId && /^[0-9a-fA-F-]{36}$/.test(householdId) ? householdId : null;
 }
 
-function buildCloudGlbPath(householdId: string, id: string): string | null {
+function resolveModelExtension(fileName?: string, mimeType?: string): ".glb" | ".gltf" {
+  if (fileName && fileName.toLowerCase().endsWith(".gltf")) {
+    return ".gltf";
+  }
+  if (mimeType && mimeType.toLowerCase().includes("gltf+json")) {
+    return ".gltf";
+  }
+  return ".glb";
+}
+
+function resolveModelMimeType(ext: ".glb" | ".gltf", providedMimeType?: string): string {
+  if (ext === ".gltf") {
+    return providedMimeType && providedMimeType.trim() ? providedMimeType : "model/gltf+json";
+  }
+  return providedMimeType && providedMimeType.trim() ? providedMimeType : "model/gltf-binary";
+}
+
+function buildCloudGlbPath(
+  householdId: string,
+  id: string,
+  ext: ".glb" | ".gltf" = ".glb"
+): string | null {
   if (!SAFE_GLB_ID_REGEX.test(id)) return null;
-  return `${householdId}/glb/${id}.glb`;
+  return `${householdId}/glb/${id}${ext}`;
 }
 
 function openVaultDb(): Promise<IDBDatabase | null> {
@@ -61,60 +82,107 @@ async function persistGlbLocally(record: StoredGlbRecord): Promise<void> {
   const db = await openVaultDb();
   if (!db) return;
 
-  await new Promise<void>((resolve) => {
+  try {
+    await new Promise<void>((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).put(record);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  } finally {
     try {
-      const tx = db.transaction(STORE_NAME, "readwrite");
-      tx.objectStore(STORE_NAME).put(record);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
+      db.close();
     } catch {
-      resolve();
+      // ignore close errors
     }
-  });
+  }
 }
 
-async function uploadGlbToCloud(id: string, buffer: ArrayBuffer, mimeType: string): Promise<boolean> {
-  if (!isSupabaseConfigured || !supabase || !activeCloudHouseholdId) return false;
-  if (typeof navigator !== "undefined" && !navigator.onLine) return false;
-  const path = buildCloudGlbPath(activeCloudHouseholdId, id);
-  if (!path) return false;
+async function uploadGlbToCloud(
+  id: string,
+  buffer: ArrayBuffer,
+  mimeType: string,
+  fileName?: string
+): Promise<{ synced: boolean; error?: string }> {
+  if (!isSupabaseConfigured || !supabase || !activeCloudHouseholdId) {
+    return { synced: false };
+  }
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return { synced: false, error: "Thiết bị đang ngoại tuyến." };
+  }
+  const ext = resolveModelExtension(fileName, mimeType);
+  const resolvedMime = resolveModelMimeType(ext, mimeType);
+  const path = buildCloudGlbPath(activeCloudHouseholdId, id, ext);
+  if (!path) {
+    return { synced: false, error: "Mã mô hình 3D không hợp lệ." };
+  }
 
+  const client = supabase;
   try {
-    const blob = new Blob([buffer], { type: mimeType || "model/gltf-binary" });
-    const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, blob, {
-      contentType: mimeType || "model/gltf-binary",
-      upsert: true,
-    });
-    return !error;
-  } catch {
-    return false;
+    const blob = new Blob([buffer], { type: resolvedMime });
+    const { error } = await withSupabaseAuthRetry(
+      () =>
+        client.storage.from(MEDIA_BUCKET).upload(path, blob, {
+          contentType: resolvedMime,
+          upsert: true,
+        }),
+      { extractError: (r) => r.error }
+    );
+    if (error) {
+      return {
+        synced: false,
+        error: error.message || "Không thể tải mô hình 3D lên Supabase Storage.",
+      };
+    }
+    return { synced: true };
+  } catch (err) {
+    return {
+      synced: false,
+      error: err instanceof Error ? err.message : "Lỗi kết nối khi đồng bộ mô hình 3D.",
+    };
   }
 }
 
 async function downloadGlbFromCloud(id: string): Promise<ArrayBuffer | null> {
   if (!isSupabaseConfigured || !supabase || !activeCloudHouseholdId) return null;
   if (typeof navigator !== "undefined" && !navigator.onLine) return null;
-  const path = buildCloudGlbPath(activeCloudHouseholdId, id);
-  if (!path) return null;
 
-  try {
-    const { data, error } = await supabase.storage.from(MEDIA_BUCKET).download(path);
-    if (error || !data) return null;
-    const buffer = await data.arrayBuffer();
-    if (buffer.byteLength <= 0 || buffer.byteLength > MAX_GLB_BYTES) return null;
+  const client = supabase;
+  const candidateExts: Array<".glb" | ".gltf"> = [".glb", ".gltf"];
 
-    await persistGlbLocally({
-      id,
-      fileName: `${id}.glb`,
-      mimeType: data.type || "model/gltf-binary",
-      sizeBytes: buffer.byteLength,
-      buffer: buffer.slice(0),
-      createdAt: new Date().toISOString(),
-    });
-    return buffer;
-  } catch {
-    return null;
+  for (const ext of candidateExts) {
+    const path = buildCloudGlbPath(activeCloudHouseholdId, id, ext);
+    if (!path) continue;
+
+    try {
+      const { data, error } = await withSupabaseAuthRetry(
+        () => client.storage.from(MEDIA_BUCKET).download(path),
+        { extractError: (r) => r.error }
+      );
+      if (error || !data) continue;
+      const buffer = await data.arrayBuffer();
+      if (buffer.byteLength <= 0 || buffer.byteLength > MAX_GLB_BYTES) continue;
+
+      await persistGlbLocally({
+        id,
+        fileName: `${id}${ext}`,
+        mimeType: resolveModelMimeType(ext, data.type),
+        sizeBytes: buffer.byteLength,
+        buffer: buffer.slice(0),
+        createdAt: new Date().toISOString(),
+      });
+      return buffer;
+    } catch {
+      // try next extension candidate
+    }
   }
+
+  return null;
 }
 
 export async function saveCustomGlbFile(file: File): Promise<{
@@ -122,6 +190,7 @@ export async function saveCustomGlbFile(file: File): Promise<{
   id?: string;
   fileName?: string;
   cloudSynced?: boolean;
+  cloudError?: string;
   error?: string;
 }> {
   const lower = file.name.toLowerCase();
@@ -144,7 +213,8 @@ export async function saveCustomGlbFile(file: File): Promise<{
   try {
     const buffer = await file.arrayBuffer();
     const id = `glb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    const mimeType = file.type || "model/gltf-binary";
+    const ext = resolveModelExtension(file.name, file.type);
+    const mimeType = resolveModelMimeType(ext, file.type);
 
     await persistGlbLocally({
       id,
@@ -155,12 +225,18 @@ export async function saveCustomGlbFile(file: File): Promise<{
       createdAt: new Date().toISOString(),
     });
 
-    const cloudSynced = await uploadGlbToCloud(id, buffer, mimeType);
-    return { ok: true, id, fileName: file.name, cloudSynced };
+    const cloudRes = await uploadGlbToCloud(id, buffer, mimeType, file.name);
+    return {
+      ok: true,
+      id,
+      fileName: file.name,
+      cloudSynced: cloudRes.synced,
+      cloudError: cloudRes.error,
+    };
   } catch {
     return {
       ok: false,
-      error: "Không thể đọc dữ liệu file 3D. Vui lòng thử lại với file .glb hợp lệ.",
+      error: "Không thể đọc dữ liệu file 3D. Vui lòng thử lại với file .glb/.gltf hợp lệ.",
     };
   }
 }
@@ -172,24 +248,33 @@ export async function loadCustomGlbBuffer(id: string): Promise<ArrayBuffer | nul
 
   const db = await openVaultDb();
   if (db) {
-    const found = await new Promise<ArrayBuffer | null>((resolve) => {
+    let found: ArrayBuffer | null = null;
+    try {
+      found = await new Promise<ArrayBuffer | null>((resolve) => {
+        try {
+          const tx = db.transaction(STORE_NAME, "readonly");
+          const req = tx.objectStore(STORE_NAME).get(id);
+          req.onsuccess = () => {
+            const rec = req.result as StoredGlbRecord | undefined;
+            if (rec?.buffer) {
+              memoryCache.set(id, rec.buffer.slice(0));
+              resolve(rec.buffer.slice(0));
+            } else {
+              resolve(null);
+            }
+          };
+          req.onerror = () => resolve(null);
+        } catch {
+          resolve(null);
+        }
+      });
+    } finally {
       try {
-        const tx = db.transaction(STORE_NAME, "readonly");
-        const req = tx.objectStore(STORE_NAME).get(id);
-        req.onsuccess = () => {
-          const rec = req.result as StoredGlbRecord | undefined;
-          if (rec?.buffer) {
-            memoryCache.set(id, rec.buffer.slice(0));
-            resolve(rec.buffer.slice(0));
-          } else {
-            resolve(null);
-          }
-        };
-        req.onerror = () => resolve(null);
+        db.close();
       } catch {
-        resolve(null);
+        // ignore close errors
       }
-    });
+    }
     if (found) return found;
   }
 
@@ -209,22 +294,37 @@ export async function deleteCustomGlbBuffer(id: string): Promise<void> {
   memoryCache.delete(id);
   const db = await openVaultDb();
   if (db) {
-    await new Promise<void>((resolve) => {
+    try {
+      await new Promise<void>((resolve) => {
+        try {
+          const tx = db.transaction(STORE_NAME, "readwrite");
+          tx.objectStore(STORE_NAME).delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+          tx.onabort = () => resolve();
+        } catch {
+          resolve();
+        }
+      });
+    } finally {
       try {
-        const tx = db.transaction(STORE_NAME, "readwrite");
-        tx.objectStore(STORE_NAME).delete(id);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
+        db.close();
       } catch {
-        resolve();
+        // ignore close errors
       }
-    });
+    }
   }
 
   if (isSupabaseConfigured && supabase && activeCloudHouseholdId) {
-    const path = buildCloudGlbPath(activeCloudHouseholdId, id);
-    if (path) {
-      void supabase.storage.from(MEDIA_BUCKET).remove([path]).catch(() => undefined);
+    const glbPath = buildCloudGlbPath(activeCloudHouseholdId, id, ".glb");
+    const gltfPath = buildCloudGlbPath(activeCloudHouseholdId, id, ".gltf");
+    const paths = [glbPath, gltfPath].filter((p): p is string => Boolean(p));
+    if (paths.length > 0) {
+      const client = supabase;
+      void withSupabaseAuthRetry(
+        () => client.storage.from(MEDIA_BUCKET).remove(paths),
+        { extractError: (r) => r.error }
+      ).catch(() => undefined);
     }
   }
 }

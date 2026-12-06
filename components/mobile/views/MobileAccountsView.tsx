@@ -28,10 +28,16 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
   } = useFinance();
 
   const [repayingCard, setRepayingCard] = useState<CreditCardInfo | null>(null);
-  const [detailAccount, setDetailAccount] = useState<Account | null>(null);
+  const [detailAccountId, setDetailAccountId] = useState<string | null>(null);
+  const detailAccount = useMemo(
+    () => accounts.find((a) => a.id === detailAccountId) || null,
+    [accounts, detailAccountId]
+  );
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Form states
   const [name, setName] = useState("");
@@ -44,10 +50,10 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
 
   const filteredAccounts = useMemo(() => {
     if (activePerspective === "HUSBAND") {
-      return accounts.filter((a) => a.owner === "HUSBAND");
+      return accounts.filter((a) => a.owner === "HUSBAND" || a.owner === "SHARED");
     }
     if (activePerspective === "WIFE") {
-      return accounts.filter((a) => a.owner === "WIFE");
+      return accounts.filter((a) => a.owner === "WIFE" || a.owner === "SHARED");
     }
     return accounts;
   }, [accounts, activePerspective]);
@@ -68,6 +74,7 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
 
   const openAdd = () => {
     setEditingAccount(null);
+    setFormError(null);
     setName("");
     setOwner(activePerspective === "WIFE" ? "WIFE" : "HUSBAND");
     setType("BANK");
@@ -80,6 +87,7 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
 
   const openEdit = (acc: Account) => {
     setEditingAccount(acc);
+    setFormError(null);
     setName(acc.name);
     setOwner(acc.owner);
     setType(acc.type);
@@ -92,9 +100,20 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
-    const initVal = parseFloat(initialBalance.replace(/[^0-9]/g, "")) || 0;
+    if (!name.trim()) {
+      setFormError("Vui lòng nhập tên tài khoản.");
+      return;
+    }
+    const trimmedInit = initialBalance.trim();
+    const isNegInit = trimmedInit.startsWith("-");
+    const initDigits = trimmedInit.replace(/[^0-9]/g, "");
+    const initVal = initDigits ? (isNegInit ? -parseFloat(initDigits) : parseFloat(initDigits)) : 0;
     const limitVal = type === "CREDIT_CARD" ? parseFloat(creditLimit.replace(/[^0-9]/g, "")) || 0 : undefined;
+    if (type === "CREDIT_CARD" && (!limitVal || limitVal <= 0)) {
+      setFormError("Hạn mức thẻ tín dụng phải lớn hơn 0.");
+      return;
+    }
+    setFormError(null);
     const stDay = type === "CREDIT_CARD" ? Math.min(28, Math.max(1, parseInt(statementDay, 10) || 20)) : undefined;
     const duDay = type === "CREDIT_CARD" ? Math.min(28, Math.max(1, parseInt(dueDay, 10) || 6)) : undefined;
 
@@ -137,6 +156,22 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
 
   return (
     <div className="space-y-3.5 animate-in fade-in duration-200">
+      {deleteError && (
+        <div
+          role="alert"
+          className="px-3.5 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center justify-between gap-2"
+        >
+          <span>{deleteError}</span>
+          <button
+            type="button"
+            onClick={() => setDeleteError(null)}
+            className="p-1 text-rose-500 hover:text-rose-700 cursor-pointer shrink-0"
+            aria-label="Đóng thông báo lỗi"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
       {/* 1. HEADER 2 CHỈ SỐ TÀI CHÍNH TỔNG */}
       <div className="grid grid-cols-2 gap-2.5">
         <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 shadow-xs space-y-1">
@@ -220,7 +255,7 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button
-                    onClick={() => setDetailAccount(husbandCreditCard.account)}
+                    onClick={() => setDetailAccountId(husbandCreditCard.account.id)}
                     aria-label="Xem sao kê thẻ"
                     className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer"
                   >
@@ -282,7 +317,7 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button
-                    onClick={() => setDetailAccount(wifeCreditCard.account)}
+                    onClick={() => setDetailAccountId(wifeCreditCard.account.id)}
                     aria-label="Xem sao kê thẻ vợ"
                     className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer"
                   >
@@ -315,7 +350,21 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
-          {bankAndCashAccounts.map((acc) => {
+          {bankAndCashAccounts.length === 0 ? (
+            <div className="p-6 text-center space-y-2">
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                Chưa có ví tiền mặt hoặc tài khoản ngân hàng nào.
+              </p>
+              <button
+                type="button"
+                onClick={openAdd}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Thêm ví ngay</span>
+              </button>
+            </div>
+          ) : bankAndCashAccounts.map((acc) => {
             const isHusband = acc.owner === "HUSBAND";
             const isCash = acc.type === "CASH";
 
@@ -325,7 +374,7 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                 className="p-3.5 flex items-center justify-between gap-2 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
               >
                 <div
-                  onClick={() => setDetailAccount(acc)}
+                  onClick={() => setDetailAccountId(acc.id)}
                   className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
                 >
                   <div
@@ -387,7 +436,7 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
       {detailAccount && (
         <div
           className="fixed inset-0 z-50 flex flex-col justify-end bg-black/60 backdrop-blur-xs"
-          onClick={() => setDetailAccount(null)}
+          onClick={() => setDetailAccountId(null)}
         >
           <div
             className="w-full max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-t-3xl border-t border-slate-200 dark:border-slate-800 p-5 max-h-[80vh] flex flex-col space-y-3"
@@ -402,7 +451,7 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                 </p>
               </div>
               <button
-                onClick={() => setDetailAccount(null)}
+                onClick={() => setDetailAccountId(null)}
                 className="p-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -465,6 +514,11 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-3">
+              {formError && (
+                <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-lg px-3 py-2">
+                  {formError}
+                </p>
+              )}
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Chủ sở hữu</label>
                 <div className="grid grid-cols-3 gap-1.5 text-xs font-bold">
@@ -558,8 +612,15 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                     type="text"
                     value={initialBalance}
                     onChange={(e) => {
-                      const raw = e.target.value.replace(/[^0-9]/g, "");
-                      setInitialBalance(raw ? new Intl.NumberFormat("vi-VN").format(parseInt(raw, 10)) : "");
+                      const trimmed = e.target.value.trim();
+                      const isNeg = trimmed.startsWith("-");
+                      const raw = trimmed.replace(/[^0-9]/g, "");
+                      if (!raw) {
+                        setInitialBalance(isNeg ? "-" : "");
+                      } else {
+                        const formatted = new Intl.NumberFormat("vi-VN").format(parseInt(raw, 10));
+                        setInitialBalance(isNeg ? `-${formatted}` : formatted);
+                      }
                     }}
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-slate-800 dark:text-slate-100"
                   />
@@ -602,7 +663,14 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
         isDanger={true}
         onConfirm={() => {
           if (deleteTargetId) {
-            deleteAccount(deleteTargetId);
+            const res = deleteAccount(deleteTargetId);
+            if (!res.ok) {
+              setDeleteError(
+                res.error || "Không thể xóa tài khoản đang có giao dịch hoặc quy tắc định kỳ liên kết."
+              );
+            } else {
+              setDeleteError(null);
+            }
             setDeleteTargetId(null);
           }
         }}

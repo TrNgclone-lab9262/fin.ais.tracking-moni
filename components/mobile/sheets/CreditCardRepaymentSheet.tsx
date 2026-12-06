@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   X,
   CreditCard,
@@ -30,22 +30,46 @@ export function CreditCardRepaymentSheet({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const wasOpenRef = useRef(false);
+  const prevCardIdRef = useRef<string | null>(null);
+
   const eligibleSourceAccounts = accounts.filter(
     (a) => a.type !== "CREDIT_CARD" && a.currentBalance > 0
   );
 
   useEffect(() => {
-    if (isOpen) {
-      setPaymentOption("FULL");
-      setError(null);
-      if (eligibleSourceAccounts.length > 0) {
-        const sameOwner = eligibleSourceAccounts.find(
-          (a) => a.owner === cardInfo?.account.owner
-        );
-        setSourceAccountId(sameOwner ? sameOwner.id : eligibleSourceAccounts[0].id);
-      }
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      prevCardIdRef.current = null;
+      return;
     }
-  }, [isOpen, cardInfo]);
+    const cardId = cardInfo?.account.id ?? null;
+    if (wasOpenRef.current && prevCardIdRef.current === cardId) return;
+    wasOpenRef.current = true;
+    prevCardIdRef.current = cardId;
+
+    setPaymentOption("FULL");
+    setError(null);
+    if (eligibleSourceAccounts.length > 0) {
+      const sameOwner = eligibleSourceAccounts.find(
+        (a) => a.owner === cardInfo?.account.owner
+      );
+      setSourceAccountId(sameOwner ? sameOwner.id : eligibleSourceAccounts[0].id);
+    } else {
+      setSourceAccountId("");
+    }
+  }, [isOpen, cardInfo, eligibleSourceAccounts]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (eligibleSourceAccounts.length === 0) {
+      if (sourceAccountId) setSourceAccountId("");
+      return;
+    }
+    if (!sourceAccountId || !eligibleSourceAccounts.some((a) => a.id === sourceAccountId)) {
+      setSourceAccountId(eligibleSourceAccounts[0].id);
+    }
+  }, [isOpen, eligibleSourceAccounts, sourceAccountId]);
 
   if (!isOpen || !cardInfo) return null;
 
@@ -85,7 +109,7 @@ export function CreditCardRepaymentSheet({
         categoryId: "cat_expense_other",
         accountId: selectedSourceAccount.id,
         toAccountId: cardInfo.account.id,
-        memberId: cardInfo.account.owner === "WIFE" ? "WIFE" : "HUSBAND",
+        memberId: cardInfo.account.owner,
         scope: "FAMILY",
         note: `Thanh toán ${paymentOption === "FULL" ? "toàn bộ" : "tối thiểu"} dư nợ sao kê thẻ ${cardInfo.account.name}`,
         tag: "DEBT",
@@ -258,19 +282,25 @@ export function CreditCardRepaymentSheet({
           <label className="text-[11px] font-bold text-[#475569] dark:text-slate-400 uppercase tracking-wider block">
             Nguồn trích tiền thanh toán:
           </label>
-          <div className="relative">
-            <select
-              value={sourceAccountId}
-              onChange={(e) => setSourceAccountId(e.target.value)}
-              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-bold text-[#1E293B] dark:text-slate-100 focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer"
-            >
-              {eligibleSourceAccounts.map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.name} · Số dư: {formatVNDMasked(acc.currentBalance, isPrivacyMode)}
-                </option>
-              ))}
-            </select>
-          </div>
+          {eligibleSourceAccounts.length === 0 ? (
+            <p className="text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2">
+              Hiện chưa có tài khoản/ví nào có số dư dương để trích thanh toán dư nợ thẻ.
+            </p>
+          ) : (
+            <div className="relative">
+              <select
+                value={sourceAccountId}
+                onChange={(e) => setSourceAccountId(e.target.value)}
+                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-bold text-[#1E293B] dark:text-slate-100 focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer"
+              >
+                {eligibleSourceAccounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    {acc.name} · Số dư: {formatVNDMasked(acc.currentBalance, isPrivacyMode)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         {/* Safety Box (Event Sourcing) */}
@@ -284,7 +314,7 @@ export function CreditCardRepaymentSheet({
         {/* CTA Button */}
         <button
           onClick={handleConfirmRepayment}
-          disabled={isSubmitting || fullAmount <= 0}
+          disabled={isSubmitting || fullAmount <= 0 || eligibleSourceAccounts.length === 0}
           className="w-full h-12 rounded-xl bg-[#1D4ED8] hover:bg-blue-800 disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-colors cursor-pointer"
         >
           <CreditCard className="w-4 h-4" />

@@ -14,6 +14,8 @@ import {
   InvestmentType,
   MortgageContract,
   RecurringRule,
+  SavingsChallenge,
+  SavingsChallengeMode,
   SavingsGoal,
   ThemeColor,
   Transaction,
@@ -34,6 +36,7 @@ export interface DbCategory {
   color: string;
   icon: string | null;
   is_default: boolean;
+  is_hidden?: boolean | null;
   updated_at?: string;
 }
 
@@ -45,6 +48,7 @@ export function mapDbToCategory(row: DbCategory): Category {
     color: row.color,
     icon: row.icon || undefined,
     isDefault: Boolean(row.is_default),
+    isHidden: Boolean(row.is_hidden),
   };
 }
 
@@ -57,6 +61,7 @@ export function mapCategoryToDb(cat: Category, householdId: string): DbCategory 
     color: cat.color,
     icon: cat.icon || null,
     is_default: Boolean(cat.isDefault),
+    is_hidden: Boolean(cat.isHidden),
     updated_at: new Date().toISOString(),
   };
 }
@@ -140,7 +145,9 @@ export function mapDbToTransaction(row: DbTransaction): Transaction {
     amount: Number(row.amount),
     date: row.date,
     type: row.type as TransactionType,
-    categoryId: row.category_id || "",
+    categoryId:
+      row.category_id ||
+      (row.type === "INCOME" ? "cat_income_other" : "cat_expense_other"),
     accountId: row.account_id,
     toAccountId: row.to_account_id || undefined,
     memberId: row.member_id as FamilyMember,
@@ -342,7 +349,9 @@ export interface DbRecurringRule {
   scope: string;
   day_of_month: number;
   is_active: boolean;
+  auto_post?: boolean | null;
   last_applied_month: string | null;
+  last_skipped_duplicate_month?: string | null;
   note: string | null;
   updated_at?: string;
 }
@@ -360,7 +369,9 @@ export function mapDbToRecurringRule(row: DbRecurringRule): RecurringRule {
     scope: row.scope as ExpenseScope,
     dayOfMonth: Number(row.day_of_month) || 1,
     isActive: Boolean(row.is_active),
+    autoPost: Boolean(row.auto_post),
     lastAppliedMonth: row.last_applied_month || undefined,
+    lastSkippedDuplicateMonth: row.last_skipped_duplicate_month || undefined,
     note: row.note || undefined,
   };
 }
@@ -382,8 +393,62 @@ export function mapRecurringRuleToDb(
     scope: rule.scope,
     day_of_month: rule.dayOfMonth,
     is_active: Boolean(rule.isActive),
+    auto_post: Boolean(rule.autoPost),
     last_applied_month: rule.lastAppliedMonth || null,
+    last_skipped_duplicate_month: rule.lastSkippedDuplicateMonth || null,
     note: rule.note || null,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+export interface DbSavingsChallenge {
+  household_id: string;
+  id: string;
+  name: string;
+  month: string;
+  target_amount: number | string;
+  manual_saved_amount: number | string;
+  tracking_mode: string;
+  color: string;
+  member_id: string | null;
+  icon: string | null;
+  created_at: string;
+  updated_at?: string;
+}
+
+export function mapDbToSavingsChallenge(row: DbSavingsChallenge): SavingsChallenge {
+  const mode: SavingsChallengeMode =
+    row.tracking_mode === "MANUAL" ? "MANUAL" : "AUTO_SURPLUS";
+  return {
+    id: row.id,
+    name: row.name,
+    month: row.month,
+    targetAmount: Number(row.target_amount),
+    manualSavedAmount: Number(row.manual_saved_amount) || 0,
+    trackingMode: mode,
+    color: row.color || "#0ea5e9",
+    memberId: (row.member_id as FamilyMember) || "SHARED",
+    icon: row.icon || undefined,
+    createdAt: row.created_at || new Date().toISOString(),
+  };
+}
+
+export function mapSavingsChallengeToDb(
+  challenge: SavingsChallenge,
+  householdId: string
+): DbSavingsChallenge {
+  return {
+    household_id: householdId,
+    id: challenge.id,
+    name: challenge.name,
+    month: challenge.month,
+    target_amount: challenge.targetAmount,
+    manual_saved_amount: challenge.manualSavedAmount ?? 0,
+    tracking_mode: challenge.trackingMode,
+    color: challenge.color,
+    member_id: challenge.memberId || "SHARED",
+    icon: challenge.icon || null,
+    created_at: challenge.createdAt || new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };
 }

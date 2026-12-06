@@ -76,3 +76,59 @@ export async function postAiJson(endpoint: string, payload: unknown): Promise<Re
     body: JSON.stringify(payload),
   });
 }
+
+export const MAX_AI_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
+
+const EXT_TO_MIME: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  heic: 'image/heic',
+  heif: 'image/heif',
+  pdf: 'application/pdf',
+};
+
+export function resolveSupportedAiMimeType(
+  file: File | Blob,
+  allowPdf: boolean = true
+): string {
+  const rawType = (file.type || '').trim().toLowerCase();
+  const allowed = new Set<string>([
+    'image/jpeg',
+    'image/jpg',
+    'image/png',
+    'image/webp',
+    'image/heic',
+    'image/heif',
+    ...(allowPdf ? ['application/pdf'] : []),
+  ]);
+
+  if (rawType && allowed.has(rawType)) {
+    return rawType === 'image/jpg' ? 'image/jpeg' : rawType;
+  }
+
+  if ('name' in file && typeof file.name === 'string') {
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    const inferred = EXT_TO_MIME[ext];
+    if (inferred && allowed.has(inferred)) {
+      return inferred;
+    }
+  }
+
+  if (rawType) {
+    throw new Error(
+      allowPdf
+        ? `Định dạng tệp "${rawType}" chưa được hỗ trợ. Vui lòng dùng ảnh JPG/PNG/WEBP/HEIC hoặc PDF.`
+        : `Định dạng ảnh "${rawType}" chưa được hỗ trợ. Vui lòng dùng ảnh JPG, PNG, WEBP hoặc HEIC.`
+    );
+  }
+
+  return 'image/jpeg';
+}
+
+export function assertAiUploadFileSize(file: File | Blob): void {
+  if (file.size > MAX_AI_UPLOAD_BYTES) {
+    throw new Error('Dung lượng tệp vượt quá giới hạn 10MB. Vui lòng nén hoặc chọn tệp nhỏ hơn.');
+  }
+}

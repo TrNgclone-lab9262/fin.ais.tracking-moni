@@ -460,14 +460,14 @@ export function parseSyncBundleText(text: string): {
     const validData = validation.data;
     const appState: StoredAppStateV3 = {
       categories: validData.categories,
-      accounts: validData.accounts ?? DEFAULT_ACCOUNTS,
+      accounts: validData.accounts ?? [],
       transactions: validData.transactions,
-      budgets: validData.budgets ?? DEFAULT_BUDGETS,
-      goals: validData.goals ?? DEFAULT_SAVINGS_GOALS,
-      debts: validData.debts ?? DEFAULT_DEBTS,
-      investments: validData.investments ?? DEFAULT_INVESTMENTS,
-      recurringRules: validData.recurringRules ?? DEFAULT_RECURRING_RULES,
-      savingsChallenges: validData.savingsChallenges ?? DEFAULT_SAVINGS_CHALLENGES,
+      budgets: validData.budgets ?? [],
+      goals: validData.goals ?? [],
+      debts: validData.debts ?? [],
+      investments: validData.investments ?? [],
+      recurringRules: validData.recurringRules ?? [],
+      savingsChallenges: validData.savingsChallenges ?? [],
       settings: { ...DEFAULT_SETTINGS, ...(validData.settings || {}) },
       skyoneLoan: validData.skyoneLoan ?? createDefaultSkyOneLoan(),
       goldPortfolio:

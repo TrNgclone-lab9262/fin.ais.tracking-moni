@@ -200,6 +200,7 @@ export function useInteriorState(): UseInteriorStateResult {
     updateInteriorFloorPattern,
     updateInteriorLightingZones,
     updateInteriorCurtainOpenRatio,
+    showAllHiddenInteriorItems,
   } = useFinance();
 
   const scopedViewKey = useMemo(
@@ -426,12 +427,8 @@ export function useInteriorState(): UseInteriorStateResult {
   );
 
   const showAllHiddenItems = useCallback(() => {
-    for (const item of activeScenario.items) {
-      if (item.isHidden) {
-        updateInteriorFurnitureItem(item.id, { isHidden: false });
-      }
-    }
-  }, [activeScenario.items, updateInteriorFurnitureItem]);
+    showAllHiddenInteriorItems();
+  }, [showAllHiddenInteriorItems]);
 
   return {
     activeScenario,

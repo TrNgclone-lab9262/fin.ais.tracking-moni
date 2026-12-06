@@ -5,7 +5,11 @@
 
 import { Account, Category, ExpenseScope, FamilyMember, TransactionType } from '@/types/finance';
 import { resolveCategorySlugToId } from './financeEngine';
-import { postAiJson } from './aiFetch';
+import {
+  assertAiUploadFileSize,
+  postAiJson,
+  resolveSupportedAiMimeType,
+} from './aiFetch';
 
 export interface ParsedReceiptItem {
   name: string;
@@ -98,64 +102,74 @@ export async function parseReceiptWithGemini(
   file: File | Blob,
   categories: Category[] = []
 ): Promise<ParsedReceiptResult> {
-  try {
-    const base64Image = await fileToBase64(file);
-    const res = await postAiJson('/api/ai/scan-receipt', {
-      imageBase64: base64Image,
-      mimeType: file.type || 'image/jpeg',
-      categories: categories.map((c) => ({ id: c.id, name: c.name, type: c.type })),
-    });
+  assertAiUploadFileSize(file);
+  const mimeType = resolveSupportedAiMimeType(file, false);
+  const base64Image = await fileToBase64(file);
+  const res = await postAiJson('/api/ai/scan-receipt', {
+    imageBase64: base64Image,
+    mimeType,
+    categories: categories.map((c) => ({ id: c.id, name: c.name, type: c.type })),
+  });
 
-    if (res.ok) {
-      const data = await res.json();
-      if (data.source === 'gemini' && data.result) {
-        const raw = data.result as ParsedReceiptResult;
-        return {
-          ...raw,
-          suggestedCategoryId: resolveCategorySlugToId(raw.suggestedCategoryId, categories),
-          items: (raw.items || []).map((item) => ({
-            ...item,
-            suggestedCategoryId: item.suggestedCategoryId
-              ? resolveCategorySlugToId(item.suggestedCategoryId, categories)
-              : undefined,
-          })),
-          isDemoFallback: false,
-        };
-      }
-    }
-  } catch (err) {
-    console.warn('[AI Receipt Bridge] Server unavailable, using offline sample:', err);
+  const data = (await res.json().catch(() => ({}))) as {
+    source?: string;
+    code?: string;
+    reason?: string;
+    fallbackAvailable?: boolean;
+    message?: string;
+    error?: string;
+    result?: ParsedReceiptResult;
+  };
+
+  if (res.ok && data.source === 'gemini' && data.result) {
+    const raw = data.result;
+    return {
+      ...raw,
+      suggestedCategoryId: resolveCategorySlugToId(raw.suggestedCategoryId, categories),
+      items: (raw.items || []).map((item) => ({
+        ...item,
+        suggestedCategoryId: item.suggestedCategoryId
+          ? resolveCategorySlugToId(item.suggestedCategoryId, categories)
+          : undefined,
+      })),
+      isDemoFallback: false,
+    };
   }
 
-  // Fallback mẫu thông minh khi chưa cấu hình GEMINI_API_KEY trên server
-  await new Promise((r) => setTimeout(r, 600));
-  const today = new Date().toISOString().slice(0, 10);
-  const mockSamples: ParsedReceiptResult[] = [
-    {
-      amount: 325000,
-      date: today,
-      merchantName: 'Siêu thị WinMart+',
-      suggestedCategoryId: resolveCategorySlugToId('cat_expense_food', categories),
-      items: [
-        { name: 'Thịt heo & rau củ tươi', price: 215000, suggestedCategoryId: 'cat_expense_food' },
-        { name: 'Nước rửa chén & khăn giấy', price: 110000, suggestedCategoryId: 'cat_expense_shopping' },
-      ],
-      notes: 'Đi chợ tuần & đồ gia dụng (Chế độ mẫu offline)',
-      confidence: 0.94,
-      isDemoFallback: true,
-    },
-    {
-      amount: 500000,
-      date: today,
-      merchantName: 'Cửa hàng Xăng dầu Petrolimex',
-      suggestedCategoryId: resolveCategorySlugToId('cat_expense_transport', categories),
-      items: [{ name: 'Xăng RON 95-V', price: 500000, suggestedCategoryId: 'cat_expense_transport' }],
-      notes: 'Đổ xăng xe gia đình (Chế độ mẫu offline)',
-      confidence: 0.96,
-      isDemoFallback: true,
-    },
-  ];
-  return mockSamples[Math.floor(Math.random() * mockSamples.length)];
+  if (data.code === 'AI_NOT_CONFIGURED' || data.reason === 'GEMINI_API_KEY_NOT_CONFIGURED') {
+    await new Promise((r) => setTimeout(r, 400));
+    const today = new Date().toISOString().slice(0, 10);
+    const mockSamples: ParsedReceiptResult[] = [
+      {
+        amount: 325000,
+        date: today,
+        merchantName: 'Siêu thị WinMart+',
+        suggestedCategoryId: resolveCategorySlugToId('cat_expense_food', categories),
+        items: [
+          { name: 'Thịt heo & rau củ tươi', price: 215000, suggestedCategoryId: 'cat_expense_food' },
+          { name: 'Nước rửa chén & khăn giấy', price: 110000, suggestedCategoryId: 'cat_expense_shopping' },
+        ],
+        notes: 'Đi chợ tuần & đồ gia dụng (Chế độ mẫu do chưa cấu hình GEMINI_API_KEY)',
+        confidence: 0.94,
+        isDemoFallback: true,
+      },
+      {
+        amount: 500000,
+        date: today,
+        merchantName: 'Cửa hàng Xăng dầu Petrolimex',
+        suggestedCategoryId: resolveCategorySlugToId('cat_expense_transport', categories),
+        items: [{ name: 'Xăng RON 95-V', price: 500000, suggestedCategoryId: 'cat_expense_transport' }],
+        notes: 'Đổ xăng xe gia đình (Chế độ mẫu do chưa cấu hình GEMINI_API_KEY)',
+        confidence: 0.96,
+        isDemoFallback: true,
+      },
+    ];
+    return mockSamples[Math.floor(Math.random() * mockSamples.length)];
+  }
+
+  throw new Error(
+    data.message || data.error || 'Không thể bóc tách hóa đơn bằng Gemini AI lúc này.'
+  );
 }
 
 /**
@@ -270,37 +284,45 @@ export async function parseNaturalLanguageTransactions(
   categories: Category[],
   defaultMember: FamilyMember = 'HUSBAND'
 ): Promise<ParsedNaturalTransaction[]> {
-  try {
-    const res = await postAiJson('/api/ai/parse-transaction', {
-      text,
-      today: new Date().toISOString().slice(0, 10),
-      accounts: accounts.map((a) => ({ id: a.id, name: a.name, type: a.type, owner: a.owner })),
-      categories: categories.map((c) => ({ id: c.id, name: c.name, type: c.type })),
-    });
+  const res = await postAiJson('/api/ai/parse-transaction', {
+    text,
+    today: new Date().toISOString().slice(0, 10),
+    accounts: accounts.map((a) => ({ id: a.id, name: a.name, type: a.type, owner: a.owner })),
+    categories: categories.map((c) => ({ id: c.id, name: c.name, type: c.type })),
+  });
 
-    if (res.ok) {
-      const data = await res.json();
-      if (data.source === 'gemini' && Array.isArray(data.transactions) && data.transactions.length > 0) {
-        return data.transactions.map((t: Partial<ParsedNaturalTransaction>) => ({
-          amount: Math.abs(Number(t.amount) || 0),
-          date: t.date || new Date().toISOString().slice(0, 10),
-          type: t.type || 'EXPENSE',
-          categoryId: resolveCategorySlugToId(t.categoryId, categories),
-          accountId: accounts.some((a) => a.id === t.accountId)
-            ? (t.accountId as string)
-            : accounts[0]?.id || 'acc_husband_bidv',
-          memberId: t.memberId || defaultMember,
-          scope: t.scope || 'FAMILY',
-          note: t.note || text.trim(),
-          isOfflineFallback: false,
-        }));
-      }
-    }
-  } catch {
-    // fallback below
+  const data = (await res.json().catch(() => ({}))) as {
+    source?: string;
+    code?: string;
+    reason?: string;
+    message?: string;
+    error?: string;
+    transactions?: Array<Partial<ParsedNaturalTransaction>>;
+  };
+
+  if (res.ok && data.source === 'gemini' && Array.isArray(data.transactions) && data.transactions.length > 0) {
+    return data.transactions.map((t) => ({
+      amount: Math.abs(Number(t.amount) || 0),
+      date: t.date || new Date().toISOString().slice(0, 10),
+      type: t.type || 'EXPENSE',
+      categoryId: resolveCategorySlugToId(t.categoryId, categories),
+      accountId: accounts.some((a) => a.id === t.accountId)
+        ? (t.accountId as string)
+        : accounts[0]?.id || 'acc_husband_bidv',
+      memberId: t.memberId || defaultMember,
+      scope: t.scope || 'FAMILY',
+      note: t.note || text.trim(),
+      isOfflineFallback: false,
+    }));
   }
 
-  return parseNaturalLanguageOffline(text, accounts, categories, defaultMember);
+  if (data.code === 'AI_NOT_CONFIGURED' || data.reason === 'GEMINI_API_KEY_NOT_CONFIGURED') {
+    return parseNaturalLanguageOffline(text, accounts, categories, defaultMember);
+  }
+
+  throw new Error(
+    data.message || data.error || 'Không thể phân tích câu giao dịch bằng Gemini AI lúc này.'
+  );
 }
 
 export async function generateMonthlyDigest(payload: {
@@ -316,49 +338,61 @@ export async function generateMonthlyDigest(payload: {
   creditCards: { name: string; usagePercentage: number; usedAmount: number }[];
   budgetOverruns: string[];
 }): Promise<MonthlyAIDigest> {
-  try {
-    const res = await postAiJson('/api/ai/monthly-digest', payload);
+  const res = await postAiJson('/api/ai/monthly-digest', payload);
 
-    if (res.ok) {
-      const data = await res.json();
-      if (data.source === 'gemini' && data.digest) {
-        return {
-          headline: data.digest.headline,
-          highlights: data.digest.highlights || [],
-          actionTip: data.digest.actionTip,
-          source: 'gemini',
-        };
-      }
-    }
-  } catch {
-    // fallback below
+  const data = (await res.json().catch(() => ({}))) as {
+    source?: string;
+    code?: string;
+    reason?: string;
+    message?: string;
+    error?: string;
+    digest?: {
+      headline?: string;
+      highlights?: string[];
+      actionTip?: string;
+    };
+  };
+
+  if (res.ok && data.source === 'gemini' && data.digest) {
+    return {
+      headline: data.digest.headline || 'Tổng kết tài chính kỳ hiện tại',
+      highlights: Array.isArray(data.digest.highlights) ? data.digest.highlights : [],
+      actionTip: data.digest.actionTip || '',
+      source: 'gemini',
+    };
   }
 
-  const topCat = payload.topCategories[0];
-  const highCards = payload.creditCards.filter((c) => c.usagePercentage > 30);
+  if (data.code === 'AI_NOT_CONFIGURED' || data.reason === 'GEMINI_API_KEY_NOT_CONFIGURED') {
+    const topCat = payload.topCategories[0];
+    const highCards = payload.creditCards.filter((c) => c.usagePercentage > 30);
 
-  return {
-    headline:
-      payload.summary.savingsRate >= 30
-        ? `Tuyệt vời! Gia đình đang duy trì tỷ lệ tiết kiệm ${payload.summary.savingsRate}% trong ${payload.monthLabel}.`
-        : `Tỷ lệ tích lũy ${payload.monthLabel} hiện đạt ${payload.summary.savingsRate}%, cần kiểm soát thêm nhóm chi lớn.`,
-    highlights: [
-      topCat
-        ? `Nhóm chi lớn nhất: ${topCat.name} chiếm ${topCat.percentage}% tổng chi tiêu.`
-        : 'Chưa có nhiều khoản chi tiêu được ghi nhận trong kỳ này.',
-      highCards.length > 0
-        ? `Lưu ý thẻ tín dụng: ${highCards.map((c) => `${c.name} (${c.usagePercentage}%)`).join(', ')} đã vượt mốc an toàn 30%.`
-        : 'Cả 2 thẻ tín dụng BIDV đang nằm trong vùng an toàn ≤ 30% hạn mức.',
-      payload.budgetOverruns.length > 0
-        ? `Ngân sách cần chú ý: ${payload.budgetOverruns.join(', ')}.`
-        : 'Toàn bộ hũ ngân sách tháng đang đi đúng quỹ đạo kiểm soát.',
-    ],
-    actionTip:
-      highCards.length > 0
-        ? 'Ưu tiên tất toán bớt dư nợ thẻ vượt 30% trước ngày chốt sao kê 20 để tối ưu điểm tín dụng.'
-        : 'Duy trì nhịp chi tiêu hiện tại và trích phần thặng dư vào Quỹ Mua Nhà Tổ Ấm 2028.',
-    source: 'offline',
-  };
+    return {
+      headline:
+        payload.summary.savingsRate >= 30
+          ? `Tuyệt vời! Gia đình đang duy trì tỷ lệ tiết kiệm ${payload.summary.savingsRate}% trong ${payload.monthLabel}.`
+          : `Tỷ lệ tích lũy ${payload.monthLabel} hiện đạt ${payload.summary.savingsRate}%, cần kiểm soát thêm nhóm chi lớn.`,
+      highlights: [
+        topCat
+          ? `Nhóm chi lớn nhất: ${topCat.name} chiếm ${topCat.percentage}% tổng chi tiêu.`
+          : 'Chưa có nhiều khoản chi tiêu được ghi nhận trong kỳ này.',
+        highCards.length > 0
+          ? `Lưu ý thẻ tín dụng: ${highCards.map((c) => `${c.name} (${c.usagePercentage}%)`).join(', ')} đã vượt mốc an toàn 30%.`
+          : 'Cả 2 thẻ tín dụng BIDV đang nằm trong vùng an toàn ≤ 30% hạn mức.',
+        payload.budgetOverruns.length > 0
+          ? `Ngân sách cần chú ý: ${payload.budgetOverruns.join(', ')}.`
+          : 'Toàn bộ hũ ngân sách tháng đang đi đúng quỹ đạo kiểm soát.',
+      ],
+      actionTip:
+        highCards.length > 0
+          ? 'Ưu tiên tất toán bớt dư nợ thẻ vượt 30% trước ngày chốt sao kê 20 để tối ưu điểm tín dụng.'
+          : 'Duy trì nhịp chi tiêu hiện tại và trích phần thặng dư vào Quỹ Mua Nhà Tổ Ấm 2028.',
+      source: 'offline',
+    };
+  }
+
+  throw new Error(
+    data.message || data.error || 'Không thể tạo tổng kết tài chính bằng Gemini AI lúc này.'
+  );
 }
 
 /**

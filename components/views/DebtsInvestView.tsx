@@ -62,10 +62,14 @@ export function DebtsInvestView() {
     return { borrowRemaining, lendRemaining, totalPaid };
   }, [debts]);
 
+  const [debtFormError, setDebtFormError] = useState<string | null>(null);
+  const [investFormError, setInvestFormError] = useState<string | null>(null);
+  const [payFormError, setPayFormError] = useState<string | null>(null);
+
   const investTotals = useMemo(() => {
     const active = investments.filter((i) => i.status === "ACTIVE");
     const totalInvested = active.reduce((sum, i) => sum + i.amount, 0);
-    const totalMarketValue = active.reduce((sum, i) => sum + (i.currentValue || i.amount), 0);
+    const totalMarketValue = active.reduce((sum, i) => sum + (i.currentValue ?? i.amount), 0);
     const totalGain = totalMarketValue - totalInvested;
     const roiPct = totalInvested > 0 ? Math.round((totalGain / totalInvested) * 1000) / 10 : 0;
     return { totalInvested, totalMarketValue, totalGain, roiPct };
@@ -73,6 +77,7 @@ export function DebtsInvestView() {
 
   const handleOpenAddDebt = () => {
     setEditingDebt(null);
+    setDebtFormError(null);
     setDebtName("");
     setDebtType("BORROW");
     setDebtMemberId("SHARED");
@@ -85,6 +90,7 @@ export function DebtsInvestView() {
 
   const handleOpenEditDebt = (d: DebtItem) => {
     setEditingDebt(d);
+    setDebtFormError(null);
     setDebtName(d.name);
     setDebtType(d.type || "BORROW");
     setDebtMemberId(d.memberId || "SHARED");
@@ -97,10 +103,18 @@ export function DebtsInvestView() {
 
   const handleSaveDebt = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!debtName.trim()) return;
+    if (!debtName.trim()) {
+      setDebtFormError("Vui lòng nhập tên khoản nợ.");
+      return;
+    }
 
     const total = parseFloat(debtTotal.replace(/[^0-9]/g, "")) || 0;
-    const interest = parseFloat(debtInterest) || 0;
+    if (total <= 0) {
+      setDebtFormError("Số tiền gốc phải lớn hơn 0.");
+      return;
+    }
+    const interest = Math.max(0, parseFloat(debtInterest) || 0);
+    setDebtFormError(null);
 
     if (editingDebt) {
       updateDebt(editingDebt.id, {
@@ -135,9 +149,12 @@ export function DebtsInvestView() {
     if (!payTargetDebt) return;
 
     const amt = parseFloat(payAmount.replace(/[^0-9]/g, "")) || 0;
-    if (amt > 0) {
-      payDebt(payTargetDebt.id, amt, paySourceAccountId || undefined);
+    if (amt <= 0) {
+      setPayFormError("Số tiền thanh toán phải lớn hơn 0.");
+      return;
     }
+    setPayFormError(null);
+    payDebt(payTargetDebt.id, amt, paySourceAccountId || undefined);
     setPayTargetDebt(null);
     setPayAmount("");
     setPaySourceAccountId("");
@@ -145,6 +162,7 @@ export function DebtsInvestView() {
 
   const handleOpenAddInvest = () => {
     setEditingInvest(null);
+    setInvestFormError(null);
     setInvName("");
     setInvType("SAVINGS");
     setInvMemberId("SHARED");
@@ -157,12 +175,13 @@ export function DebtsInvestView() {
 
   const handleOpenEditInvest = (inv: InvestmentItem) => {
     setEditingInvest(inv);
+    setInvestFormError(null);
     setInvName(inv.name);
     setInvType(inv.type);
     setInvMemberId(inv.memberId || "SHARED");
     setInvAmount(new Intl.NumberFormat("vi-VN").format(inv.amount));
     setInvCurrentValue(
-      new Intl.NumberFormat("vi-VN").format(inv.currentValue || inv.amount)
+      new Intl.NumberFormat("vi-VN").format(inv.currentValue ?? inv.amount)
     );
     setInvProfit(String(inv.expectedProfitRate || 0));
     setInvStartDate(inv.startDate || "");
@@ -171,12 +190,21 @@ export function DebtsInvestView() {
 
   const handleSaveInvest = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!invName.trim()) return;
+    if (!invName.trim()) {
+      setInvestFormError("Vui lòng nhập tên khoản đầu tư.");
+      return;
+    }
 
     const amt = parseFloat(invAmount.replace(/[^0-9]/g, "")) || 0;
+    if (amt <= 0) {
+      setInvestFormError("Số tiền vốn gốc phải lớn hơn 0.");
+      return;
+    }
     const profit = parseFloat(invProfit) || 0;
-    const parsedCur = parseFloat(invCurrentValue.replace(/[^0-9]/g, ""));
-    const currentVal = !isNaN(parsedCur) && parsedCur > 0 ? parsedCur : Math.round(amt * (1 + profit / 100));
+    const rawCur = invCurrentValue.replace(/[^0-9]/g, "");
+    const parsedCur = rawCur !== "" ? parseFloat(rawCur) : NaN;
+    const currentVal = !isNaN(parsedCur) && parsedCur >= 0 ? parsedCur : Math.round(amt * (1 + profit / 100));
+    setInvestFormError(null);
 
     if (editingInvest) {
       updateInvestment(editingInvest.id, {
@@ -262,98 +290,107 @@ export function DebtsInvestView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {debts.map((d) => {
-                  const remaining = Math.max(0, d.totalAmount - d.paidAmount);
-                  const isPaid = d.status === "PAID" || remaining === 0;
-                  const isLend = d.type === "LEND";
+                {debts.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-10 px-4 text-center text-slate-400 dark:text-slate-500">
+                      Chưa có khoản vay hoặc cho vay nào. Nhấn <strong>&ldquo;Thêm khoản nợ&rdquo;</strong> để bắt đầu theo dõi.
+                    </td>
+                  </tr>
+                ) : (
+                  debts.map((d) => {
+                    const remaining = Math.max(0, d.totalAmount - d.paidAmount);
+                    const isPaid = d.status === "PAID" || remaining === 0;
+                    const isLend = d.type === "LEND";
 
-                  return (
-                    <tr key={d.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
-                      <td className="py-3.5 px-4">
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                            isLend
-                              ? "bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30"
-                              : "bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30"
-                          }`}
-                        >
-                          {isLend ? "Cho vay" : "Đi vay"}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 font-bold text-slate-800 dark:text-slate-100">{d.name}</td>
-                      <td className="py-3.5 px-4 font-black text-slate-800 dark:text-slate-100">
-                        {formatVNDMasked(d.totalAmount, isPrivacyMode)}
-                      </td>
-                      <td className="py-3.5 px-4 min-w-[140px]">
-                        <div className="space-y-1">
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium block">
-                            {isPaid ? "Còn 0 ₫" : `Còn ${formatVNDMasked(remaining, isPrivacyMode)}`}
+                    return (
+                      <tr key={d.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
+                        <td className="py-3.5 px-4">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                              isLend
+                                ? "bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30"
+                                : "bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30"
+                            }`}
+                          >
+                            {isLend ? "Cho vay" : "Đi vay"}
                           </span>
-                          <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                            <div
-                              className={`h-full rounded-full ${
-                                isPaid ? "bg-emerald-500" : isLend ? "bg-blue-600" : "bg-rose-500"
-                              }`}
-                              style={{
-                                width: `${Math.min(
-                                  100,
-                                  d.totalAmount > 0 ? Math.round((d.paidAmount / d.totalAmount) * 100) : 0
-                                )}%`,
-                              }}
-                            />
+                        </td>
+                        <td className="py-3.5 px-4 font-bold text-slate-800 dark:text-slate-100">{d.name}</td>
+                        <td className="py-3.5 px-4 font-black text-slate-800 dark:text-slate-100">
+                          {formatVNDMasked(d.totalAmount, isPrivacyMode)}
+                        </td>
+                        <td className="py-3.5 px-4 min-w-[140px]">
+                          <div className="space-y-1">
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium block">
+                              {isPaid ? "Còn 0 ₫" : `Còn ${formatVNDMasked(remaining, isPrivacyMode)}`}
+                            </span>
+                            <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${
+                                  isPaid ? "bg-emerald-500" : isLend ? "bg-blue-600" : "bg-rose-500"
+                                }`}
+                                style={{
+                                  width: `${Math.min(
+                                    100,
+                                    d.totalAmount > 0 ? Math.round((d.paidAmount / d.totalAmount) * 100) : 0
+                                  )}%`,
+                                }}
+                              />
+                            </div>
                           </div>
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 font-medium whitespace-nowrap">
-                        {formatDateVN(d.dueDate)}
-                      </td>
-                      <td className="py-3.5 px-4 text-center font-bold text-slate-700 dark:text-slate-200">
-                        {d.interestRate}%
-                      </td>
-                      <td className="py-3.5 px-4 text-center">
-                        <span
-                          className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                            isPaid
-                              ? "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30"
-                              : "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30"
-                          }`}
-                        >
-                          {isPaid ? "Hoàn tất" : "Đang hiệu lực"}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1.5">
-                          {!isPaid && (
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 font-medium whitespace-nowrap">
+                          {formatDateVN(d.dueDate)}
+                        </td>
+                        <td className="py-3.5 px-4 text-center font-bold text-slate-700 dark:text-slate-200">
+                          {d.interestRate}%
+                        </td>
+                        <td className="py-3.5 px-4 text-center">
+                          <span
+                            className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                              isPaid
+                                ? "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30"
+                                : "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30"
+                            }`}
+                          >
+                            {isPaid ? "Hoàn tất" : "Đang hiệu lực"}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                          <div className="flex items-center justify-center gap-1.5">
+                            {!isPaid && (
+                              <button
+                                onClick={() => {
+                                  setPayTargetDebt(d);
+                                  setPayAmount("");
+                                  setPayFormError(null);
+                                  setPaySourceAccountId(accounts[0]?.id || "");
+                                }}
+                                className="px-2.5 py-1 bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold rounded-md transition-colors cursor-pointer"
+                              >
+                                {isLend ? "Thu nợ" : "Trả nợ"}
+                              </button>
+                            )}
                             <button
-                              onClick={() => {
-                                setPayTargetDebt(d);
-                                setPayAmount("");
-                                setPaySourceAccountId(accounts[0]?.id || "");
-                              }}
-                              className="px-2.5 py-1 bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold rounded-md transition-colors cursor-pointer"
+                              onClick={() => handleOpenEditDebt(d)}
+                              title="Chỉnh sửa khoản nợ"
+                              className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/15 rounded-md transition-colors cursor-pointer"
                             >
-                              {isLend ? "Thu nợ" : "Trả nợ"}
+                              <Pencil className="w-3.5 h-3.5" />
                             </button>
-                          )}
-                          <button
-                            onClick={() => handleOpenEditDebt(d)}
-                            title="Chỉnh sửa khoản nợ"
-                            className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/15 rounded-md transition-colors cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => setDeleteDebtId(d.id)}
-                            title="Xóa khoản nợ"
-                            className="p-1.5 text-slate-300 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-md transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                            <button
+                              onClick={() => setDeleteDebtId(d.id)}
+                              title="Xóa khoản nợ"
+                              className="p-1.5 text-slate-300 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-md transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -420,9 +457,16 @@ export function DebtsInvestView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {investments.map((i) => {
+                {investments.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-10 px-4 text-center text-slate-400 dark:text-slate-500">
+                      Chưa có khoản đầu tư nào. Nhấn <strong>&ldquo;Thêm khoản đầu tư&rdquo;</strong> để theo dõi danh mục.
+                    </td>
+                  </tr>
+                ) : (
+                investments.map((i) => {
                   const isActive = i.status === "ACTIVE";
-                  const curVal = i.currentValue || i.amount;
+                  const curVal = i.currentValue ?? i.amount;
                   const roi = i.amount > 0 ? Math.round(((curVal - i.amount) / i.amount) * 1000) / 10 : 0;
                   const typeLabel =
                     i.type === "GOLD"
@@ -500,7 +544,8 @@ export function DebtsInvestView() {
                       </td>
                     </tr>
                   );
-                })}
+                })
+                )}
               </tbody>
             </table>
           </div>
@@ -522,6 +567,11 @@ export function DebtsInvestView() {
             </p>
 
             <form onSubmit={handlePayDebtSubmit} className="space-y-3.5">
+              {payFormError && (
+                <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-lg px-3 py-2">
+                  {payFormError}
+                </p>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
                   Số tiền đợt này (VND)
@@ -603,6 +653,11 @@ export function DebtsInvestView() {
             </div>
 
             <form onSubmit={handleSaveDebt} className="space-y-3.5 pt-4">
+              {debtFormError && (
+                <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-lg px-3 py-2">
+                  {debtFormError}
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -750,6 +805,11 @@ export function DebtsInvestView() {
             </div>
 
             <form onSubmit={handleSaveInvest} className="space-y-3.5 pt-4">
+              {investFormError && (
+                <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-lg px-3 py-2">
+                  {investFormError}
+                </p>
+              )}
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Tên khoản đầu tư</label>
                 <input

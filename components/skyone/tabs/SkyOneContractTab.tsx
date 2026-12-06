@@ -69,10 +69,12 @@ export function SkyOneContractTab({
   const [adjRate, setAdjRate] = useState<string>("10.0");
   const [adjDate, setAdjDate] = useState<string>(() => getTodayIsoDate());
   const [adjNote, setAdjNote] = useState<string>("");
+  const [adjError, setAdjError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isFormUnlocked || !isDirty) {
       setContractDraft(contract);
+      setAdjFromPeriod(String(contract.fixedRateMonths + 1));
     }
   }, [contract, isFormUnlocked, isDirty]);
 
@@ -141,8 +143,17 @@ export function SkyOneContractTab({
 
   const handleAddRateAdjustment = (e: React.FormEvent) => {
     e.preventDefault();
-    const fromP = Math.max(1, parseInt(adjFromPeriod, 10) || 1);
-    const rateVal = Math.max(0.1, Math.min(35, parseFloat(adjRate) || 0));
+    const fromP = parseInt(adjFromPeriod, 10);
+    const rateVal = parseFloat(adjRate);
+    if (!Number.isFinite(fromP) || fromP < 1 || fromP > contract.termMonths) {
+      setAdjError(`Kỳ áp dụng phải nằm trong khoảng 1 đến ${contract.termMonths}.`);
+      return;
+    }
+    if (!Number.isFinite(rateVal) || rateVal <= 0 || rateVal > 35) {
+      setAdjError("Lãi suất điều chỉnh phải lớn hơn 0% và tối đa 35%/năm.");
+      return;
+    }
+    setAdjError(null);
     onAddRateAdjustment({
       effectiveFromPeriod: fromP,
       annualRate: rateVal,
@@ -605,6 +616,11 @@ export function SkyOneContractTab({
                 Các kỳ đã xác nhận <strong>Đã đóng</strong> luôn giữ nguyên snapshot lịch sử, chỉ tính lãi mới từ kỳ áp dụng trở đi.
               </p>
             </div>
+            {adjError && (
+              <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-lg px-3 py-2">
+                {adjError}
+              </p>
+            )}
 
             <div className="grid grid-cols-2 gap-2.5 text-xs">
               <div>

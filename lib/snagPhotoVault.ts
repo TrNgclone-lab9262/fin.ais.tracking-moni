@@ -5,7 +5,7 @@
  *   theo đường dẫn `{householdId}/snag/{key}.jpg` khi hộ gia đình đã đăng nhập Cloud.
  */
 
-import { isSupabaseConfigured, supabase } from "./supabaseClient";
+import { isSupabaseConfigured, supabase, withSupabaseAuthRetry } from "./supabaseClient";
 
 const DB_NAME = "skyone_snag_photo_vault_v1";
 const STORE_NAME = "snag_photos";
@@ -96,16 +96,26 @@ async function persistPhotoLocally(record: StoredSnagPhoto): Promise<void> {
   memoryPhotoCache.set(record.key, record.dataUrl);
   const db = await openSnagPhotoDb();
   if (db) {
-    const storedInIdb = await new Promise<boolean>((resolve) => {
+    let storedInIdb = false;
+    try {
+      storedInIdb = await new Promise<boolean>((resolve) => {
+        try {
+          const tx = db.transaction(STORE_NAME, "readwrite");
+          tx.objectStore(STORE_NAME).put(record);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+          tx.onabort = () => resolve(false);
+        } catch {
+          resolve(false);
+        }
+      });
+    } finally {
       try {
-        const tx = db.transaction(STORE_NAME, "readwrite");
-        tx.objectStore(STORE_NAME).put(record);
-        tx.oncomplete = () => resolve(true);
-        tx.onerror = () => resolve(false);
+        db.close();
       } catch {
-        resolve(false);
+        // ignore close errors
       }
-    });
+    }
     if (storedInIdb) return;
   }
 
@@ -118,23 +128,48 @@ async function persistPhotoLocally(record: StoredSnagPhoto): Promise<void> {
   }
 }
 
-async function syncPhotoToCloudBackground(key: string, dataUrl: string): Promise<boolean> {
-  if (!isSupabaseConfigured || !supabase || !activeCloudHouseholdId) return false;
-  if (typeof navigator !== "undefined" && !navigator.onLine) return false;
+async function syncPhotoToCloudBackground(
+  key: string,
+  dataUrl: string
+): Promise<{ synced: boolean; error?: string }> {
+  if (!isSupabaseConfigured || !supabase || !activeCloudHouseholdId) {
+    return { synced: false };
+  }
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return { synced: false, error: "Thiết bị đang ngoại tuyến." };
+  }
   const path = buildCloudSnagPath(activeCloudHouseholdId, key);
-  if (!path) return false;
+  if (!path) {
+    return { synced: false, error: "Mã ảnh không hợp lệ." };
+  }
 
   const blob = dataUrlToBlob(dataUrl);
-  if (!blob) return false;
+  if (!blob) {
+    return { synced: false, error: "Không thể chuyển đổi dữ liệu ảnh để tải lên." };
+  }
 
+  const client = supabase;
   try {
-    const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, blob, {
-      contentType: "image/jpeg",
-      upsert: true,
-    });
-    return !error;
-  } catch {
-    return false;
+    const { error } = await withSupabaseAuthRetry(
+      () =>
+        client.storage.from(MEDIA_BUCKET).upload(path, blob, {
+          contentType: "image/jpeg",
+          upsert: true,
+        }),
+      { extractError: (r) => r.error }
+    );
+    if (error) {
+      return {
+        synced: false,
+        error: error.message || "Không thể đồng bộ ảnh lên Supabase Storage.",
+      };
+    }
+    return { synced: true };
+  } catch (err) {
+    return {
+      synced: false,
+      error: err instanceof Error ? err.message : "Lỗi kết nối khi tải ảnh lên đám mây.",
+    };
   }
 }
 
@@ -144,8 +179,12 @@ async function fetchPhotoFromCloud(key: string): Promise<string | null> {
   const path = buildCloudSnagPath(activeCloudHouseholdId, key);
   if (!path) return null;
 
+  const client = supabase;
   try {
-    const { data, error } = await supabase.storage.from(MEDIA_BUCKET).download(path);
+    const { data, error } = await withSupabaseAuthRetry(
+      () => client.storage.from(MEDIA_BUCKET).download(path),
+      { extractError: (r) => r.error }
+    );
     if (error || !data) return null;
     const dataUrl = await blobToDataUrl(data);
     if (!dataUrl) return null;
@@ -252,6 +291,7 @@ export async function saveSnagPhoto(file: File): Promise<{
   dataUrl?: string;
   sizeBytes?: number;
   cloudSynced?: boolean;
+  cloudError?: string;
   error?: string;
 }> {
   const compressed = await compressSnagPhotoFile(file);
@@ -268,14 +308,15 @@ export async function saveSnagPhoto(file: File): Promise<{
   };
 
   await persistPhotoLocally(record);
-  const cloudSynced = await syncPhotoToCloudBackground(key, record.dataUrl);
+  const cloudResult = await syncPhotoToCloudBackground(key, record.dataUrl);
 
   return {
     ok: true,
     key,
     dataUrl: record.dataUrl,
     sizeBytes: record.sizeBytes,
-    cloudSynced,
+    cloudSynced: cloudResult.synced,
+    cloudError: cloudResult.error,
   };
 }
 
@@ -286,24 +327,33 @@ export async function loadSnagPhoto(key: string): Promise<string | null> {
 
   const db = await openSnagPhotoDb();
   if (db) {
-    const found = await new Promise<string | null>((resolve) => {
+    let found: string | null = null;
+    try {
+      found = await new Promise<string | null>((resolve) => {
+        try {
+          const tx = db.transaction(STORE_NAME, "readonly");
+          const req = tx.objectStore(STORE_NAME).get(key);
+          req.onsuccess = () => {
+            const rec = req.result as StoredSnagPhoto | undefined;
+            if (rec?.dataUrl) {
+              memoryPhotoCache.set(key, rec.dataUrl);
+              resolve(rec.dataUrl);
+            } else {
+              resolve(null);
+            }
+          };
+          req.onerror = () => resolve(null);
+        } catch {
+          resolve(null);
+        }
+      });
+    } finally {
       try {
-        const tx = db.transaction(STORE_NAME, "readonly");
-        const req = tx.objectStore(STORE_NAME).get(key);
-        req.onsuccess = () => {
-          const rec = req.result as StoredSnagPhoto | undefined;
-          if (rec?.dataUrl) {
-            memoryPhotoCache.set(key, rec.dataUrl);
-            resolve(rec.dataUrl);
-          } else {
-            resolve(null);
-          }
-        };
-        req.onerror = () => resolve(null);
+        db.close();
       } catch {
-        resolve(null);
+        // ignore close errors
       }
-    });
+    }
     if (found) return found;
   }
 
@@ -329,16 +379,25 @@ export async function deleteSnagPhoto(key: string): Promise<void> {
 
   const db = await openSnagPhotoDb();
   if (db) {
-    await new Promise<void>((resolve) => {
+    try {
+      await new Promise<void>((resolve) => {
+        try {
+          const tx = db.transaction(STORE_NAME, "readwrite");
+          tx.objectStore(STORE_NAME).delete(key);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+          tx.onabort = () => resolve();
+        } catch {
+          resolve();
+        }
+      });
+    } finally {
       try {
-        const tx = db.transaction(STORE_NAME, "readwrite");
-        tx.objectStore(STORE_NAME).delete(key);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
+        db.close();
       } catch {
-        resolve();
+        // ignore close errors
       }
-    });
+    }
   }
 
   try {
@@ -352,7 +411,11 @@ export async function deleteSnagPhoto(key: string): Promise<void> {
   if (isSupabaseConfigured && supabase && activeCloudHouseholdId) {
     const path = buildCloudSnagPath(activeCloudHouseholdId, key);
     if (path) {
-      void supabase.storage.from(MEDIA_BUCKET).remove([path]).catch(() => undefined);
+      const client = supabase;
+      void withSupabaseAuthRetry(
+        () => client.storage.from(MEDIA_BUCKET).remove([path]),
+        { extractError: (r) => r.error }
+      ).catch(() => undefined);
     }
   }
 }

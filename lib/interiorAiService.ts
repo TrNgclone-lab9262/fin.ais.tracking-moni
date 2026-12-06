@@ -5,7 +5,11 @@
  */
 
 import { InteriorBoqGroup } from '@/types/finance';
-import { postAiJson } from './aiFetch';
+import {
+  assertAiUploadFileSize,
+  postAiJson,
+  resolveSupportedAiMimeType,
+} from './aiFetch';
 
 export interface ScannedBoqQuoteItem {
   name: string;
@@ -48,10 +52,12 @@ export async function scanBoqQuoteWithGemini(
     existingItems: { name: string; roomId: string; estimatedVnd: number }[];
   }
 ): Promise<ScannedBoqQuoteResult> {
+  assertAiUploadFileSize(file);
+  const mimeType = resolveSupportedAiMimeType(file, true);
   const imageBase64 = await fileToBase64(file);
   const res = await postAiJson('/api/ai/scan-boq-quote', {
     imageBase64,
-    mimeType: file.type || 'image/jpeg',
+    mimeType,
     scenarioName: context.scenarioName,
     existingItems: context.existingItems.slice(0, 100),
   });

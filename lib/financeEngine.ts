@@ -105,7 +105,7 @@ export function matchesPerspectiveMember(
   perspective: PerspectiveFilter
 ): boolean {
   if (perspective === "ALL") return true;
-  return memberId === perspective;
+  return memberId === perspective || memberId === "SHARED";
 }
 
 export function matchesPerspectiveAccount(

@@ -203,7 +203,11 @@ export function TransactionList({
               const isExpense = tx.type === "EXPENSE";
               const isTransfer = tx.type === "TRANSFER";
               const memberLabel =
-                tx.memberId === "HUSBAND" ? settings.husbandName : settings.wifeName;
+                tx.memberId === "HUSBAND"
+                  ? settings.husbandName
+                  : tx.memberId === "WIFE"
+                  ? settings.wifeName
+                  : "Quỹ chung";
               const accountLabel = isTransfer
                 ? `${acc?.name || "Ví nguồn"} → ${toAcc?.name || "Ví đích"}`
                 : acc?.name || "Ví tiền";
@@ -410,7 +414,11 @@ export function TransactionList({
             const isExpense = tx.type === "EXPENSE";
             const isTransfer = tx.type === "TRANSFER";
             const memberLabel =
-              tx.memberId === "HUSBAND" ? settings.husbandName : settings.wifeName;
+              tx.memberId === "HUSBAND"
+                ? settings.husbandName
+                : tx.memberId === "WIFE"
+                ? settings.wifeName
+                : "Quỹ chung";
             const accountLabel = isTransfer
               ? `${acc?.name || "Ví nguồn"} → ${toAcc?.name || "Ví đích"}`
               : acc?.name || "Ví tiền";

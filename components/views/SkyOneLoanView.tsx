@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -80,7 +80,19 @@ export function SkyOneLoanView() {
       ? skyoneTab
       : "OVERVIEW";
 
-  const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
+  const [statusFeedback, setStatusFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   // Payment / Prepayment Confirmation Modal (Independent default + Opt-in Wallet link)
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmState | null>(null);
@@ -137,9 +149,15 @@ export function SkyOneLoanView() {
     [skyoneLoan, schedule]
   );
 
-  const showToast = (msg: string) => {
-    setStatusFeedback(msg);
-    setTimeout(() => setStatusFeedback(null), 4500);
+  const showToast = (msg: string, type: "success" | "error" = "success") => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setStatusFeedback({ type, message: msg });
+    toastTimerRef.current = window.setTimeout(() => {
+      setStatusFeedback(null);
+      toastTimerRef.current = null;
+    }, 4500);
   };
 
   const handleRestoreSkyOneSeed = async () => {
@@ -150,14 +168,21 @@ export function SkyOneLoanView() {
       if (res.ok) {
         finishTask("skyone-seed-restore", "Đã khôi phục lịch SKYONE");
         showToast(
-          "Đã khôi phục toàn bộ lịch sử 15 kỳ BIDV & 360 kỳ dòng tiền SKYONE lên Cloud!"
+          "Đã khôi phục toàn bộ lịch sử 15 kỳ BIDV & 360 kỳ dòng tiền SKYONE lên Cloud!",
+          "success"
         );
       } else {
         finishTask("skyone-seed-restore");
-        showToast(res.error || "Không thể khôi phục dữ liệu SKYONE từ máy chủ.");
+        showToast(res.error || "Không thể khôi phục dữ liệu SKYONE từ máy chủ.", "error");
       }
-    } catch {
+    } catch (err) {
       finishTask("skyone-seed-restore");
+      showToast(
+        err instanceof Error
+          ? err.message
+          : "Lỗi kết nối khi khôi phục dữ liệu SKYONE từ máy chủ.",
+        "error"
+      );
     } finally {
       setIsRestoringSkyOneSeed(false);
     }
@@ -332,9 +357,20 @@ export function SkyOneLoanView() {
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Toast Feedback */}
       {statusFeedback && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs sm:text-sm font-semibold flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          <span>{statusFeedback}</span>
+        <div
+          role={statusFeedback.type === "error" ? "alert" : "status"}
+          className={`p-3.5 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-2 ${
+            statusFeedback.type === "error"
+              ? "bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200"
+              : "bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200"
+          }`}
+        >
+          {statusFeedback.type === "error" ? (
+            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          )}
+          <span>{statusFeedback.message}</span>
         </div>
       )}
 

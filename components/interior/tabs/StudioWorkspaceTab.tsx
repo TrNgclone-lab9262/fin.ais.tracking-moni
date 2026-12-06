@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Armchair,
@@ -177,6 +177,27 @@ export function StudioWorkspaceTab({
   const [glbMount, setGlbMount] = useState<InteriorMountType>("FLOOR");
   const [glbBusy, setGlbBusy] = useState<boolean>(false);
   const [glbError, setGlbError] = useState<string | null>(null);
+  const [glbCloudWarning, setGlbCloudWarning] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const flashPaletteToast = (msg: string, durationMs = 3500) => {
+    setPaletteToast(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setPaletteToast(null);
+      toastTimerRef.current = null;
+    }, durationMs);
+  };
 
   const selectedItem = useMemo(
     () => activeScenario.items.find((i) => i.id === selectedItemId) || null,
@@ -350,8 +371,7 @@ export function StudioWorkspaceTab({
       description: renameDesc.trim() || activeScenario.description,
     });
     setIsRenameModalOpen(false);
-    setPaletteToast(`Đã cập nhật tên phương án "${cleanShort || cleanName}".`);
-    window.setTimeout(() => setPaletteToast(null), 3000);
+    flashPaletteToast(`Đã cập nhật tên phương án "${cleanShort || cleanName}".`, 3000);
   };
 
   const handleAddFromCatalog = (tpl: CatalogItemTemplate) => {
@@ -396,6 +416,7 @@ export function StudioWorkspaceTab({
     }
     setGlbBusy(true);
     setGlbError(null);
+    setGlbCloudWarning(null);
     try {
       const saved = await saveCustomGlbFile(glbFile);
       if (!saved.ok || !saved.id) {
@@ -403,6 +424,10 @@ export function StudioWorkspaceTab({
         return;
       }
       const displayFileName = saved.fileName || glbFile.name;
+      const safeW = Number.isFinite(glbW) ? Math.max(10, Math.min(300, Math.round(glbW))) : 100;
+      const safeD = Number.isFinite(glbD) ? Math.max(4, Math.min(250, Math.round(glbD))) : 60;
+      const safeH = Number.isFinite(glbH) ? Math.max(4, Math.min(280, Math.round(glbH))) : 80;
+      const safePrice = Number.isFinite(glbPrice) ? Math.max(0, Math.round(glbPrice)) : 0;
       const created = addInteriorFurnitureItem({
         catalogKey: "custom_glb_model",
         name: glbName.trim() || displayFileName,
@@ -411,13 +436,13 @@ export function StudioWorkspaceTab({
         position: { x: 1.9, z: -0.4 },
         rotationDeg: 0,
         dimensionsCm: {
-          width: Math.max(10, Math.min(300, Math.round(glbW) || 100)),
-          depth: Math.max(4, Math.min(250, Math.round(glbD) || 60)),
-          height: Math.max(4, Math.min(280, Math.round(glbH) || 80)),
+          width: safeW,
+          depth: safeD,
+          height: safeH,
         },
         materialFinish: "WARM_OAK",
         pricingRule: "FIXED_UNIT",
-        unitPriceVnd: Math.max(0, Math.round(glbPrice) || 0),
+        unitPriceVnd: safePrice,
         boqGroup: "WOOD_FURNITURE",
         procurementStatus: "PLANNED",
         mountType: glbMount,
@@ -432,8 +457,12 @@ export function StudioWorkspaceTab({
       setGlbName("");
       setShowGlbForm(false);
       setIsCatalogOpen(false);
-      setPaletteToast(`Đã nạp mẫu 3D "${created.name}" vào mặt bằng & bảng dự toán BOQ.`);
-      window.setTimeout(() => setPaletteToast(null), 3500);
+      if (saved.cloudSynced === false && saved.cloudError) {
+        setGlbCloudWarning(
+          `File 3D "${created.name}" đã lưu cục bộ trên máy này nhưng chưa đồng bộ Cloud: ${saved.cloudError}`
+        );
+      }
+      flashPaletteToast(`Đã nạp mẫu 3D "${created.name}" vào mặt bằng & bảng dự toán BOQ.`, 3500);
     } catch (err) {
       setGlbError(err instanceof Error ? err.message : "Không thể nạp file 3D.");
     } finally {
@@ -466,10 +495,10 @@ export function StudioWorkspaceTab({
         : "STRAIGHT";
     updateInteriorFloorPattern("room_master", targetFloorPattern);
     updateInteriorFloorPattern("room_05", targetFloorPattern);
-    setPaletteToast(
-      `Đã đồng bộ trọn bộ Style Kit ${presetMeta.name} (vật liệu nội thất + vân sàn phòng ngủ). Nhấn Ctrl+Z để hoàn tác.`
+    flashPaletteToast(
+      `Đã đồng bộ trọn bộ Style Kit ${presetMeta.name} (vật liệu nội thất + vân sàn phòng ngủ). Nhấn Ctrl+Z để hoàn tác.`,
+      3600
     );
-    window.setTimeout(() => setPaletteToast(null), 3600);
   };
 
   const handleFocusAuditCheck = (itemId: string | undefined, preset: InteriorCameraPreset) => {
@@ -836,6 +865,26 @@ export function StudioWorkspaceTab({
             <span>{paletteToast}</span>
           </div>
         )}
+
+        {glbCloudWarning && (
+          <div
+            role="status"
+            className="px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs font-bold text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2"
+          >
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>{glbCloudWarning}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setGlbCloudWarning(null)}
+              aria-label="Đóng cảnh báo đồng bộ file 3D"
+              className="p-0.5 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Collapsible 46-Item + Custom GLB Catalog Drawer */}
@@ -922,7 +971,10 @@ export function StudioWorkspaceTab({
                     min={10}
                     max={300}
                     value={glbW}
-                    onChange={(e) => setGlbW(Number(e.target.value))}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setGlbW(Number.isFinite(v) ? v : 100);
+                    }}
                     className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums"
                   />
                 </label>
@@ -933,7 +985,10 @@ export function StudioWorkspaceTab({
                     min={4}
                     max={250}
                     value={glbD}
-                    onChange={(e) => setGlbD(Number(e.target.value))}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setGlbD(Number.isFinite(v) ? v : 60);
+                    }}
                     className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums"
                   />
                 </label>
@@ -944,7 +999,10 @@ export function StudioWorkspaceTab({
                     min={4}
                     max={280}
                     value={glbH}
-                    onChange={(e) => setGlbH(Number(e.target.value))}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setGlbH(Number.isFinite(v) ? v : 80);
+                    }}
                     className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums"
                   />
                 </label>
@@ -967,7 +1025,10 @@ export function StudioWorkspaceTab({
                     min={0}
                     step={100_000}
                     value={glbPrice}
-                    onChange={(e) => setGlbPrice(Number(e.target.value))}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setGlbPrice(Number.isFinite(v) ? Math.max(0, v) : 0);
+                    }}
                     className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums"
                   />
                 </label>

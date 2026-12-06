@@ -85,7 +85,7 @@ export function GoldVaultView() {
   );
 
   const nhanBidPerChi = goldPortfolio.quotes.NHAN_9999?.buyPricePerChi || 9_050_000;
-  const monthlySurplus = Math.max(10_000_000, summary.savingsAmount || 18_000_000);
+  const monthlySurplus = summary.savingsAmount;
   const dynamicMonthsUntilHandover = useMemo(
     () => computeMonthsUntilHandover(interiorStudio.targetHandoverDate),
     [interiorStudio.targetHandoverDate]
@@ -189,7 +189,7 @@ export function GoldVaultView() {
 
   // Simulator target state (syncs with cross-app preset from SkyOne Studio)
   const [simTargetVnd, setSimTargetVnd] = useState<number>(() =>
-    Math.max(50_000_000, handoverReadiness.cashOnlyGapVnd || 90_000_000)
+    handoverReadiness.cashOnlyGapVnd > 0 ? handoverReadiness.cashOnlyGapVnd : 50_000_000
   );
   const [simPresetLabel, setSimPresetLabel] = useState<string | null>(null);
 

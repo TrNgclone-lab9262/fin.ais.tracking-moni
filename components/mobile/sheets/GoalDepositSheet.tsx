@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   X,
   Sparkles,
@@ -39,28 +39,54 @@ export function GoalDepositSheet({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const wasOpenRef = useRef(false);
+  const prevGoalIdRef = useRef<string | null>(null);
+
   const eligibleAccounts = accounts.filter(
     (a) => a.type !== "CREDIT_CARD" && a.currentBalance > 0
   );
 
   useEffect(() => {
-    if (isOpen) {
-      setAmount(5000000);
-      setError(null);
-      if (eligibleAccounts.length > 0) {
-        setSourceAccountId(eligibleAccounts[0].id);
-      }
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      prevGoalIdRef.current = null;
+      return;
     }
-  }, [isOpen]);
+    const goalId = goal?.id ?? null;
+    if (wasOpenRef.current && prevGoalIdRef.current === goalId) return;
+    wasOpenRef.current = true;
+    prevGoalIdRef.current = goalId;
+
+    setAmount(5000000);
+    setError(null);
+    if (eligibleAccounts.length > 0) {
+      setSourceAccountId(eligibleAccounts[0].id);
+    } else {
+      setSourceAccountId("");
+    }
+  }, [isOpen, goal?.id, eligibleAccounts]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (eligibleAccounts.length === 0) {
+      if (sourceAccountId) setSourceAccountId("");
+      return;
+    }
+    if (sourceAccountId && !eligibleAccounts.some((a) => a.id === sourceAccountId)) {
+      setSourceAccountId(eligibleAccounts[0].id);
+    }
+  }, [isOpen, eligibleAccounts, sourceAccountId]);
 
   if (!isOpen || !goal) return null;
 
   const currentAmount = goal.currentAmount;
   const targetAmount = goal.targetAmount;
-  const currentPct = Math.min(100, Math.round((currentAmount / targetAmount) * 1000) / 10);
+  const currentPct =
+    targetAmount > 0 ? Math.min(100, Math.round((currentAmount / targetAmount) * 1000) / 10) : 0;
 
   const nextAmount = currentAmount + amount;
-  const nextPct = Math.min(100, Math.round((nextAmount / targetAmount) * 1000) / 10);
+  const nextPct =
+    targetAmount > 0 ? Math.min(100, Math.round((nextAmount / targetAmount) * 1000) / 10) : 0;
   const diffPct = Math.max(0, Math.round((nextPct - currentPct) * 10) / 10);
 
   const selectedSourceAccount = accounts.find((a) => a.id === sourceAccountId);
@@ -203,17 +229,24 @@ export function GoalDepositSheet({
           <label className="text-[11px] font-bold text-[#475569] dark:text-slate-400 uppercase tracking-wider block">
             Trích tiền từ tài khoản tích lũy:
           </label>
-          <select
-            value={sourceAccountId}
-            onChange={(e) => setSourceAccountId(e.target.value)}
-            className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-bold text-[#1E293B] dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 focus:outline-none cursor-pointer"
-          >
-            {eligibleAccounts.map((acc) => (
-              <option key={acc.id} value={acc.id}>
-                {acc.name} · Số dư: {formatVNDMasked(acc.currentBalance, isPrivacyMode)}
-              </option>
-            ))}
-          </select>
+          {eligibleAccounts.length === 0 ? (
+            <p className="text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2">
+              Hiện chưa có ví/tài khoản có số dư dương. Bạn vẫn có thể xác nhận để ghi nhận tiến độ mục tiêu.
+            </p>
+          ) : (
+            <select
+              value={sourceAccountId}
+              onChange={(e) => setSourceAccountId(e.target.value)}
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-bold text-[#1E293B] dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 focus:outline-none cursor-pointer"
+            >
+              <option value="">Không trích từ ví (chỉ cập nhật mục tiêu)</option>
+              {eligibleAccounts.map((acc) => (
+                <option key={acc.id} value={acc.id}>
+                  {acc.name} · Số dư: {formatVNDMasked(acc.currentBalance, isPrivacyMode)}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         {/* Milestone Impact Badge */}

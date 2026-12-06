@@ -14,12 +14,17 @@ import {
 import {
   FinancialInsightsRequestSchema,
   GoldReferenceQuerySchema,
+  MonthlyDigestOutputSchema,
   MonthlyDigestRequestSchema,
   ParseTransactionRequestSchema,
+  ParsedNaturalTransactionOutputSchema,
   ScanBoqQuoteRequestSchema,
+  ScanGoldInvoiceOutputSchema,
   ScanGoldInvoiceRequestSchema,
   ScanLoanStatementRequestSchema,
+  ScanReceiptOutputSchema,
   ScanReceiptRequestSchema,
+  SkyOneStrategyOutputSchema,
   SkyOneStrategyRequestSchema,
   SlidingWindowRateLimiter,
   SpendingForecastRequestSchema,
@@ -566,7 +571,7 @@ async function startServer() {
 
         if (isEnvAdmin && supabaseAuthConfig.serviceRoleKey) {
           try {
-            await fetch(
+            const patchRes = await fetch(
               `${supabaseAuthConfig.url}/rest/v1/profiles?id=eq.${encodeURIComponent(verified.userId)}`,
               {
                 method: 'PATCH',
@@ -584,6 +589,12 @@ async function startServer() {
                 }),
               }
             );
+            if (!patchRes.ok) {
+              const detail = await patchRes.text().catch(() => '');
+              console.warn(
+                `[Admin Claim] PATCH profiles trả về HTTP ${patchRes.status}: ${detail.slice(0, 200)}`
+              );
+            }
           } catch (promoteErr) {
             console.warn('[Admin Claim] Không thể cập nhật service_role profile:', promoteErr);
           }
@@ -654,40 +665,51 @@ async function startServer() {
     '/api/gold/reference-prices',
     createRateLimitMiddleware(lightApiLimiter, 'gold'),
     async (req, res) => {
-      const queryParsed = GoldReferenceQuerySchema.safeParse(req.query);
-      if (!queryParsed.success) {
-        return res.status(400).json(formatZodApiError(queryParsed.error));
+      try {
+        const queryParsed = GoldReferenceQuerySchema.safeParse(req.query);
+        if (!queryParsed.success) {
+          return res.status(400).json(formatZodApiError(queryParsed.error));
+        }
+
+        const {
+          force,
+          nhanPremiumPct = 3.5,
+          sjcPremiumPct = 6.0,
+          nhanSpreadVnd = 180_000,
+          sjcSpreadVnd = 220_000,
+        } = queryParsed.data;
+
+        const calibration = {
+          nhanPremiumPct,
+          sjcPremiumPct,
+          nhanSpreadVnd,
+          sjcSpreadVnd,
+        };
+
+        const forceRefresh = force === '1';
+        const resolved = await goldFeedCoordinator.resolveFeed(forceRefresh);
+
+        res.setHeader(
+          'Cache-Control',
+          forceRefresh || resolved.cooldownActive ? 'no-store' : 'private, max-age=60'
+        );
+
+        return res.json(
+          buildGoldReferencePayload(resolved.data, calibration, Date.now(), {
+            cooldownActive: resolved.cooldownActive,
+            cooldownRemainingSeconds: resolved.cooldownRemainingSeconds,
+          })
+        );
+      } catch (err) {
+        console.error('[Gold Reference Prices Error]', err);
+        return res.status(502).json(
+          buildApiError(
+            'INTERNAL_ERROR',
+            'Không thể tải bảng giá vàng tham chiếu lúc này. Vui lòng thử lại sau.',
+            { fallbackAvailable: false }
+          )
+        );
       }
-
-      const {
-        force,
-        nhanPremiumPct = 3.5,
-        sjcPremiumPct = 6.0,
-        nhanSpreadVnd = 180_000,
-        sjcSpreadVnd = 220_000,
-      } = queryParsed.data;
-
-      const calibration = {
-        nhanPremiumPct,
-        sjcPremiumPct,
-        nhanSpreadVnd,
-        sjcSpreadVnd,
-      };
-
-      const forceRefresh = force === '1';
-      const resolved = await goldFeedCoordinator.resolveFeed(forceRefresh);
-
-      res.setHeader(
-        'Cache-Control',
-        forceRefresh || resolved.cooldownActive ? 'no-store' : 'private, max-age=60'
-      );
-
-      return res.json(
-        buildGoldReferencePayload(resolved.data, calibration, Date.now(), {
-          cooldownActive: resolved.cooldownActive,
-          cooldownRemainingSeconds: resolved.cooldownRemainingSeconds,
-        })
-      );
     }
   );
 
@@ -700,7 +722,7 @@ async function startServer() {
 
     const ai = getGeminiClient();
     if (!ai) {
-      return res.json({
+      return res.status(503).json({
         ...buildApiError(
           'AI_NOT_CONFIGURED',
           'Chưa cấu hình GEMINI_API_KEY trên máy chủ, chuyển sang chế độ mẫu.',
@@ -779,37 +801,48 @@ ${categoryList || '- "cat_expense_food": Ăn uống\n- "cat_expense_shopping": M
       );
 
       const parsed = safeParseGeminiJson<Record<string, unknown>>(response.text);
+      const normalizedDate =
+        typeof parsed.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date.trim())
+          ? parsed.date.trim()
+          : new Date().toISOString().slice(0, 10);
+      const rawItems = Array.isArray(parsed.items)
+        ? parsed.items
+            .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+            .map((item) => ({
+              name: String(item.name || 'Mặt hàng').trim() || 'Mặt hàng',
+              price: Math.max(0, Math.round(Number(item.price) || 0)),
+              ...(typeof item.suggestedCategoryId === 'string' && item.suggestedCategoryId.trim()
+                ? { suggestedCategoryId: item.suggestedCategoryId.trim() }
+                : {}),
+            }))
+        : [];
+      const validated = ScanReceiptOutputSchema.safeParse({
+        amount: Math.round(Math.abs(Number(parsed.amount) || 0)),
+        date: normalizedDate,
+        merchantName:
+          typeof parsed.merchantName === 'string' && parsed.merchantName.trim()
+            ? parsed.merchantName.trim()
+            : 'Hóa đơn tiêu dùng',
+        suggestedCategoryId:
+          typeof parsed.suggestedCategoryId === 'string' && parsed.suggestedCategoryId.trim()
+            ? parsed.suggestedCategoryId.trim()
+            : 'cat_expense_food',
+        items: rawItems,
+        notes: typeof parsed.notes === 'string' ? parsed.notes.trim() : '',
+        confidence: Math.min(1, Math.max(0, Number(parsed.confidence) || 0.9)),
+      });
+      if (!validated.success) {
+        throw new GeminiInvalidJsonError('Kết quả OCR hóa đơn thiếu số tiền hoặc thông tin hợp lệ.');
+      }
       return res.json({
         ok: true,
         source: 'gemini',
-        result: {
-          amount: Math.abs(Number(parsed.amount) || 0),
-          date:
-            typeof parsed.date === 'string' && parsed.date
-              ? parsed.date
-              : new Date().toISOString().slice(0, 10),
-          merchantName:
-            typeof parsed.merchantName === 'string' && parsed.merchantName
-              ? parsed.merchantName
-              : 'Hóa đơn tiêu dùng',
-          suggestedCategoryId:
-            typeof parsed.suggestedCategoryId === 'string' && parsed.suggestedCategoryId
-              ? parsed.suggestedCategoryId
-              : 'cat_expense_food',
-          items: Array.isArray(parsed.items) ? parsed.items : [],
-          notes: typeof parsed.notes === 'string' ? parsed.notes : '',
-          confidence: Number(parsed.confidence) || 0.9,
-        },
+        result: validated.data,
       });
     } catch (err) {
       console.error('[AI Scan Receipt Error]', err);
       const mapped = mapGeminiUpstreamError(err, 'Không thể bóc tách hóa đơn bằng Gemini AI.');
-      return res.json({
-        ...mapped.body,
-        fallbackAvailable: true,
-        source: 'fallback',
-        reason: mapped.body.code,
-      });
+      return res.status(mapped.status).json(mapped.body);
     }
   });
 
@@ -822,7 +855,7 @@ ${categoryList || '- "cat_expense_food": Ăn uống\n- "cat_expense_shopping": M
 
     const ai = getGeminiClient();
     if (!ai) {
-      return res.json({
+      return res.status(503).json({
         ...buildApiError(
           'AI_NOT_CONFIGURED',
           'Chưa cấu hình GEMINI_API_KEY trên máy chủ.',
@@ -916,39 +949,42 @@ Hãy đọc ảnh hóa đơn mua vàng / giấy đảm bảo vàng đính kèm (
       const rawUnitPrice = Number(parsed.unitBuyPricePerChi);
       const rawMakingFee = Number(parsed.makingFee);
 
+      const validated = ScanGoldInvoiceOutputSchema.safeParse({
+        category,
+        brand: String(parsed.brand || 'Nhẫn trơn 9999').trim(),
+        purchaseDate:
+          typeof parsed.purchaseDate === 'string' &&
+          /^\d{4}-\d{2}-\d{2}$/.test(parsed.purchaseDate)
+            ? parsed.purchaseDate
+            : new Date().toISOString().slice(0, 10),
+        quantityChi: Number.isFinite(rawQty) && rawQty > 0 ? Math.round(rawQty * 1000) / 1000 : 0,
+        unitBuyPricePerChi:
+          Number.isFinite(rawUnitPrice) && rawUnitPrice > 0 ? Math.round(rawUnitPrice) : 0,
+        makingFee: Number.isFinite(rawMakingFee) && rawMakingFee > 0 ? Math.round(rawMakingFee) : 0,
+        serialNumber: typeof parsed.serialNumber === 'string' ? parsed.serialNumber.trim() : '',
+        certificateCode:
+          typeof parsed.certificateCode === 'string' ? parsed.certificateCode.trim() : '',
+        storeName: typeof parsed.storeName === 'string' ? parsed.storeName.trim() : '',
+        purityLabel: typeof parsed.purityLabel === 'string' ? parsed.purityLabel.trim() : '',
+        invoiceNote: typeof parsed.invoiceNote === 'string' ? parsed.invoiceNote.trim() : '',
+        confidence: Math.min(1, Math.max(0, Number(parsed.confidence) || 0.85)),
+      });
+
+      if (!validated.success) {
+        throw new GeminiInvalidJsonError(
+          'Hóa đơn vàng không trích xuất được khối lượng hoặc đơn giá hợp lệ.'
+        );
+      }
+
       return res.json({
         ok: true,
         source: 'gemini',
-        result: {
-          category,
-          brand: String(parsed.brand || 'Nhẫn trơn 9999').trim(),
-          purchaseDate:
-            typeof parsed.purchaseDate === 'string' &&
-            /^\d{4}-\d{2}-\d{2}$/.test(parsed.purchaseDate)
-              ? parsed.purchaseDate
-              : new Date().toISOString().slice(0, 10),
-          quantityChi: Number.isFinite(rawQty) && rawQty > 0 ? Math.round(rawQty * 1000) / 1000 : 1,
-          unitBuyPricePerChi:
-            Number.isFinite(rawUnitPrice) && rawUnitPrice > 0 ? Math.round(rawUnitPrice) : 0,
-          makingFee: Number.isFinite(rawMakingFee) && rawMakingFee > 0 ? Math.round(rawMakingFee) : 0,
-          serialNumber: typeof parsed.serialNumber === 'string' ? parsed.serialNumber.trim() : '',
-          certificateCode:
-            typeof parsed.certificateCode === 'string' ? parsed.certificateCode.trim() : '',
-          storeName: typeof parsed.storeName === 'string' ? parsed.storeName.trim() : '',
-          purityLabel: typeof parsed.purityLabel === 'string' ? parsed.purityLabel.trim() : '',
-          invoiceNote: typeof parsed.invoiceNote === 'string' ? parsed.invoiceNote.trim() : '',
-          confidence: Number(parsed.confidence) || 0.85,
-        },
+        result: validated.data,
       });
     } catch (err) {
       console.error('[AI Scan Gold Invoice Error]', err);
       const mapped = mapGeminiUpstreamError(err, 'Không thể đọc hóa đơn vàng lúc này.');
-      return res.json({
-        ...mapped.body,
-        fallbackAvailable: true,
-        source: 'fallback',
-        reason: mapped.body.code,
-      });
+      return res.status(mapped.status).json(mapped.body);
     }
   });
 
@@ -961,7 +997,7 @@ Hãy đọc ảnh hóa đơn mua vàng / giấy đảm bảo vàng đính kèm (
 
     const ai = getGeminiClient();
     if (!ai) {
-      return res.json({
+      return res.status(503).json({
         ...buildApiError(
           'AI_NOT_CONFIGURED',
           'Chưa cấu hình GEMINI_API_KEY, dùng bộ phân tích ngoại tuyến.',
@@ -1029,20 +1065,51 @@ Trả về mảng các giao dịch bóc tách được (hỗ trợ nhiều giao 
       );
 
       const parsed = safeParseGeminiJson<{ transactions?: unknown[] }>(response.text);
+      const fallbackDate = today || new Date().toISOString().slice(0, 10);
+      const rawTxs = Array.isArray(parsed.transactions) ? parsed.transactions : [];
+      const validatedTxs = rawTxs
+        .map((item) => {
+          if (!item || typeof item !== 'object') return null;
+          const obj = item as Record<string, unknown>;
+          const normalized = ParsedNaturalTransactionOutputSchema.safeParse({
+            amount: Math.round(Math.abs(Number(obj.amount) || 0)),
+            date:
+              typeof obj.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.date.trim())
+                ? obj.date.trim()
+                : fallbackDate,
+            type: obj.type === 'INCOME' || obj.type === 'TRANSFER' ? obj.type : 'EXPENSE',
+            categoryId:
+              typeof obj.categoryId === 'string' && obj.categoryId.trim()
+                ? obj.categoryId.trim()
+                : 'cat_expense_other',
+            accountId: typeof obj.accountId === 'string' ? obj.accountId.trim() : undefined,
+            memberId:
+              obj.memberId === 'WIFE' || obj.memberId === 'SHARED' ? obj.memberId : 'HUSBAND',
+            scope: obj.scope === 'PERSONAL' ? 'PERSONAL' : 'FAMILY',
+            note:
+              typeof obj.note === 'string' && obj.note.trim()
+                ? obj.note.trim()
+                : text.trim(),
+          });
+          return normalized.success ? normalized.data : null;
+        })
+        .filter((tx): tx is NonNullable<typeof tx> => tx !== null);
+
+      if (validatedTxs.length === 0) {
+        throw new GeminiInvalidJsonError(
+          'Gemini AI không trích xuất được giao dịch hợp lệ từ câu nhập.'
+        );
+      }
+
       return res.json({
         ok: true,
         source: 'gemini',
-        transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+        transactions: validatedTxs,
       });
     } catch (err) {
       console.error('[AI Parse Transaction Error]', err);
       const mapped = mapGeminiUpstreamError(err, 'Không thể phân tích câu giao dịch bằng AI.');
-      return res.json({
-        ...mapped.body,
-        fallbackAvailable: true,
-        source: 'fallback',
-        reason: mapped.body.code,
-      });
+      return res.status(mapped.status).json(mapped.body);
     }
   });
 
@@ -1055,7 +1122,7 @@ Trả về mảng các giao dịch bóc tách được (hỗ trợ nhiều giao 
 
     const ai = getGeminiClient();
     if (!ai) {
-      return res.json({
+      return res.status(503).json({
         ...buildApiError(
           'AI_NOT_CONFIGURED',
           'Chưa cấu hình GEMINI_API_KEY, sử dụng tóm tắt ngoại tuyến.',
@@ -1105,20 +1172,25 @@ Hãy viết nhận xét ngắn gọn, thực tế, mang tính động viên bằ
       );
 
       const parsed = safeParseGeminiJson<Record<string, unknown>>(response.text);
+      const validated = MonthlyDigestOutputSchema.safeParse({
+        headline: typeof parsed.headline === 'string' ? parsed.headline.trim() : '',
+        highlights: Array.isArray(parsed.highlights)
+          ? parsed.highlights.map((h) => String(h || '').trim()).filter(Boolean)
+          : [],
+        actionTip: typeof parsed.actionTip === 'string' ? parsed.actionTip.trim() : '',
+      });
+      if (!validated.success) {
+        throw new GeminiInvalidJsonError('Phản hồi tổng kết tháng từ Gemini AI chưa đầy đủ.');
+      }
       return res.json({
         ok: true,
         source: 'gemini',
-        digest: parsed,
+        digest: validated.data,
       });
     } catch (err) {
       console.error('[AI Monthly Digest Error]', err);
       const mapped = mapGeminiUpstreamError(err, 'Không thể tạo tổng kết tháng bằng AI.');
-      return res.json({
-        ...mapped.body,
-        fallbackAvailable: true,
-        source: 'fallback',
-        reason: mapped.body.code,
-      });
+      return res.status(mapped.status).json(mapped.body);
     }
   });
 
@@ -1682,7 +1754,27 @@ Hãy phân tích rõ ràng, sắc bén bằng tiếng Việt và trả về JSON
       );
 
       const parsed = safeParseGeminiJson<Record<string, unknown>>(response.text);
-      if (typeof parsed.headline !== 'string' || typeof parsed.rationale !== 'string') {
+      const validated = SkyOneStrategyOutputSchema.safeParse({
+        recommendedAction: parsed.recommendedAction,
+        headline: typeof parsed.headline === 'string' ? parsed.headline.trim() : '',
+        rationale: typeof parsed.rationale === 'string' ? parsed.rationale.trim() : '',
+        allocationPlan: Array.isArray(parsed.allocationPlan)
+          ? parsed.allocationPlan
+              .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === 'object'))
+              .map((p) => ({
+                bucket: String(p.bucket || '').trim(),
+                amountVnd: Math.max(0, Math.round(Number(p.amountVnd) || 0)),
+                reason: String(p.reason || '').trim(),
+              }))
+          : [],
+        riskWarnings: Array.isArray(parsed.riskWarnings)
+          ? parsed.riskWarnings.map((w) => String(w || '').trim()).filter(Boolean)
+          : [],
+        nextStepChecklist: Array.isArray(parsed.nextStepChecklist)
+          ? parsed.nextStepChecklist.map((s) => String(s || '').trim()).filter(Boolean)
+          : [],
+      });
+      if (!validated.success) {
         return res
           .status(502)
           .json(
@@ -1696,7 +1788,7 @@ Hãy phân tích rõ ràng, sắc bén bằng tiếng Việt và trả về JSON
       return res.json({
         ok: true,
         source: 'gemini',
-        strategy: parsed,
+        strategy: validated.data,
       });
     } catch (err) {
       console.error('[AI SkyOne Strategy Error]', err);
@@ -1749,7 +1841,7 @@ Yêu cầu trích xuất JSON:
 - confidence: Độ tin cậy từ 0.0 đến 1.0.
 - items: Mảng tối đa 30 hạng mục chính gồm:
   - name: Tên hạng mục rõ ràng bằng tiếng Việt.
-  - roomId: Chọn 1 trong các mã phòng: "living", "kitchen", "master", "room05", "wc", "balcony", "general".
+  - roomId: Chọn 1 trong các mã phòng chuẩn của mặt bằng căn hộ: "room_living_dining", "room_kitchen", "room_master", "room_05", "room_wc", "room_balcony", "room_corridor", "room_loggia".
   - boqGroup: Chọn 1 trong 3: "WOOD_FURNITURE", "APPLIANCES", "FINISHING_DECOR".
   - unit: Đơn vị tính ("bộ", "md", "m2", "cái", "gói").
   - quantity: Số lượng dương (VD: 1, 2.4, 3.5).
@@ -1832,6 +1924,27 @@ Yêu cầu trích xuất JSON:
       }>(response.text);
 
       const validGroups = new Set(['WOOD_FURNITURE', 'APPLIANCES', 'FINISHING_DECOR']);
+      const roomAliasMap: Record<string, string> = {
+        living: 'room_living_dining',
+        room_living_dining: 'room_living_dining',
+        kitchen: 'room_kitchen',
+        room_kitchen: 'room_kitchen',
+        master: 'room_master',
+        room_master: 'room_master',
+        room_master_bedroom: 'room_master',
+        room05: 'room_05',
+        room_05: 'room_05',
+        room_studio_05: 'room_05',
+        wc: 'room_wc',
+        room_wc: 'room_wc',
+        balcony: 'room_balcony',
+        room_balcony: 'room_balcony',
+        corridor: 'room_corridor',
+        room_corridor: 'room_corridor',
+        loggia: 'room_loggia',
+        room_loggia: 'room_loggia',
+        general: 'room_living_dining',
+      };
       const normalizedItems = (Array.isArray(parsed.items) ? parsed.items : [])
         .slice(0, 30)
         .map((item) => {
@@ -1843,9 +1956,11 @@ Yêu cầu trích xuất JSON:
             typeof item.boqGroup === 'string' && validGroups.has(item.boqGroup)
               ? item.boqGroup
               : 'WOOD_FURNITURE';
+          const rawRoom = String(item.roomId || 'room_living_dining').trim().toLowerCase();
+          const mappedRoomId = roomAliasMap[rawRoom] || 'room_living_dining';
           return {
             name: String(item.name || 'Hạng mục báo giá').trim(),
-            roomId: String(item.roomId || 'general').trim(),
+            roomId: mappedRoomId,
             boqGroup: group as 'WOOD_FURNITURE' | 'APPLIANCES' | 'FINISHING_DECOR',
             unit: String(item.unit || 'bộ').trim(),
             quantity: Math.round(qty * 100) / 100,

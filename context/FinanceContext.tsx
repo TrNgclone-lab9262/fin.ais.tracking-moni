@@ -105,6 +105,7 @@ import {
   calculateCreditCardCycleInfo,
   calculateCoupleSettlement,
   computeUnifiedHouseholdNetWorth,
+  matchesPerspectiveMember,
   shiftMonthKey,
   CoupleSettlementResult,
   CreditCardCycleStatus,
@@ -478,7 +479,7 @@ interface FinanceContextType {
   // Quản lý Tài khoản (Ví)
   addAccount: (acc: Omit<Account, "id" | "currentBalance">) => void;
   updateAccount: (id: string, acc: Partial<Account>) => void;
-  deleteAccount: (id: string) => void;
+  deleteAccount: (id: string) => { ok: boolean; error?: string };
 
   // Quản lý Ngân sách & Mục tiêu
   setCategoryBudget: (categoryId: string, limitAmount: number, month?: string) => void;
@@ -643,8 +644,12 @@ interface FinanceContextType {
   relinkCustomGlbItem: (itemId: string, customGlbId: string, customGlbName: string) => void;
   deleteInteriorFurnitureItem: (id: string) => void;
   addInteriorExtraBoqItem: (item: Omit<InteriorExtraBoqItem, "id">) => InteriorExtraBoqItem;
+  addInteriorExtraBoqItemsBatch: (
+    items: Omit<InteriorExtraBoqItem, "id">[]
+  ) => InteriorExtraBoqItem[];
   updateInteriorExtraBoqItem: (id: string, patch: Partial<InteriorExtraBoqItem>) => void;
   deleteInteriorExtraBoqItem: (id: string) => void;
+  showAllHiddenInteriorItems: () => void;
   updateBoqItemStatus: (
     origin: "3D_ITEM" | "EXTRA_LINE",
     id: string,
@@ -795,6 +800,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const [pendingOutboxCount, setPendingOutboxCount] = useState<number>(0);
   const [lastConflictNotice, setLastConflictNotice] = useState<string | null>(null);
   const [cloudError, setCloudError] = useState<string | null>(null);
+  const [hasCompletedInitialCloudSync, setHasCompletedInitialCloudSync] = useState<boolean>(
+    () => !isSupabaseConfigured
+  );
 
   const failedOutboxCount = useMemo(
     () => outboxEntries.filter((e) => e.status === "FAILED").length,
@@ -838,6 +846,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   );
   const [interiorUndoStack, setInteriorUndoStack] = useState<InteriorStudioState[]>([]);
   const [interiorRedoStack, setInteriorRedoStack] = useState<InteriorStudioState[]>([]);
+  const interiorUndoStackRef = useRef<InteriorStudioState[]>([]);
+  const interiorRedoStackRef = useRef<InteriorStudioState[]>([]);
   const [goldSimulatorPresetTarget, setGoldSimulatorPresetTarget] = useState<{
     amountVnd: number;
     label: string;
@@ -953,6 +963,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const clearLocalFinanceMemory = useCallback(() => {
     const empty = createEmptyAppState();
+    stateSnapshotRef.current = empty;
+    interiorUndoStackRef.current = [];
+    interiorRedoStackRef.current = [];
+    setHasCompletedInitialCloudSync(!isSupabaseConfigured);
     setCategories(empty.categories);
     setAccounts(empty.accounts);
     setTransactions(empty.transactions);
@@ -982,37 +996,62 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     const hasRemotePayload =
       cloudData.accounts.length > 0 ||
       cloudData.transactions.length > 0 ||
+      cloudData.budgets.length > 0 ||
+      cloudData.goals.length > 0 ||
+      cloudData.debts.length > 0 ||
+      cloudData.investments.length > 0 ||
+      cloudData.recurringRules.length > 0 ||
+      cloudData.savingsChallenges.length > 0 ||
       Boolean(cloudData.skyoneLoan) ||
       Boolean(cloudData.goldPortfolio) ||
-      Boolean(cloudData.interiorStudio);
+      Boolean(cloudData.interiorStudio) ||
+      Boolean(cloudData.sharedSettings);
 
     if (!hasRemotePayload) {
       return;
     }
 
-    if (cloudData.categories.length > 0) setCategories(cloudData.categories);
-    if (cloudData.budgets.length > 0) setBudgets(cloudData.budgets);
-    if (cloudData.goals.length > 0) setGoals(cloudData.goals);
-    if (cloudData.debts.length > 0) setDebts(cloudData.debts);
-    if (cloudData.investments.length > 0) setInvestments(cloudData.investments);
-    if (cloudData.recurringRules.length > 0) setRecurringRules(cloudData.recurringRules);
-    if (cloudData.skyoneLoan) {
-      setSkyoneLoan(cloudData.skyoneLoan);
-    }
-    if (cloudData.goldPortfolio) {
-      setGoldPortfolio(cloudData.goldPortfolio);
-    }
-    if (cloudData.interiorStudio) {
-      setInteriorStudio(cloudData.interiorStudio);
-    }
-    if (cloudData.sharedSettings) {
-      const shared = cloudData.sharedSettings;
-      setSettings((prev) => mergeSharedSettingsWithLocal(prev, shared));
-    }
+    const prevSnap = stateSnapshotRef.current;
+    const nextCategories =
+      cloudData.categories.length > 0 ? cloudData.categories : prevSnap.categories;
+    const nextSettings = cloudData.sharedSettings
+      ? mergeSharedSettingsWithLocal(prevSnap.settings, cloudData.sharedSettings)
+      : prevSnap.settings;
+    const nextSkyone = cloudData.skyoneLoan ?? prevSnap.skyoneLoan;
+    const nextGold = cloudData.goldPortfolio ?? prevSnap.goldPortfolio;
+    const nextInterior = cloudData.interiorStudio ?? prevSnap.interiorStudio;
+    const recalcAccounts = recalculateAccountBalances(
+      cloudData.accounts,
+      cloudData.transactions
+    );
 
-    const nextAccounts =
-      cloudData.accounts.length > 0 ? cloudData.accounts : stateSnapshotRef.current.accounts;
-    const recalcAccounts = recalculateAccountBalances(nextAccounts, cloudData.transactions);
+    stateSnapshotRef.current = {
+      categories: nextCategories,
+      accounts: recalcAccounts,
+      transactions: cloudData.transactions,
+      budgets: cloudData.budgets,
+      goals: cloudData.goals,
+      debts: cloudData.debts,
+      investments: cloudData.investments,
+      recurringRules: cloudData.recurringRules,
+      savingsChallenges: cloudData.savingsChallenges,
+      settings: nextSettings,
+      skyoneLoan: nextSkyone,
+      goldPortfolio: nextGold,
+      interiorStudio: nextInterior,
+    };
+
+    setCategories(nextCategories);
+    setBudgets(cloudData.budgets);
+    setGoals(cloudData.goals);
+    setDebts(cloudData.debts);
+    setInvestments(cloudData.investments);
+    setRecurringRules(cloudData.recurringRules);
+    setSavingsChallenges(cloudData.savingsChallenges);
+    setSkyoneLoan(nextSkyone);
+    setGoldPortfolio(nextGold);
+    setInteriorStudio(nextInterior);
+    setSettings(nextSettings);
     setTransactions(cloudData.transactions);
     setAccounts(recalcAccounts);
   }, []);
@@ -1030,14 +1069,26 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     if (!result || !result.conflictResolved) return;
     const parts: string[] = [];
     if (result.mergedSkyOneLoan) {
+      stateSnapshotRef.current = {
+        ...stateSnapshotRef.current,
+        skyoneLoan: result.mergedSkyOneLoan,
+      };
       setSkyoneLoan(result.mergedSkyOneLoan);
       parts.push("Khoản vay SKYONE");
     }
     if (result.mergedGoldPortfolio) {
+      stateSnapshotRef.current = {
+        ...stateSnapshotRef.current,
+        goldPortfolio: result.mergedGoldPortfolio,
+      };
       setGoldPortfolio(result.mergedGoldPortfolio);
       parts.push("Kho Vàng");
     }
     if (result.mergedInteriorStudio) {
+      stateSnapshotRef.current = {
+        ...stateSnapshotRef.current,
+        interiorStudio: result.mergedInteriorStudio,
+      };
       setInteriorStudio(result.mergedInteriorStudio);
       parts.push("Studio Nội thất 3D");
     }
@@ -1049,38 +1100,66 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const applyCloudTablePatchToState = useCallback((patch: CloudTablePatch) => {
-    if (patch.categories && patch.categories.length > 0) setCategories(patch.categories);
-    if (patch.budgets) setBudgets(patch.budgets);
-    if (patch.goals) setGoals(patch.goals);
-    if (patch.debts) setDebts(patch.debts);
-    if (patch.investments) setInvestments(patch.investments);
-    if (patch.recurringRules) setRecurringRules(patch.recurringRules);
+    const prevSnap = stateSnapshotRef.current;
+    const nextSnap: StoredAppStateV3 = { ...prevSnap };
+
+    if (patch.categories && patch.categories.length > 0) {
+      nextSnap.categories = patch.categories;
+      setCategories(patch.categories);
+    }
+    if (patch.budgets !== undefined) {
+      nextSnap.budgets = patch.budgets;
+      setBudgets(patch.budgets);
+    }
+    if (patch.goals !== undefined) {
+      nextSnap.goals = patch.goals;
+      setGoals(patch.goals);
+    }
+    if (patch.debts !== undefined) {
+      nextSnap.debts = patch.debts;
+      setDebts(patch.debts);
+    }
+    if (patch.investments !== undefined) {
+      nextSnap.investments = patch.investments;
+      setInvestments(patch.investments);
+    }
+    if (patch.recurringRules !== undefined) {
+      nextSnap.recurringRules = patch.recurringRules;
+      setRecurringRules(patch.recurringRules);
+    }
+    if (patch.savingsChallenges !== undefined) {
+      nextSnap.savingsChallenges = patch.savingsChallenges;
+      setSavingsChallenges(patch.savingsChallenges);
+    }
     if (patch.skyoneLoan) {
+      nextSnap.skyoneLoan = patch.skyoneLoan;
       setSkyoneLoan(patch.skyoneLoan);
     }
     if (patch.goldPortfolio) {
+      nextSnap.goldPortfolio = patch.goldPortfolio;
       setGoldPortfolio(patch.goldPortfolio);
     }
     if (patch.interiorStudio) {
+      nextSnap.interiorStudio = patch.interiorStudio;
       setInteriorStudio(patch.interiorStudio);
     }
     if (patch.sharedSettings) {
-      const shared = patch.sharedSettings;
-      setSettings((prev) => mergeSharedSettingsWithLocal(prev, shared));
+      const mergedSettings = mergeSharedSettingsWithLocal(prevSnap.settings, patch.sharedSettings);
+      nextSnap.settings = mergedSettings;
+      setSettings(mergedSettings);
     }
     if (patch.transactions !== undefined || patch.accounts !== undefined) {
       const nextAccounts =
-        patch.accounts && patch.accounts.length > 0
-          ? patch.accounts
-          : stateSnapshotRef.current.accounts;
+        patch.accounts !== undefined ? patch.accounts : prevSnap.accounts;
       const nextTransactions =
-        patch.transactions !== undefined
-          ? patch.transactions
-          : stateSnapshotRef.current.transactions;
+        patch.transactions !== undefined ? patch.transactions : prevSnap.transactions;
       const recalcAccounts = recalculateAccountBalances(nextAccounts, nextTransactions);
+      nextSnap.transactions = nextTransactions;
+      nextSnap.accounts = recalcAccounts;
       if (patch.transactions !== undefined) setTransactions(nextTransactions);
       setAccounts(recalcAccounts);
     }
+    stateSnapshotRef.current = nextSnap;
   }, []);
 
   const flushOutboxQueue = useCallback(
@@ -1207,6 +1286,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       if (cloudData) {
         applyCloudDataToState(cloudData);
         setLastSyncedAt(new Date());
+        setHasCompletedInitialCloudSync(true);
       }
     } catch (err) {
       console.warn("Cloud sync warning:", err);
@@ -1443,6 +1523,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       };
 
       setActiveStorageScope({ userId: cloudUser.id, householdId: hh.id });
+      stateSnapshotRef.current = nextState;
+      interiorUndoStackRef.current = [];
+      interiorRedoStackRef.current = [];
       setCategories(nextState.categories);
       setAccounts(nextState.accounts);
       setTransactions(nextState.transactions);
@@ -1659,7 +1742,15 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           const hasRemotePayload =
             remoteData.accounts.length > 0 ||
             remoteData.transactions.length > 0 ||
-            Boolean(remoteData.skyoneLoan);
+            remoteData.budgets.length > 0 ||
+            remoteData.goals.length > 0 ||
+            remoteData.debts.length > 0 ||
+            remoteData.investments.length > 0 ||
+            remoteData.recurringRules.length > 0 ||
+            remoteData.savingsChallenges.length > 0 ||
+            Boolean(remoteData.skyoneLoan) ||
+            Boolean(remoteData.goldPortfolio) ||
+            Boolean(remoteData.interiorStudio);
 
           if (hasRemotePayload) {
             const remoteAsStored: StoredAppStateV3 = {
@@ -1677,6 +1768,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
               debts: remoteData.debts,
               investments: remoteData.investments,
               recurringRules: remoteData.recurringRules,
+              savingsChallenges: remoteData.savingsChallenges || [],
               settings: remoteData.sharedSettings
                 ? mergeSharedSettingsWithLocal(
                     stateSnapshotRef.current.settings,
@@ -1693,6 +1785,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
               keepLocalSecurity: true,
             });
 
+            stateSnapshotRef.current = merged;
             setCategories(merged.categories);
             setAccounts(merged.accounts);
             setTransactions(merged.transactions);
@@ -1701,6 +1794,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             setDebts(merged.debts);
             setInvestments(merged.investments);
             setRecurringRules(merged.recurringRules);
+            setSavingsChallenges(merged.savingsChallenges || []);
             setSettings(merged.settings);
             setSkyoneLoan(merged.skyoneLoan);
             setGoldPortfolio(merged.goldPortfolio);
@@ -1892,19 +1986,32 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
       // Nạp bộ nhớ đệm phân vùng riêng của đúng { userId, householdId } này
       const scopedData = loadStoredDataV3();
-      setCategories(scopedData.categories);
-      setTransactions(scopedData.transactions);
-      setBudgets(scopedData.budgets);
-      setGoals(scopedData.goals);
-      setDebts(scopedData.debts);
-      setInvestments(scopedData.investments);
-      setRecurringRules(scopedData.recurringRules || []);
-      setSavingsChallenges(scopedData.savingsChallenges || []);
-      setSettings(scopedData.settings);
-      setSkyoneLoan(scopedData.skyoneLoan);
-      setGoldPortfolio(scopedData.goldPortfolio || createDefaultGoldPortfolio());
-      setInteriorStudio(scopedData.interiorStudio || createDefaultInteriorStudio());
-      setAccounts(recalculateAccountBalances(scopedData.accounts, scopedData.transactions));
+      const recalcScopedAccounts = recalculateAccountBalances(
+        scopedData.accounts,
+        scopedData.transactions
+      );
+      const nextScopedSnap: StoredAppStateV3 = {
+        ...scopedData,
+        accounts: recalcScopedAccounts,
+        recurringRules: scopedData.recurringRules || [],
+        savingsChallenges: scopedData.savingsChallenges || [],
+        goldPortfolio: scopedData.goldPortfolio || createDefaultGoldPortfolio(),
+        interiorStudio: scopedData.interiorStudio || createDefaultInteriorStudio(),
+      };
+      stateSnapshotRef.current = nextScopedSnap;
+      setCategories(nextScopedSnap.categories);
+      setTransactions(nextScopedSnap.transactions);
+      setBudgets(nextScopedSnap.budgets);
+      setGoals(nextScopedSnap.goals);
+      setDebts(nextScopedSnap.debts);
+      setInvestments(nextScopedSnap.investments);
+      setRecurringRules(nextScopedSnap.recurringRules);
+      setSavingsChallenges(nextScopedSnap.savingsChallenges || []);
+      setSettings(nextScopedSnap.settings);
+      setSkyoneLoan(nextScopedSnap.skyoneLoan);
+      setGoldPortfolio(nextScopedSnap.goldPortfolio);
+      setInteriorStudio(nextScopedSnap.interiorStudio);
+      setAccounts(recalcScopedAccounts);
 
       const currentKey = getCurrentMonthKey();
       const hasCurrentData =
@@ -1974,9 +2081,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       !household ||
       cloudProfile?.accessStatus !== "APPROVED"
     ) {
+      setHasCompletedInitialCloudSync(!isSupabaseConfigured);
       return;
     }
 
+    setHasCompletedInitialCloudSync(false);
     setActiveStorageScope({ userId: cloudUser.id, householdId: household.id });
     void syncWithCloud();
 
@@ -2070,15 +2179,20 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     clearLocalFinanceMemory,
   ]);
 
-  // Đồng bộ URL route, document.title và nút Back/Forward của trình duyệt
+  // Đồng bộ URL route, document.title và nút Back/Forward của trình duyệt (gồm cả tuyến /login)
   useEffect(() => {
     if (!isLoaded || typeof window === "undefined") return;
 
     const handlePopState = () => {
       const parsed = parseAppRoute(window.location.pathname, window.location.search);
       if (parsed.isLoginRoute) {
+        setUnlockedProtectedViews([]);
         setIsAppLocked(true);
         return;
+      }
+      const latestSettings = stateSnapshotRef.current.settings;
+      if (!hasAnyAuthCredential(latestSettings) || !latestSettings.requireAuthOnOpen) {
+        setIsAppLocked(false);
       }
       setActiveApp(parsed.app);
       setActiveTabState(parsed.financeTab);
@@ -2668,21 +2782,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [settings]
   );
 
-  // Đồng bộ nút Back/Forward của trình duyệt với tuyến /login
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const handlePopState = () => {
-      if (window.location.pathname === "/login") {
-        setUnlockedProtectedViews([]);
-        setIsAppLocked(true);
-      } else if (!hasAnyAuthCredential(settings) || !settings.requireAuthOnOpen) {
-        setIsAppLocked(false);
-      }
-    };
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, [settings]);
-
   // Tự động khóa theo thời gian không thao tác (autoLockMinutes) & khi ẩn ứng dụng (lockOnBackground)
   useEffect(() => {
     const hasQuickAuthActive = Boolean(
@@ -2762,25 +2861,25 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const updateCategory = useCallback(
     (id: string, cat: Partial<Category>) => {
-      setCategories((prev) => {
-        let updated: Category | undefined;
-        const next = prev.map((c) => {
-          if (c.id !== id) return c;
-          updated = { ...c, ...cat };
-          return updated;
-        });
-        if (updated) {
-          queueCloudMutation({ type: "UPSERT_CATEGORY", payload: updated });
-        }
-        return next;
+      let updated: Category | undefined;
+      const next = stateSnapshotRef.current.categories.map((c) => {
+        if (c.id !== id) return c;
+        updated = { ...c, ...cat };
+        return updated;
       });
+      if (!updated) return;
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, categories: next };
+      setCategories(next);
+      queueCloudMutation({ type: "UPSERT_CATEGORY", payload: updated });
     },
     [queueCloudMutation]
   );
 
   const deleteCategory = useCallback(
     (id: string) => {
-      setCategories((prev) => prev.filter((c) => c.id !== id));
+      const next = stateSnapshotRef.current.categories.filter((c) => c.id !== id);
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, categories: next };
+      setCategories(next);
       queueCloudMutation({ type: "DELETE_CATEGORY", id });
     },
     [queueCloudMutation]
@@ -2788,34 +2887,34 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const toggleCategoryVisibility = useCallback(
     (id: string) => {
-      setCategories((prev) => {
-        let updated: Category | undefined;
-        const next = prev.map((c) => {
-          if (c.id !== id) return c;
-          updated = { ...c, isHidden: !c.isHidden };
-          return updated;
-        });
-        if (updated) {
-          queueCloudMutation({ type: "UPSERT_CATEGORY", payload: updated });
-        }
-        return next;
+      let updated: Category | undefined;
+      const next = stateSnapshotRef.current.categories.map((c) => {
+        if (c.id !== id) return c;
+        updated = { ...c, isHidden: !c.isHidden };
+        return updated;
       });
+      if (!updated) return;
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, categories: next };
+      setCategories(next);
+      queueCloudMutation({ type: "UPSERT_CATEGORY", payload: updated });
     },
     [queueCloudMutation]
   );
 
   const restoreDefaultCategories = useCallback((): number => {
-    let restoredCount = 0;
-    setCategories((prev) => {
-      const hiddenDefaults = prev.filter((c) => c.isDefault && c.isHidden).length;
-      const existingIds = new Set(prev.map((c) => c.id));
-      const missingDefaults = DEFAULT_CATEGORIES.filter((d) => !existingIds.has(d.id)).length;
-      restoredCount = hiddenDefaults + missingDefaults;
-      if (restoredCount === 0) return prev;
-      return restoreDefaultCategoriesList(prev, DEFAULT_CATEGORIES);
-    });
+    const prev = stateSnapshotRef.current.categories;
+    const hiddenDefaults = prev.filter((c) => c.isDefault && c.isHidden).length;
+    const existingIds = new Set(prev.map((c) => c.id));
+    const missingDefaults = DEFAULT_CATEGORIES.filter((d) => !existingIds.has(d.id)).length;
+    const restoredCount = hiddenDefaults + missingDefaults;
+    if (restoredCount === 0) return 0;
+
+    const next = restoreDefaultCategoriesList(prev, DEFAULT_CATEGORIES);
+    stateSnapshotRef.current = { ...stateSnapshotRef.current, categories: next };
+    setCategories(next);
+    queueCloudMutation({ type: "UPSERT_CATEGORIES_BATCH", payload: next });
     return restoredCount;
-  }, []);
+  }, [queueCloudMutation]);
 
   // CRUD Giao dịch
   const addTransaction = useCallback(
@@ -2837,16 +2936,21 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         updatedAt: now,
       };
 
-      setTransactions((prev) => {
-        const next = [newTx, ...prev];
-        setAccounts((prevAccs) => {
-          const recalc = recalculateAccountBalances(prevAccs, next);
-          queueCloudMutation({ type: "UPSERT_TRANSACTION", payload: newTx });
-          queueCloudMutation({ type: "UPSERT_ACCOUNTS_BATCH", payload: recalc });
-          return recalc;
-        });
-        return next;
-      });
+      const nextTransactions = [newTx, ...stateSnapshotRef.current.transactions];
+      const recalcAccounts = recalculateAccountBalances(
+        stateSnapshotRef.current.accounts,
+        nextTransactions
+      );
+      stateSnapshotRef.current = {
+        ...stateSnapshotRef.current,
+        transactions: nextTransactions,
+        accounts: recalcAccounts,
+      };
+      setTransactions(nextTransactions);
+      setAccounts(recalcAccounts);
+
+      queueCloudMutation({ type: "UPSERT_TRANSACTION", payload: newTx });
+      queueCloudMutation({ type: "UPSERT_ACCOUNTS_BATCH", payload: recalcAccounts });
 
       return newTx;
     },
@@ -2873,16 +2977,21 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         updatedAt: now,
       }));
 
-      setTransactions((prev) => {
-        const next = [...created, ...prev];
-        setAccounts((prevAccs) => {
-          const recalc = recalculateAccountBalances(prevAccs, next);
-          queueCloudMutation({ type: "UPSERT_TRANSACTIONS_BATCH", payload: created });
-          queueCloudMutation({ type: "UPSERT_ACCOUNTS_BATCH", payload: recalc });
-          return recalc;
-        });
-        return next;
-      });
+      const nextTransactions = [...created, ...stateSnapshotRef.current.transactions];
+      const recalcAccounts = recalculateAccountBalances(
+        stateSnapshotRef.current.accounts,
+        nextTransactions
+      );
+      stateSnapshotRef.current = {
+        ...stateSnapshotRef.current,
+        transactions: nextTransactions,
+        accounts: recalcAccounts,
+      };
+      setTransactions(nextTransactions);
+      setAccounts(recalcAccounts);
+
+      queueCloudMutation({ type: "UPSERT_TRANSACTIONS_BATCH", payload: created });
+      queueCloudMutation({ type: "UPSERT_ACCOUNTS_BATCH", payload: recalcAccounts });
 
       return created;
     },
@@ -2892,53 +3001,61 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const updateTransaction = useCallback(
     (id: string, input: Partial<TransactionInput>) => {
       let updatedTx: Transaction | undefined;
-      setTransactions((prev) => {
-        const next = prev.map((tx) => {
-          if (tx.id !== id) return tx;
-          updatedTx = {
-            ...tx,
-            amount: input.amount !== undefined ? Math.abs(input.amount) : tx.amount,
-            date: input.date !== undefined ? input.date : tx.date,
-            type: input.type !== undefined ? input.type : tx.type,
-            categoryId: input.categoryId !== undefined ? input.categoryId : tx.categoryId,
-            accountId: input.accountId !== undefined ? input.accountId : tx.accountId,
-            toAccountId: input.toAccountId !== undefined ? input.toAccountId : tx.toAccountId,
-            memberId: input.memberId !== undefined ? input.memberId : tx.memberId,
-            scope: input.scope !== undefined ? input.scope : tx.scope,
-            note: input.note !== undefined ? input.note.trim() : tx.note,
-            tag: input.tag !== undefined ? input.tag : tx.tag,
-            updatedAt: new Date().toISOString(),
-          };
-          return updatedTx;
-        });
-
-        setAccounts((prevAccs) => {
-          const recalc = recalculateAccountBalances(prevAccs, next);
-          if (updatedTx) {
-            queueCloudMutation({ type: "UPSERT_TRANSACTION", payload: updatedTx });
-            queueCloudMutation({ type: "UPSERT_ACCOUNTS_BATCH", payload: recalc });
-          }
-          return recalc;
-        });
-
-        return next;
+      const nextTransactions = stateSnapshotRef.current.transactions.map((tx) => {
+        if (tx.id !== id) return tx;
+        updatedTx = {
+          ...tx,
+          amount: input.amount !== undefined ? Math.abs(input.amount) : tx.amount,
+          date: input.date !== undefined ? input.date : tx.date,
+          type: input.type !== undefined ? input.type : tx.type,
+          categoryId: input.categoryId !== undefined ? input.categoryId : tx.categoryId,
+          accountId: input.accountId !== undefined ? input.accountId : tx.accountId,
+          toAccountId: input.toAccountId !== undefined ? input.toAccountId : tx.toAccountId,
+          memberId: input.memberId !== undefined ? input.memberId : tx.memberId,
+          scope: input.scope !== undefined ? input.scope : tx.scope,
+          note: input.note !== undefined ? input.note.trim() : tx.note,
+          tag: input.tag !== undefined ? input.tag : tx.tag,
+          updatedAt: new Date().toISOString(),
+        };
+        return updatedTx;
       });
+      if (!updatedTx) return;
+
+      const recalcAccounts = recalculateAccountBalances(
+        stateSnapshotRef.current.accounts,
+        nextTransactions
+      );
+      stateSnapshotRef.current = {
+        ...stateSnapshotRef.current,
+        transactions: nextTransactions,
+        accounts: recalcAccounts,
+      };
+      setTransactions(nextTransactions);
+      setAccounts(recalcAccounts);
+
+      queueCloudMutation({ type: "UPSERT_TRANSACTION", payload: updatedTx });
+      queueCloudMutation({ type: "UPSERT_ACCOUNTS_BATCH", payload: recalcAccounts });
     },
     [queueCloudMutation]
   );
 
   const deleteTransaction = useCallback(
     (id: string) => {
-      setTransactions((prev) => {
-        const next = prev.filter((tx) => tx.id !== id);
-        setAccounts((prevAccs) => {
-          const recalc = recalculateAccountBalances(prevAccs, next);
-          queueCloudMutation({ type: "DELETE_TRANSACTION", id });
-          queueCloudMutation({ type: "UPSERT_ACCOUNTS_BATCH", payload: recalc });
-          return recalc;
-        });
-        return next;
-      });
+      const nextTransactions = stateSnapshotRef.current.transactions.filter((tx) => tx.id !== id);
+      const recalcAccounts = recalculateAccountBalances(
+        stateSnapshotRef.current.accounts,
+        nextTransactions
+      );
+      stateSnapshotRef.current = {
+        ...stateSnapshotRef.current,
+        transactions: nextTransactions,
+        accounts: recalcAccounts,
+      };
+      setTransactions(nextTransactions);
+      setAccounts(recalcAccounts);
+
+      queueCloudMutation({ type: "DELETE_TRANSACTION", id });
+      queueCloudMutation({ type: "UPSERT_ACCOUNTS_BATCH", payload: recalcAccounts });
     },
     [queueCloudMutation]
   );
@@ -2947,16 +3064,23 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     (ids: string[]) => {
       if (ids.length === 0) return;
       const idSet = new Set(ids);
-      setTransactions((prev) => {
-        const next = prev.filter((tx) => !idSet.has(tx.id));
-        setAccounts((prevAccs) => {
-          const recalc = recalculateAccountBalances(prevAccs, next);
-          queueCloudMutation({ type: "DELETE_TRANSACTIONS_BATCH", ids });
-          queueCloudMutation({ type: "UPSERT_ACCOUNTS_BATCH", payload: recalc });
-          return recalc;
-        });
-        return next;
-      });
+      const nextTransactions = stateSnapshotRef.current.transactions.filter(
+        (tx) => !idSet.has(tx.id)
+      );
+      const recalcAccounts = recalculateAccountBalances(
+        stateSnapshotRef.current.accounts,
+        nextTransactions
+      );
+      stateSnapshotRef.current = {
+        ...stateSnapshotRef.current,
+        transactions: nextTransactions,
+        accounts: recalcAccounts,
+      };
+      setTransactions(nextTransactions);
+      setAccounts(recalcAccounts);
+
+      queueCloudMutation({ type: "DELETE_TRANSACTIONS_BATCH", ids });
+      queueCloudMutation({ type: "UPSERT_ACCOUNTS_BATCH", payload: recalcAccounts });
     },
     [queueCloudMutation]
   );
@@ -2970,34 +3094,54 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         id: newId,
         currentBalance: acc.initialBalance,
       };
-      setAccounts((prev) => {
-        const next = [...prev, newAccount];
-        queueCloudMutation({ type: "UPSERT_ACCOUNT", payload: newAccount });
-        return next;
-      });
+      const nextAccounts = [...stateSnapshotRef.current.accounts, newAccount];
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, accounts: nextAccounts };
+      setAccounts(nextAccounts);
+      queueCloudMutation({ type: "UPSERT_ACCOUNT", payload: newAccount });
     },
     [queueCloudMutation]
   );
 
   const updateAccount = useCallback(
     (id: string, acc: Partial<Account>) => {
-      setAccounts((prev) => {
-        const mapped = prev.map((a) => (a.id === id ? { ...a, ...acc } : a));
-        const recalc = recalculateAccountBalances(mapped, transactions);
-        const target = recalc.find((a) => a.id === id);
-        if (target) {
-          queueCloudMutation({ type: "UPSERT_ACCOUNT", payload: target });
-        }
-        return recalc;
-      });
+      const mapped = stateSnapshotRef.current.accounts.map((a) =>
+        a.id === id ? { ...a, ...acc } : a
+      );
+      const recalc = recalculateAccountBalances(mapped, stateSnapshotRef.current.transactions);
+      const target = recalc.find((a) => a.id === id);
+      if (!target) return;
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, accounts: recalc };
+      setAccounts(recalc);
+      queueCloudMutation({ type: "UPSERT_ACCOUNT", payload: target });
     },
-    [transactions, queueCloudMutation]
+    [queueCloudMutation]
   );
 
   const deleteAccount = useCallback(
-    (id: string) => {
-      setAccounts((prev) => prev.filter((a) => a.id !== id));
+    (id: string): { ok: boolean; error?: string } => {
+      const snap = stateSnapshotRef.current;
+      const linkedTxCount = snap.transactions.filter(
+        (tx) => tx.accountId === id || tx.toAccountId === id
+      ).length;
+      const linkedRuleCount = snap.recurringRules.filter(
+        (r) => r.accountId === id || r.toAccountId === id
+      ).length;
+
+      if (linkedTxCount > 0 || linkedRuleCount > 0) {
+        const reasons: string[] = [];
+        if (linkedTxCount > 0) reasons.push(`${linkedTxCount} giao dịch`);
+        if (linkedRuleCount > 0) reasons.push(`${linkedRuleCount} quy tắc định kỳ`);
+        return {
+          ok: false,
+          error: `Không thể xóa tài khoản vì còn ${reasons.join(" và ")} đang liên kết. Vui lòng chuyển hoặc xóa các bản ghi liên quan trước.`,
+        };
+      }
+
+      const nextAccounts = snap.accounts.filter((a) => a.id !== id);
+      stateSnapshotRef.current = { ...snap, accounts: nextAccounts };
+      setAccounts(nextAccounts);
       queueCloudMutation({ type: "DELETE_ACCOUNT", id });
+      return { ok: true };
     },
     [queueCloudMutation]
   );
@@ -3008,20 +3152,20 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       const targetMonth = month || (selectedMonth === "ALL" ? getCurrentMonthKey() : selectedMonth);
       const targetBudget: CategoryBudget = { categoryId, limitAmount, month: targetMonth };
 
-      setBudgets((prev) => {
-        const exists = prev.some(
-          (b) => b.categoryId === categoryId && b.month === targetMonth
-        );
-        if (exists) {
-          return prev.map((b) =>
+      const prevBudgets = stateSnapshotRef.current.budgets;
+      const exists = prevBudgets.some(
+        (b) => b.categoryId === categoryId && b.month === targetMonth
+      );
+      const nextBudgets = exists
+        ? prevBudgets.map((b) =>
             b.categoryId === categoryId && b.month === targetMonth
               ? { ...b, limitAmount }
               : b
-          );
-        }
-        return [...prev, targetBudget];
-      });
+          )
+        : [...prevBudgets, targetBudget];
 
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, budgets: nextBudgets };
+      setBudgets(nextBudgets);
       queueCloudMutation({ type: "UPSERT_BUDGET", payload: targetBudget });
     },
     [selectedMonth, queueCloudMutation]
@@ -3030,9 +3174,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const deleteBudget = useCallback(
     (categoryId: string, month?: string) => {
       const targetMonth = month || (selectedMonth === "ALL" ? getCurrentMonthKey() : selectedMonth);
-      setBudgets((prev) =>
-        prev.filter((b) => !(b.categoryId === categoryId && b.month === targetMonth))
+      const nextBudgets = stateSnapshotRef.current.budgets.filter(
+        (b) => !(b.categoryId === categoryId && b.month === targetMonth)
       );
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, budgets: nextBudgets };
+      setBudgets(nextBudgets);
       queueCloudMutation({ type: "DELETE_BUDGET", categoryId, month: targetMonth });
     },
     [selectedMonth, queueCloudMutation]
@@ -3040,23 +3186,22 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const copyBudgetsFromMonth = useCallback(
     (fromMonth: string, toMonth: string): number => {
-      let copied = 0;
-      setBudgets((prev) => {
-        const source = prev.filter((b) => b.month === fromMonth);
-        if (source.length === 0) return prev;
-        const existingKeys = new Set(
-          prev.filter((b) => b.month === toMonth).map((b) => b.categoryId)
-        );
-        const additions = source
-          .filter((b) => !existingKeys.has(b.categoryId))
-          .map((b) => ({ ...b, month: toMonth }));
-        copied = additions.length;
-        if (additions.length > 0) {
-          queueCloudMutation({ type: "UPSERT_BUDGETS_BATCH", payload: additions });
-        }
-        return [...prev, ...additions];
-      });
-      return copied;
+      const prevBudgets = stateSnapshotRef.current.budgets;
+      const source = prevBudgets.filter((b) => b.month === fromMonth);
+      if (source.length === 0) return 0;
+      const existingKeys = new Set(
+        prevBudgets.filter((b) => b.month === toMonth).map((b) => b.categoryId)
+      );
+      const additions = source
+        .filter((b) => !existingKeys.has(b.categoryId))
+        .map((b) => ({ ...b, month: toMonth }));
+      if (additions.length === 0) return 0;
+
+      const nextBudgets = [...prevBudgets, ...additions];
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, budgets: nextBudgets };
+      setBudgets(nextBudgets);
+      queueCloudMutation({ type: "UPSERT_BUDGETS_BATCH", payload: additions });
+      return additions.length;
     },
     [queueCloudMutation]
   );
@@ -3069,7 +3214,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         id: `goal_${Date.now()}`,
         isCompleted: goal.currentAmount >= goal.targetAmount,
       };
-      setGoals((prev) => [...prev, newGoal]);
+      const nextGoals = [...stateSnapshotRef.current.goals, newGoal];
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, goals: nextGoals };
+      setGoals(nextGoals);
       queueCloudMutation({ type: "UPSERT_GOAL", payload: newGoal });
     },
     [queueCloudMutation]
@@ -3077,26 +3224,26 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const updateGoal = useCallback(
     (id: string, goal: Partial<SavingsGoal>) => {
-      setGoals((prev) => {
-        let target: SavingsGoal | undefined;
-        const next = prev.map((g) => {
-          if (g.id !== id) return g;
-          target = { ...g, ...goal };
-          target.isCompleted = target.currentAmount >= target.targetAmount;
-          return target;
-        });
-        if (target) {
-          queueCloudMutation({ type: "UPSERT_GOAL", payload: target });
-        }
-        return next;
+      let target: SavingsGoal | undefined;
+      const nextGoals = stateSnapshotRef.current.goals.map((g) => {
+        if (g.id !== id) return g;
+        target = { ...g, ...goal };
+        target.isCompleted = target.currentAmount >= target.targetAmount;
+        return target;
       });
+      if (!target) return;
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, goals: nextGoals };
+      setGoals(nextGoals);
+      queueCloudMutation({ type: "UPSERT_GOAL", payload: target });
     },
     [queueCloudMutation]
   );
 
   const deleteGoal = useCallback(
     (id: string) => {
-      setGoals((prev) => prev.filter((g) => g.id !== id));
+      const nextGoals = stateSnapshotRef.current.goals.filter((g) => g.id !== id);
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, goals: nextGoals };
+      setGoals(nextGoals);
       queueCloudMutation({ type: "DELETE_GOAL", id });
     },
     [queueCloudMutation]
@@ -3106,27 +3253,26 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const depositGoal = useCallback(
     (id: string, amount: number, sourceAccountId?: string) => {
       let targetGoalName = "Mục tiêu";
-      setGoals((prev) => {
-        let target: SavingsGoal | undefined;
-        const next = prev.map((g) => {
-          if (g.id !== id) return g;
-          targetGoalName = g.name;
-          const newCurrent = g.currentAmount + amount;
-          target = {
-            ...g,
-            currentAmount: newCurrent,
-            isCompleted: newCurrent >= g.targetAmount,
-          };
-          return target;
-        });
-        if (target) {
-          queueCloudMutation({ type: "UPSERT_GOAL", payload: target });
-        }
-        return next;
+      let target: SavingsGoal | undefined;
+      const nextGoals = stateSnapshotRef.current.goals.map((g) => {
+        if (g.id !== id) return g;
+        targetGoalName = g.name;
+        const newCurrent = g.currentAmount + amount;
+        target = {
+          ...g,
+          currentAmount: newCurrent,
+          isCompleted: newCurrent >= g.targetAmount,
+        };
+        return target;
       });
+      if (target) {
+        stateSnapshotRef.current = { ...stateSnapshotRef.current, goals: nextGoals };
+        setGoals(nextGoals);
+        queueCloudMutation({ type: "UPSERT_GOAL", payload: target });
+      }
 
       if (sourceAccountId) {
-        const srcAcc = accounts.find((a) => a.id === sourceAccountId);
+        const srcAcc = stateSnapshotRef.current.accounts.find((a) => a.id === sourceAccountId);
         addTransaction({
           amount,
           date: new Date().toISOString().slice(0, 10),
@@ -3141,7 +3287,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         });
       }
     },
-    [accounts, addTransaction, queueCloudMutation]
+    [addTransaction, queueCloudMutation]
   );
 
   // Thử thách tiết kiệm hàng tháng
@@ -3152,40 +3298,84 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         id: `chg_${Date.now()}_${Math.floor(100 + Math.random() * 900)}`,
         createdAt: new Date().toISOString(),
       };
-      setSavingsChallenges((prev) => [...prev, created]);
+      const nextChallenges = [
+        ...(stateSnapshotRef.current.savingsChallenges || []),
+        created,
+      ];
+      stateSnapshotRef.current = {
+        ...stateSnapshotRef.current,
+        savingsChallenges: nextChallenges,
+      };
+      setSavingsChallenges(nextChallenges);
+      queueCloudMutation({ type: "UPSERT_SAVINGS_CHALLENGE", payload: created });
       return created;
     },
-    []
+    [queueCloudMutation]
   );
 
   const updateSavingsChallenge = useCallback(
     (id: string, patch: Partial<SavingsChallenge>) => {
-      setSavingsChallenges((prev) =>
-        prev.map((c) => (c.id === id ? { ...c, ...patch } : c))
-      );
+      let target: SavingsChallenge | undefined;
+      const nextChallenges = (stateSnapshotRef.current.savingsChallenges || []).map((c) => {
+        if (c.id !== id) return c;
+        target = { ...c, ...patch };
+        return target;
+      });
+      if (!target) return;
+      stateSnapshotRef.current = {
+        ...stateSnapshotRef.current,
+        savingsChallenges: nextChallenges,
+      };
+      setSavingsChallenges(nextChallenges);
+      queueCloudMutation({ type: "UPSERT_SAVINGS_CHALLENGE", payload: target });
     },
-    []
+    [queueCloudMutation]
   );
 
-  const deleteSavingsChallenge = useCallback((id: string) => {
-    setSavingsChallenges((prev) => prev.filter((c) => c.id !== id));
-  }, []);
+  const deleteSavingsChallenge = useCallback(
+    (id: string) => {
+      const nextChallenges = (stateSnapshotRef.current.savingsChallenges || []).filter(
+        (c) => c.id !== id
+      );
+      stateSnapshotRef.current = {
+        ...stateSnapshotRef.current,
+        savingsChallenges: nextChallenges,
+      };
+      setSavingsChallenges(nextChallenges);
+      queueCloudMutation({ type: "DELETE_SAVINGS_CHALLENGE", id });
+    },
+    [queueCloudMutation]
+  );
 
-  const contributeSavingsChallenge = useCallback((id: string, deltaAmount: number) => {
-    setSavingsChallenges((prev) =>
-      prev.map((c) =>
-        c.id === id
-          ? { ...c, manualSavedAmount: Math.max(0, (c.manualSavedAmount || 0) + deltaAmount) }
-          : c
-      )
-    );
-  }, []);
+  const contributeSavingsChallenge = useCallback(
+    (id: string, deltaAmount: number) => {
+      let target: SavingsChallenge | undefined;
+      const nextChallenges = (stateSnapshotRef.current.savingsChallenges || []).map((c) => {
+        if (c.id !== id) return c;
+        target = {
+          ...c,
+          manualSavedAmount: Math.max(0, (c.manualSavedAmount || 0) + deltaAmount),
+        };
+        return target;
+      });
+      if (!target) return;
+      stateSnapshotRef.current = {
+        ...stateSnapshotRef.current,
+        savingsChallenges: nextChallenges,
+      };
+      setSavingsChallenges(nextChallenges);
+      queueCloudMutation({ type: "UPSERT_SAVINGS_CHALLENGE", payload: target });
+    },
+    [queueCloudMutation]
+  );
 
   // Nợ & Đầu tư
   const addDebt = useCallback(
     (debt: Omit<DebtItem, "id">) => {
       const newDebt: DebtItem = { ...debt, id: `debt_${Date.now()}` };
-      setDebts((prev) => [...prev, newDebt]);
+      const nextDebts = [...stateSnapshotRef.current.debts, newDebt];
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, debts: nextDebts };
+      setDebts(nextDebts);
       queueCloudMutation({ type: "UPSERT_DEBT", payload: newDebt });
     },
     [queueCloudMutation]
@@ -3193,47 +3383,44 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const updateDebt = useCallback(
     (id: string, debt: Partial<DebtItem>) => {
-      setDebts((prev) => {
-        let target: DebtItem | undefined;
-        const next = prev.map((d) => {
-          if (d.id !== id) return d;
-          target = { ...d, ...debt };
-          target.status =
-            target.paidAmount >= target.totalAmount ? "PAID" : debt.status || target.status;
-          return target;
-        });
-        if (target) {
-          queueCloudMutation({ type: "UPSERT_DEBT", payload: target });
-        }
-        return next;
+      let target: DebtItem | undefined;
+      const nextDebts = stateSnapshotRef.current.debts.map((d) => {
+        if (d.id !== id) return d;
+        target = { ...d, ...debt };
+        target.status =
+          target.paidAmount >= target.totalAmount ? "PAID" : debt.status || target.status;
+        return target;
       });
+      if (!target) return;
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, debts: nextDebts };
+      setDebts(nextDebts);
+      queueCloudMutation({ type: "UPSERT_DEBT", payload: target });
     },
     [queueCloudMutation]
   );
 
   const payDebt = useCallback(
     (id: string, amount: number, sourceAccountId?: string) => {
-      const targetDebt = debts.find((d) => d.id === id);
-      setDebts((prev) => {
-        let target: DebtItem | undefined;
-        const next = prev.map((d) => {
-          if (d.id !== id) return d;
-          const newPaid = d.paidAmount + amount;
-          target = {
-            ...d,
-            paidAmount: newPaid,
-            status: newPaid >= d.totalAmount ? "PAID" : "ACTIVE",
-          };
-          return target;
-        });
-        if (target) {
-          queueCloudMutation({ type: "UPSERT_DEBT", payload: target });
-        }
-        return next;
+      const targetDebt = stateSnapshotRef.current.debts.find((d) => d.id === id);
+      let updatedDebt: DebtItem | undefined;
+      const nextDebts = stateSnapshotRef.current.debts.map((d) => {
+        if (d.id !== id) return d;
+        const newPaid = d.paidAmount + amount;
+        updatedDebt = {
+          ...d,
+          paidAmount: newPaid,
+          status: newPaid >= d.totalAmount ? "PAID" : "ACTIVE",
+        };
+        return updatedDebt;
       });
+      if (updatedDebt) {
+        stateSnapshotRef.current = { ...stateSnapshotRef.current, debts: nextDebts };
+        setDebts(nextDebts);
+        queueCloudMutation({ type: "UPSERT_DEBT", payload: updatedDebt });
+      }
 
       if (sourceAccountId && targetDebt) {
-        const srcAcc = accounts.find((a) => a.id === sourceAccountId);
+        const srcAcc = stateSnapshotRef.current.accounts.find((a) => a.id === sourceAccountId);
         const isBorrow = targetDebt.type === "BORROW";
         addTransaction({
           amount,
@@ -3248,12 +3435,14 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         });
       }
     },
-    [debts, accounts, addTransaction, queueCloudMutation]
+    [addTransaction, queueCloudMutation]
   );
 
   const deleteDebt = useCallback(
     (id: string) => {
-      setDebts((prev) => prev.filter((d) => d.id !== id));
+      const nextDebts = stateSnapshotRef.current.debts.filter((d) => d.id !== id);
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, debts: nextDebts };
+      setDebts(nextDebts);
       queueCloudMutation({ type: "DELETE_DEBT", id });
     },
     [queueCloudMutation]
@@ -3262,7 +3451,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const addInvestment = useCallback(
     (inv: Omit<InvestmentItem, "id">) => {
       const newInv: InvestmentItem = { ...inv, id: `inv_${Date.now()}` };
-      setInvestments((prev) => [...prev, newInv]);
+      const nextInvestments = [...stateSnapshotRef.current.investments, newInv];
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, investments: nextInvestments };
+      setInvestments(nextInvestments);
       queueCloudMutation({ type: "UPSERT_INVESTMENT", payload: newInv });
     },
     [queueCloudMutation]
@@ -3270,27 +3461,25 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const updateInvestment = useCallback(
     (id: string, inv: Partial<InvestmentItem>) => {
-      setInvestments((prev) => {
-        let target: InvestmentItem | undefined;
-        const next = prev.map((i) => {
-          if (i.id === id) {
-            target = { ...i, ...inv };
-            return target;
-          }
-          return i;
-        });
-        if (target) {
-          queueCloudMutation({ type: "UPSERT_INVESTMENT", payload: target });
-        }
-        return next;
+      let target: InvestmentItem | undefined;
+      const nextInvestments = stateSnapshotRef.current.investments.map((i) => {
+        if (i.id !== id) return i;
+        target = { ...i, ...inv };
+        return target;
       });
+      if (!target) return;
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, investments: nextInvestments };
+      setInvestments(nextInvestments);
+      queueCloudMutation({ type: "UPSERT_INVESTMENT", payload: target });
     },
     [queueCloudMutation]
   );
 
   const deleteInvestment = useCallback(
     (id: string) => {
-      setInvestments((prev) => prev.filter((i) => i.id !== id));
+      const nextInvestments = stateSnapshotRef.current.investments.filter((i) => i.id !== id);
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, investments: nextInvestments };
+      setInvestments(nextInvestments);
       queueCloudMutation({ type: "DELETE_INVESTMENT", id });
     },
     [queueCloudMutation]
@@ -3300,7 +3489,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const addRecurringRule = useCallback(
     (rule: Omit<RecurringRule, "id">) => {
       const newRule: RecurringRule = { ...rule, id: `rec_${Date.now()}` };
-      setRecurringRules((prev) => [...prev, newRule]);
+      const nextRules = [...stateSnapshotRef.current.recurringRules, newRule];
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, recurringRules: nextRules };
+      setRecurringRules(nextRules);
       queueCloudMutation({ type: "UPSERT_RECURRING_RULE", payload: newRule });
     },
     [queueCloudMutation]
@@ -3311,25 +3502,25 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       if (rule.autoPost) {
         pausedAutoPostKeysRef.current.delete(`${id}_${getCurrentMonthKey()}`);
       }
-      setRecurringRules((prev) => {
-        let target: RecurringRule | undefined;
-        const next = prev.map((r) => {
-          if (r.id !== id) return r;
-          target = { ...r, ...rule };
-          return target;
-        });
-        if (target) {
-          queueCloudMutation({ type: "UPSERT_RECURRING_RULE", payload: target });
-        }
-        return next;
+      let target: RecurringRule | undefined;
+      const nextRules = stateSnapshotRef.current.recurringRules.map((r) => {
+        if (r.id !== id) return r;
+        target = { ...r, ...rule };
+        return target;
       });
+      if (!target) return;
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, recurringRules: nextRules };
+      setRecurringRules(nextRules);
+      queueCloudMutation({ type: "UPSERT_RECURRING_RULE", payload: target });
     },
     [queueCloudMutation]
   );
 
   const deleteRecurringRule = useCallback(
     (id: string) => {
-      setRecurringRules((prev) => prev.filter((r) => r.id !== id));
+      const nextRules = stateSnapshotRef.current.recurringRules.filter((r) => r.id !== id);
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, recurringRules: nextRules };
+      setRecurringRules(nextRules);
       queueCloudMutation({ type: "DELETE_RECURRING_RULE", id });
     },
     [queueCloudMutation]
@@ -3337,7 +3528,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const applyRecurringRule = useCallback(
     (id: string, targetMonth?: string): Transaction | null => {
-      const rule = recurringRules.find((r) => r.id === id);
+      const rule = stateSnapshotRef.current.recurringRules.find((r) => r.id === id);
       if (!rule) return null;
 
       const month =
@@ -3359,22 +3550,21 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         note: rule.note ? `${rule.name} (${rule.note})` : rule.name,
       });
 
-      setRecurringRules((prev) => {
-        let updated: RecurringRule | undefined;
-        const next = prev.map((r) => {
-          if (r.id !== id) return r;
-          updated = { ...r, lastAppliedMonth: month };
-          return updated;
-        });
-        if (updated) {
-          queueCloudMutation({ type: "UPSERT_RECURRING_RULE", payload: updated });
-        }
-        return next;
+      let updatedRule: RecurringRule | undefined;
+      const nextRules = stateSnapshotRef.current.recurringRules.map((r) => {
+        if (r.id !== id) return r;
+        updatedRule = { ...r, lastAppliedMonth: month };
+        return updatedRule;
       });
+      if (updatedRule) {
+        stateSnapshotRef.current = { ...stateSnapshotRef.current, recurringRules: nextRules };
+        setRecurringRules(nextRules);
+        queueCloudMutation({ type: "UPSERT_RECURRING_RULE", payload: updatedRule });
+      }
 
       return created;
     },
-    [recurringRules, selectedMonth, addTransaction, queueCloudMutation]
+    [selectedMonth, addTransaction, queueCloudMutation]
   );
 
   const applyAllPendingRecurringRules = useCallback(
@@ -3382,7 +3572,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       const month =
         targetMonth ||
         (selectedMonth !== "ALL" ? selectedMonth : getCurrentMonthKey());
-      const pending = recurringRules.filter(
+      const pending = stateSnapshotRef.current.recurringRules.filter(
         (r) => r.isActive && r.lastAppliedMonth !== month
       );
       if (pending.length === 0) return 0;
@@ -3406,26 +3596,25 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       addTransactionsBatch(batchInputs);
 
       const pendingIds = new Set(pending.map((p) => p.id));
-      setRecurringRules((prev) => {
-        const updatedList: RecurringRule[] = [];
-        const next = prev.map((r) => {
-          if (!pendingIds.has(r.id)) return r;
-          const updated = { ...r, lastAppliedMonth: month };
-          updatedList.push(updated);
-          return updated;
-        });
-        if (updatedList.length > 0) {
-          queueCloudMutation({
-            type: "UPSERT_RECURRING_RULES_BATCH",
-            payload: updatedList,
-          });
-        }
-        return next;
+      const updatedList: RecurringRule[] = [];
+      const nextRules = stateSnapshotRef.current.recurringRules.map((r) => {
+        if (!pendingIds.has(r.id)) return r;
+        const updated = { ...r, lastAppliedMonth: month };
+        updatedList.push(updated);
+        return updated;
       });
+      if (updatedList.length > 0) {
+        stateSnapshotRef.current = { ...stateSnapshotRef.current, recurringRules: nextRules };
+        setRecurringRules(nextRules);
+        queueCloudMutation({
+          type: "UPSERT_RECURRING_RULES_BATCH",
+          payload: updatedList,
+        });
+      }
 
       return pending.length;
     },
-    [recurringRules, selectedMonth, addTransactionsBatch, queueCloudMutation]
+    [selectedMonth, addTransactionsBatch, queueCloudMutation]
   );
 
   const [quickRecordUndo, setQuickRecordUndo] = useState<QuickRecordUndoEntry | null>(null);
@@ -3435,6 +3624,15 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const dismissAutoPostNotice = useCallback(() => {
     setAutoPostNotice(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== "undefined" && undoTimerRef.current !== null) {
+        window.clearTimeout(undoTimerRef.current);
+        undoTimerRef.current = null;
+      }
+    };
   }, []);
 
   const scheduleUndoAutoDismiss = useCallback(() => {
@@ -3458,7 +3656,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const quickApplyRecurringNotification = useCallback(
     (ruleId: string, monthKey?: string): Transaction | null => {
-      const targetRule = recurringRules.find((r) => r.id === ruleId);
+      const targetRule = stateSnapshotRef.current.recurringRules.find((r) => r.id === ruleId);
       if (!targetRule) return null;
       const targetMonth =
         monthKey || (selectedMonth !== "ALL" ? selectedMonth : getCurrentMonthKey());
@@ -3480,41 +3678,41 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       scheduleUndoAutoDismiss();
       return created;
     },
-    [recurringRules, selectedMonth, applyRecurringRule, scheduleUndoAutoDismiss]
+    [selectedMonth, applyRecurringRule, scheduleUndoAutoDismiss]
   );
 
   const updateSkyOneContract = useCallback(
     (patch: Partial<MortgageContract>) => {
-      setSkyoneLoan((prev) => {
-        const rawTerm = patch.termMonths ?? prev.termMonths;
-        const cleanTerm = Math.max(12, Math.min(MAX_MORTGAGE_TERM_MONTHS, Math.round(rawTerm)));
-        const rawFixed = patch.fixedRateMonths ?? prev.fixedRateMonths;
-        const cleanFixed = Math.max(0, Math.min(cleanTerm, Math.round(rawFixed)));
-        const next: MortgageContract = {
-          ...prev,
-          ...patch,
-          termMonths: cleanTerm,
-          fixedRateMonths: cleanFixed,
-          updatedAt: new Date().toISOString(),
-        };
-        queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-        return next;
-      });
+      const prev = stateSnapshotRef.current.skyoneLoan;
+      const rawTerm = patch.termMonths ?? prev.termMonths;
+      const cleanTerm = Math.max(12, Math.min(MAX_MORTGAGE_TERM_MONTHS, Math.round(rawTerm)));
+      const rawFixed = patch.fixedRateMonths ?? prev.fixedRateMonths;
+      const cleanFixed = Math.max(0, Math.min(cleanTerm, Math.round(rawFixed)));
+      const next: MortgageContract = {
+        ...prev,
+        ...patch,
+        termMonths: cleanTerm,
+        fixedRateMonths: cleanFixed,
+        updatedAt: new Date().toISOString(),
+      };
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
+      setSkyoneLoan(next);
+      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
     },
     [queueCloudMutation]
   );
 
   const setSkyOneCashflowLocked = useCallback(
     (locked: boolean) => {
-      setSkyoneLoan((prev) => {
-        const next: MortgageContract = {
-          ...prev,
-          cashflowLocked: locked,
-          updatedAt: new Date().toISOString(),
-        };
-        queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-        return next;
-      });
+      const prev = stateSnapshotRef.current.skyoneLoan;
+      const next: MortgageContract = {
+        ...prev,
+        cashflowLocked: locked,
+        updatedAt: new Date().toISOString(),
+      };
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
+      setSkyoneLoan(next);
+      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
     },
     [queueCloudMutation]
   );
@@ -3536,9 +3734,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         .sort((a, b) => a.period - b.period);
 
       const overrideByPeriod = new Map(cleanedOverrides.map((ov) => [ov.period, ov]));
+      const currentLoan = stateSnapshotRef.current.skyoneLoan;
 
       // Sync linked HOME MONI transactions if any paid record changed principal/interest
-      skyoneLoan.paidRecords.forEach((rec) => {
+      currentLoan.paidRecords.forEach((rec) => {
         const ov = overrideByPeriod.get(rec.period);
         if (!ov || !rec.linkedTransactionId) return;
         const nextPrincipal =
@@ -3548,49 +3747,49 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         updateTransaction(rec.linkedTransactionId, {
           amount: nextPrincipal + nextInterest,
           date: ov.paidAt || rec.paidAt,
-          note: `${skyoneLoan.projectName} · Kỳ #${rec.period} (Gốc ${nextPrincipal.toLocaleString(
+          note: `${currentLoan.projectName} · Kỳ #${rec.period} (Gốc ${nextPrincipal.toLocaleString(
             "vi-VN"
           )}đ + Lãi ${nextInterest.toLocaleString("vi-VN")}đ${ov.note ? ` · ${ov.note}` : ""})`,
         });
       });
 
-      setSkyoneLoan((prev) => {
-        const patch = input.contractPatch || {};
-        const rawTerm = patch.termMonths ?? prev.termMonths;
-        const cleanTerm = Math.max(12, Math.min(MAX_MORTGAGE_TERM_MONTHS, Math.round(rawTerm)));
-        const rawFixed = patch.fixedRateMonths ?? prev.fixedRateMonths;
-        const cleanFixed = Math.max(0, Math.min(cleanTerm, Math.round(rawFixed)));
+      const prev = stateSnapshotRef.current.skyoneLoan;
+      const patch = input.contractPatch || {};
+      const rawTerm = patch.termMonths ?? prev.termMonths;
+      const cleanTerm = Math.max(12, Math.min(MAX_MORTGAGE_TERM_MONTHS, Math.round(rawTerm)));
+      const rawFixed = patch.fixedRateMonths ?? prev.fixedRateMonths;
+      const cleanFixed = Math.max(0, Math.min(cleanTerm, Math.round(rawFixed)));
 
-        const updatedPaidRecords = prev.paidRecords.map((rec) => {
-          const ov = overrideByPeriod.get(rec.period);
-          if (!ov) return rec;
-          return {
-            ...rec,
-            paidPrincipal:
-              ov.principal !== undefined ? Math.max(0, Math.round(ov.principal)) : rec.paidPrincipal,
-            paidInterest:
-              ov.interest !== undefined ? Math.max(0, Math.round(ov.interest)) : rec.paidInterest,
-            appliedRate: ov.appliedRate !== undefined ? ov.appliedRate : rec.appliedRate,
-            paidAt: ov.paidAt || rec.paidAt,
-            note: ov.note !== undefined ? ov.note : rec.note,
-          };
-        });
-
-        const next: MortgageContract = {
-          ...prev,
-          ...patch,
-          termMonths: cleanTerm,
-          fixedRateMonths: cleanFixed,
-          paidRecords: updatedPaidRecords,
-          periodOverrides: cleanedOverrides,
-          cashflowLocked: true,
-          updatedAt: new Date().toISOString(),
+      const updatedPaidRecords = prev.paidRecords.map((rec) => {
+        const ov = overrideByPeriod.get(rec.period);
+        if (!ov) return rec;
+        return {
+          ...rec,
+          paidPrincipal:
+            ov.principal !== undefined ? Math.max(0, Math.round(ov.principal)) : rec.paidPrincipal,
+          paidInterest:
+            ov.interest !== undefined ? Math.max(0, Math.round(ov.interest)) : rec.paidInterest,
+          appliedRate: ov.appliedRate !== undefined ? ov.appliedRate : rec.appliedRate,
+          paidAt: ov.paidAt || rec.paidAt,
+          note: ov.note !== undefined ? ov.note : rec.note,
         };
-        queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-        return next;
       });
+
+      const next: MortgageContract = {
+        ...prev,
+        ...patch,
+        termMonths: cleanTerm,
+        fixedRateMonths: cleanFixed,
+        paidRecords: updatedPaidRecords,
+        periodOverrides: cleanedOverrides,
+        cashflowLocked: true,
+        updatedAt: new Date().toISOString(),
+      };
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
+      setSkyoneLoan(next);
+      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
     },
-    [skyoneLoan.paidRecords, skyoneLoan.projectName, updateTransaction, queueCloudMutation]
+    [updateTransaction, queueCloudMutation]
   );
 
   const confirmSkyOnePeriods = useCallback(
@@ -3599,11 +3798,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       options?: { linkAccountId?: string; paidAt?: string; note?: string }
     ): number => {
       if (periods.length === 0) return 0;
+      const currentLoan = stateSnapshotRef.current.skyoneLoan;
       const periodSet = new Set(periods);
       const paidDate = options?.paidAt || getTodayIsoDate();
       // Tái lập lịch với Ngày trả thực tế để đảm bảo tiền lãi Actual/365 khớp tuyệt đối 100%
       const effectiveContract = applyActualPaymentDateOverrides(
-        skyoneLoan,
+        currentLoan,
         periods,
         paidDate
       );
@@ -3616,7 +3816,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       let createdTxs: Transaction[] = [];
 
       if (options?.linkAccountId) {
-        const srcAcc = accounts.find((a) => a.id === options.linkAccountId);
+        const srcAcc = stateSnapshotRef.current.accounts.find((a) => a.id === options.linkAccountId);
         const ownerMember: FamilyMember =
           srcAcc?.owner && srcAcc.owner !== "SHARED" ? srcAcc.owner : "HUSBAND";
         const txInputs: TransactionInput[] = targets.map((row) => ({
@@ -3628,7 +3828,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           memberId: ownerMember,
           scope: "FAMILY",
           tag: "DEBT",
-          note: `${skyoneLoan.projectName} · Kỳ #${row.period} (Gốc ${row.principal.toLocaleString(
+          note: `${currentLoan.projectName} · Kỳ #${row.period} (Gốc ${row.principal.toLocaleString(
             "vi-VN"
           )}đ + Lãi ${row.interest.toLocaleString("vi-VN")}đ · ${row.dayCountUsed} ngày Actual/365)`,
         }));
@@ -3645,66 +3845,68 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         note: options?.note,
       }));
 
-      setSkyoneLoan((prev) => {
-        const existingPeriods = new Set(prev.paidRecords.map((r) => r.period));
-        const merged = [
-          ...prev.paidRecords,
-          ...newRecords.filter((r) => !existingPeriods.has(r.period)),
-        ].sort((a, b) => a.period - b.period);
+      const prev = stateSnapshotRef.current.skyoneLoan;
+      const existingPeriods = new Set(prev.paidRecords.map((r) => r.period));
+      const merged = [
+        ...prev.paidRecords,
+        ...newRecords.filter((r) => !existingPeriods.has(r.period)),
+      ].sort((a, b) => a.period - b.period);
 
-        // Làm sạch override paidAt/interest thừa trên các kỳ vừa chốt (vì đã lưu cứng vào paidRecords)
-        const confirmedSet = new Set(newRecords.map((r) => r.period));
-        const cleanedOverrides = (prev.periodOverrides || [])
-          .map((ov) => {
-            if (confirmedSet.has(ov.period)) {
-              return { ...ov, paidAt: undefined, interest: undefined };
-            }
-            if (confirmedSet.has(ov.period - 1) && ov.interest !== undefined) {
-              return { ...ov, interest: undefined };
-            }
-            return ov;
-          })
-          .filter(
-            (ov) =>
-              ov.principal !== undefined ||
-              ov.interest !== undefined ||
-              ov.appliedRate !== undefined ||
-              Boolean(ov.paidAt) ||
-              Boolean(ov.note)
-          );
+      // Làm sạch override paidAt/interest thừa trên các kỳ vừa chốt (vì đã lưu cứng vào paidRecords)
+      const confirmedSet = new Set(newRecords.map((r) => r.period));
+      const cleanedOverrides = (prev.periodOverrides || [])
+        .map((ov) => {
+          if (confirmedSet.has(ov.period)) {
+            return { ...ov, paidAt: undefined, interest: undefined };
+          }
+          if (confirmedSet.has(ov.period - 1) && ov.interest !== undefined) {
+            return { ...ov, interest: undefined };
+          }
+          return ov;
+        })
+        .filter(
+          (ov) =>
+            ov.principal !== undefined ||
+            ov.interest !== undefined ||
+            ov.appliedRate !== undefined ||
+            Boolean(ov.paidAt) ||
+            Boolean(ov.note)
+        );
 
-        const next: MortgageContract = {
-          ...prev,
-          paidRecords: merged,
-          periodOverrides: cleanedOverrides,
-          updatedAt: new Date().toISOString(),
-        };
-        queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-        return next;
-      });
+      const next: MortgageContract = {
+        ...prev,
+        paidRecords: merged,
+        periodOverrides: cleanedOverrides,
+        updatedAt: new Date().toISOString(),
+      };
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
+      setSkyoneLoan(next);
+      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
 
       return newRecords.length;
     },
-    [skyoneLoan, accounts, addTransactionsBatch, queueCloudMutation]
+    [addTransactionsBatch, queueCloudMutation]
   );
 
   const undoSkyOnePeriod = useCallback(
     (period: number) => {
-      const targetRecord = skyoneLoan.paidRecords.find((r) => r.period === period);
+      const targetRecord = stateSnapshotRef.current.skyoneLoan.paidRecords.find(
+        (r) => r.period === period
+      );
       if (targetRecord?.linkedTransactionId) {
         deleteTransaction(targetRecord.linkedTransactionId);
       }
-      setSkyoneLoan((prev) => {
-        const next: MortgageContract = {
-          ...prev,
-          paidRecords: prev.paidRecords.filter((r) => r.period !== period),
-          updatedAt: new Date().toISOString(),
-        };
-        queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-        return next;
-      });
+      const prev = stateSnapshotRef.current.skyoneLoan;
+      const next: MortgageContract = {
+        ...prev,
+        paidRecords: prev.paidRecords.filter((r) => r.period !== period),
+        updatedAt: new Date().toISOString(),
+      };
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
+      setSkyoneLoan(next);
+      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
     },
-    [skyoneLoan.paidRecords, deleteTransaction, queueCloudMutation]
+    [deleteTransaction, queueCloudMutation]
   );
 
   const addSkyOnePrepayment = useCallback(
@@ -3716,7 +3918,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       note?: string;
       linkAccountId?: string;
     }) => {
-      const sim = simulatePrepayment(skyoneLoan, {
+      const currentLoan = stateSnapshotRef.current.skyoneLoan;
+      const sim = simulatePrepayment(currentLoan, {
         amount: input.amount,
         afterPeriod: input.afterPeriod,
         strategy: input.strategy,
@@ -3731,7 +3934,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
       let linkedTransactionId: string | undefined;
       if (input.linkAccountId) {
-        const srcAcc = accounts.find((a) => a.id === input.linkAccountId);
+        const srcAcc = stateSnapshotRef.current.accounts.find((a) => a.id === input.linkAccountId);
         const totalOutflow = appliedAmount + sim.penaltyAmount;
         const tx = addTransaction({
           amount: totalOutflow,
@@ -3742,7 +3945,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           memberId: srcAcc?.owner && srcAcc.owner !== "SHARED" ? srcAcc.owner : "HUSBAND",
           scope: "FAMILY",
           tag: "DEBT",
-          note: `Trả gốc trước hạn ${skyoneLoan.projectName}${
+          note: `Trả gốc trước hạn ${currentLoan.projectName}${
             sim.penaltyAmount > 0
               ? ` (gồm phí phạt ${sim.penaltyAmount.toLocaleString("vi-VN")}đ)`
               : ""
@@ -3751,49 +3954,51 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         linkedTransactionId = tx.id;
       }
 
-      setSkyoneLoan((prev) => {
-        const next: MortgageContract = {
-          ...prev,
-          prepayments: [
-            ...prev.prepayments,
-            {
-              id: `prepay_${Date.now()}`,
-              date: input.date,
-              afterPeriod: sim.appliedAfterPeriod,
-              amount: appliedAmount,
-              penaltyAmount: sim.penaltyAmount,
-              feePercent: sim.penaltyFeePercent,
-              strategy: input.strategy,
-              linkedTransactionId,
-              note: input.note?.trim() || undefined,
-            },
-          ].sort((a, b) => a.afterPeriod - b.afterPeriod || a.date.localeCompare(b.date)),
-          updatedAt: new Date().toISOString(),
-        };
-        queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-        return next;
-      });
+      const prev = stateSnapshotRef.current.skyoneLoan;
+      const next: MortgageContract = {
+        ...prev,
+        prepayments: [
+          ...prev.prepayments,
+          {
+            id: `prepay_${Date.now()}`,
+            date: input.date,
+            afterPeriod: sim.appliedAfterPeriod,
+            amount: appliedAmount,
+            penaltyAmount: sim.penaltyAmount,
+            feePercent: sim.penaltyFeePercent,
+            strategy: input.strategy,
+            linkedTransactionId,
+            note: input.note?.trim() || undefined,
+          },
+        ].sort((a, b) => a.afterPeriod - b.afterPeriod || a.date.localeCompare(b.date)),
+        updatedAt: new Date().toISOString(),
+      };
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
+      setSkyoneLoan(next);
+      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
     },
-    [skyoneLoan, accounts, addTransaction, queueCloudMutation]
+    [addTransaction, queueCloudMutation]
   );
 
   const deleteSkyOnePrepayment = useCallback(
     (id: string) => {
-      const targetPrepay = skyoneLoan.prepayments.find((p) => p.id === id);
+      const targetPrepay = stateSnapshotRef.current.skyoneLoan.prepayments.find(
+        (p) => p.id === id
+      );
       if (targetPrepay?.linkedTransactionId) {
         deleteTransaction(targetPrepay.linkedTransactionId);
       }
-      setSkyoneLoan((prev) => {
-        const next: MortgageContract = {
-          ...prev,
-          prepayments: prev.prepayments.filter((p) => p.id !== id),
-          updatedAt: new Date().toISOString(),
-        };
-        queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-        return next;
-      });
+      const prev = stateSnapshotRef.current.skyoneLoan;
+      const next: MortgageContract = {
+        ...prev,
+        prepayments: prev.prepayments.filter((p) => p.id !== id),
+        updatedAt: new Date().toISOString(),
+      };
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
+      setSkyoneLoan(next);
+      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
     },
-    [skyoneLoan.prepayments, deleteTransaction, queueCloudMutation]
+    [deleteTransaction, queueCloudMutation]
   );
 
   const skyoneLinkedTxMap = useMemo(() => {
@@ -3826,76 +4031,77 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const addSkyOneRateAdjustment = useCallback(
     (adj: Omit<MortgageRateAdjustment, "id">) => {
-      setSkyoneLoan((prev) => {
-        const next: MortgageContract = {
-          ...prev,
-          rateAdjustments: [
-            ...prev.rateAdjustments,
-            {
-              ...adj,
-              id: `rate_adj_${Date.now()}`,
-            },
-          ].sort((a, b) => a.effectiveFromPeriod - b.effectiveFromPeriod),
-          updatedAt: new Date().toISOString(),
-        };
-        queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-        return next;
-      });
+      const prev = stateSnapshotRef.current.skyoneLoan;
+      const next: MortgageContract = {
+        ...prev,
+        rateAdjustments: [
+          ...prev.rateAdjustments,
+          {
+            ...adj,
+            id: `rate_adj_${Date.now()}`,
+          },
+        ].sort((a, b) => a.effectiveFromPeriod - b.effectiveFromPeriod),
+        updatedAt: new Date().toISOString(),
+      };
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
+      setSkyoneLoan(next);
+      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
     },
     [queueCloudMutation]
   );
 
   const deleteSkyOneRateAdjustment = useCallback(
     (id: string) => {
-      setSkyoneLoan((prev) => {
-        const next: MortgageContract = {
-          ...prev,
-          rateAdjustments: prev.rateAdjustments.filter((r) => r.id !== id),
-          updatedAt: new Date().toISOString(),
-        };
-        queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-        return next;
-      });
+      const prev = stateSnapshotRef.current.skyoneLoan;
+      const next: MortgageContract = {
+        ...prev,
+        rateAdjustments: prev.rateAdjustments.filter((r) => r.id !== id),
+        updatedAt: new Date().toISOString(),
+      };
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
+      setSkyoneLoan(next);
+      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
     },
     [queueCloudMutation]
   );
 
   const toggleSkyOnePinkBook5Pct = useCallback(
     (enabled?: boolean) => {
-      setSkyoneLoan((prev) => {
-        const next: MortgageContract = {
-          ...togglePinkBook5PctDisbursement(prev, enabled),
-          updatedAt: new Date().toISOString(),
-        };
-        queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-        return next;
-      });
+      const prev = stateSnapshotRef.current.skyoneLoan;
+      const next: MortgageContract = {
+        ...togglePinkBook5PctDisbursement(prev, enabled),
+        updatedAt: new Date().toISOString(),
+      };
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
+      setSkyoneLoan(next);
+      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
     },
     [queueCloudMutation]
   );
 
   const resetSkyOneLoan = useCallback(() => {
     const next = createDefaultSkyOneLoan();
+    stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
     setSkyoneLoan(next);
     queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
   }, [queueCloudMutation]);
 
   const updateSettings = useCallback(
     (newSettings: Partial<AppSettings>) => {
-      setSettings((prev) => {
-        const next = { ...prev, ...newSettings };
-        const touchesShared =
-          newSettings.themeColor !== undefined ||
-          newSettings.notificationsEnabled !== undefined ||
-          newSettings.husbandName !== undefined ||
-          newSettings.wifeName !== undefined ||
-          newSettings.sharedSplitRatioHusband !== undefined;
+      const next = { ...stateSnapshotRef.current.settings, ...newSettings };
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, settings: next };
+      setSettings(next);
 
-        if (touchesShared) {
-          queueCloudMutation({ type: "UPSERT_SETTINGS", payload: next });
-        }
-        return next;
-      });
+      const touchesShared =
+        newSettings.themeColor !== undefined ||
+        newSettings.notificationsEnabled !== undefined ||
+        newSettings.husbandName !== undefined ||
+        newSettings.wifeName !== undefined ||
+        newSettings.sharedSplitRatioHusband !== undefined;
+
+      if (touchesShared) {
+        queueCloudMutation({ type: "UPSERT_SETTINGS", payload: next });
+      }
     },
     [queueCloudMutation]
   );
@@ -3905,15 +4111,18 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     skippedCount: number;
   } => {
     if (!isLoaded) return { postedCount: 0, skippedCount: 0 };
+    if (isSupabaseConfigured && householdRef.current && !hasCompletedInitialCloudSync) {
+      return { postedCount: 0, skippedCount: 0 };
+    }
 
     const currentMonth = getCurrentMonthKey();
-    const eligibleRules = recurringRules.filter(
+    const eligibleRules = stateSnapshotRef.current.recurringRules.filter(
       (r) => !pausedAutoPostKeysRef.current.has(`${r.id}_${currentMonth}`)
     );
 
     const evalResult = evaluateAutoPostCandidates({
       rules: eligibleRules,
-      transactions,
+      transactions: stateSnapshotRef.current.transactions,
     });
 
     if (evalResult.toPost.length === 0 && evalResult.skippedDuplicates.length === 0) {
@@ -3940,37 +4149,36 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     const postedIdSet = new Set(evalResult.toPost.map((p) => p.rule.id));
     const skippedIdSet = new Set(evalResult.skippedDuplicates.map((s) => s.rule.id));
 
-    setRecurringRules((prev) => {
-      const updatedBatch: RecurringRule[] = [];
-      const next = prev.map((r) => {
-        if (postedIdSet.has(r.id)) {
-          const updated: RecurringRule = {
-            ...r,
-            lastAppliedMonth: evalResult.monthKey,
-            lastSkippedDuplicateMonth: undefined,
-          };
-          updatedBatch.push(updated);
-          return updated;
-        }
-        if (skippedIdSet.has(r.id)) {
-          const updated: RecurringRule = {
-            ...r,
-            lastAppliedMonth: evalResult.monthKey,
-            lastSkippedDuplicateMonth: evalResult.monthKey,
-          };
-          updatedBatch.push(updated);
-          return updated;
-        }
-        return r;
-      });
-      if (updatedBatch.length > 0) {
-        queueCloudMutation({
-          type: "UPSERT_RECURRING_RULES_BATCH",
-          payload: updatedBatch,
-        });
+    const updatedBatch: RecurringRule[] = [];
+    const nextRules = stateSnapshotRef.current.recurringRules.map((r) => {
+      if (postedIdSet.has(r.id)) {
+        const updated: RecurringRule = {
+          ...r,
+          lastAppliedMonth: evalResult.monthKey,
+          lastSkippedDuplicateMonth: undefined,
+        };
+        updatedBatch.push(updated);
+        return updated;
       }
-      return next;
+      if (skippedIdSet.has(r.id)) {
+        const updated: RecurringRule = {
+          ...r,
+          lastAppliedMonth: evalResult.monthKey,
+          lastSkippedDuplicateMonth: evalResult.monthKey,
+        };
+        updatedBatch.push(updated);
+        return updated;
+      }
+      return r;
     });
+    if (updatedBatch.length > 0) {
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, recurringRules: nextRules };
+      setRecurringRules(nextRules);
+      queueCloudMutation({
+        type: "UPSERT_RECURRING_RULES_BATCH",
+        payload: updatedBatch,
+      });
+    }
 
     if (evalResult.toPost.length === 1 && createdTxs[0]) {
       const single = evalResult.toPost[0];
@@ -4004,8 +4212,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     };
   }, [
     isLoaded,
-    recurringRules,
-    transactions,
+    hasCompletedInitialCloudSync,
     addTransactionsBatch,
     queueCloudMutation,
     scheduleUndoAutoDismiss,
@@ -4013,8 +4220,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!isLoaded) return;
+    if (isSupabaseConfigured && household && !hasCompletedInitialCloudSync) return;
     runAutoPostForDueRules();
-  }, [isLoaded, runAutoPostForDueRules]);
+  }, [isLoaded, household, hasCompletedInitialCloudSync, runAutoPostForDueRules]);
 
   const recurringHistorySuggestions = useMemo(() => {
     const categoryNameMap = new Map(categories.map((c) => [c.id, c.name]));
@@ -4080,25 +4288,25 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       updater: (prev: GoldPortfolioState) => GoldPortfolioState,
       options?: { recordSnapshot?: boolean }
     ) => {
-      setGoldPortfolio((prev) => {
-        const nowIso = new Date().toISOString();
-        const draft: GoldPortfolioState = {
-          ...updater(prev),
-          updatedAt: nowIso,
-        };
-        const shouldSnap = options?.recordSnapshot !== false;
-        const next: GoldPortfolioState = shouldSnap
-          ? {
-              ...draft,
-              priceHistory: upsertGoldPriceSnapshot(
-                draft.priceHistory,
-                createGoldPriceSnapshot(draft, nowIso)
-              ),
-            }
-          : draft;
-        queueCloudMutation({ type: "UPSERT_GOLD_PORTFOLIO", payload: next });
-        return next;
-      });
+      const prev = stateSnapshotRef.current.goldPortfolio;
+      const nowIso = new Date().toISOString();
+      const draft: GoldPortfolioState = {
+        ...updater(prev),
+        updatedAt: nowIso,
+      };
+      const shouldSnap = options?.recordSnapshot !== false;
+      const next: GoldPortfolioState = shouldSnap
+        ? {
+            ...draft,
+            priceHistory: upsertGoldPriceSnapshot(
+              draft.priceHistory,
+              createGoldPriceSnapshot(draft, nowIso)
+            ),
+          }
+        : draft;
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, goldPortfolio: next };
+      setGoldPortfolio(next);
+      queueCloudMutation({ type: "UPSERT_GOLD_PORTFOLIO", payload: next });
     },
     [queueCloudMutation]
   );
@@ -4549,7 +4757,17 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         const qs = params.toString();
         const res = await fetch(`/api/gold/reference-prices${qs ? `?${qs}` : ""}`);
         if (!res.ok) {
-          return { ok: false, error: "Không thể lấy giá tham khảo từ máy chủ." };
+          const errBody = (await res.json().catch(() => null)) as {
+            error?: string;
+            message?: string;
+          } | null;
+          return {
+            ok: false,
+            error:
+              errBody?.error ||
+              errBody?.message ||
+              `Không thể lấy giá tham khảo từ máy chủ (HTTP ${res.status}).`,
+          };
         }
         const data = (await res.json()) as {
           mode?: string;
@@ -4633,18 +4851,21 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       updater: (prev: InteriorStudioState) => InteriorStudioState,
       options?: { skipUndoHistory?: boolean }
     ) => {
-      setInteriorStudio((prev) => {
-        if (!options?.skipUndoHistory) {
-          setInteriorUndoStack((stack) => [...stack.slice(-24), prev]);
-          setInteriorRedoStack([]);
-        }
-        const next: InteriorStudioState = {
-          ...updater(prev),
-          updatedAt: new Date().toISOString(),
-        };
-        queueCloudMutation({ type: "UPSERT_INTERIOR_STUDIO", payload: next });
-        return next;
-      });
+      const prev = stateSnapshotRef.current.interiorStudio;
+      if (!options?.skipUndoHistory) {
+        const nextUndo = [...interiorUndoStackRef.current.slice(-24), prev];
+        interiorUndoStackRef.current = nextUndo;
+        interiorRedoStackRef.current = [];
+        setInteriorUndoStack(nextUndo);
+        setInteriorRedoStack([]);
+      }
+      const next: InteriorStudioState = {
+        ...updater(prev),
+        updatedAt: new Date().toISOString(),
+      };
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, interiorStudio: next };
+      setInteriorStudio(next);
+      queueCloudMutation({ type: "UPSERT_INTERIOR_STUDIO", payload: next });
     },
     [queueCloudMutation]
   );
@@ -4938,6 +5159,31 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [updateInteriorState]
   );
 
+  const addInteriorExtraBoqItemsBatch = useCallback(
+    (items: Omit<InteriorExtraBoqItem, "id">[]): InteriorExtraBoqItem[] => {
+      if (items.length === 0) return [];
+      const baseTs = Date.now();
+      const createdList: InteriorExtraBoqItem[] = items.map((item, idx) => ({
+        ...item,
+        id: `boq_extra_${baseTs}_${idx}_${Math.floor(Math.random() * 1000)}`,
+      }));
+      updateInteriorState((prev) => ({
+        ...prev,
+        scenarios: prev.scenarios.map((sc) =>
+          sc.id === prev.activeScenarioId
+            ? {
+                ...sc,
+                extraBoqItems: [...sc.extraBoqItems, ...createdList],
+                updatedAt: new Date().toISOString(),
+              }
+            : sc
+        ),
+      }));
+      return createdList;
+    },
+    [updateInteriorState]
+  );
+
   const updateInteriorExtraBoqItem = useCallback(
     (id: string, patch: Partial<InteriorExtraBoqItem>) => {
       updateInteriorState((prev) => ({
@@ -4975,6 +5221,21 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     },
     [updateInteriorState]
   );
+
+  const showAllHiddenInteriorItems = useCallback(() => {
+    updateInteriorState((prev) => ({
+      ...prev,
+      scenarios: prev.scenarios.map((sc) =>
+        sc.id === prev.activeScenarioId
+          ? {
+              ...sc,
+              items: sc.items.map((it) => (it.isHidden ? { ...it, isHidden: false } : it)),
+              updatedAt: new Date().toISOString(),
+            }
+          : sc
+      ),
+    }));
+  }, [updateInteriorState]);
 
   const updateBoqItemStatus = useCallback(
     (origin: "3D_ITEM" | "EXTRA_LINE", id: string, status: InteriorProcurementStatus) => {
@@ -5393,7 +5654,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   );
 
   const commitInteriorUndoSnapshot = useCallback((snapshot: InteriorStudioState) => {
-    setInteriorUndoStack((stack) => [...stack.slice(-24), snapshot]);
+    const nextUndo = [...interiorUndoStackRef.current.slice(-24), snapshot];
+    interiorUndoStackRef.current = nextUndo;
+    interiorRedoStackRef.current = [];
+    setInteriorUndoStack(nextUndo);
     setInteriorRedoStack([]);
   }, []);
 
@@ -5524,26 +5788,38 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   );
 
   const undoInteriorChange = useCallback(() => {
-    setInteriorUndoStack((stack) => {
-      if (stack.length === 0) return stack;
-      const previous = stack[stack.length - 1];
-      setInteriorRedoStack((redo) => [...redo.slice(-24), interiorStudio]);
-      setInteriorStudio(previous);
-      queueCloudMutation({ type: "UPSERT_INTERIOR_STUDIO", payload: previous });
-      return stack.slice(0, -1);
-    });
-  }, [interiorStudio, queueCloudMutation]);
+    const currentStack = interiorUndoStackRef.current;
+    if (currentStack.length === 0) return;
+    const previous = currentStack[currentStack.length - 1];
+    const nextUndo = currentStack.slice(0, -1);
+    const nextRedo = [...interiorRedoStackRef.current.slice(-24), stateSnapshotRef.current.interiorStudio];
+
+    interiorUndoStackRef.current = nextUndo;
+    interiorRedoStackRef.current = nextRedo;
+    stateSnapshotRef.current = { ...stateSnapshotRef.current, interiorStudio: previous };
+
+    setInteriorUndoStack(nextUndo);
+    setInteriorRedoStack(nextRedo);
+    setInteriorStudio(previous);
+    queueCloudMutation({ type: "UPSERT_INTERIOR_STUDIO", payload: previous });
+  }, [queueCloudMutation]);
 
   const redoInteriorChange = useCallback(() => {
-    setInteriorRedoStack((stack) => {
-      if (stack.length === 0) return stack;
-      const next = stack[stack.length - 1];
-      setInteriorUndoStack((undo) => [...undo.slice(-24), interiorStudio]);
-      setInteriorStudio(next);
-      queueCloudMutation({ type: "UPSERT_INTERIOR_STUDIO", payload: next });
-      return stack.slice(0, -1);
-    });
-  }, [interiorStudio, queueCloudMutation]);
+    const currentRedo = interiorRedoStackRef.current;
+    if (currentRedo.length === 0) return;
+    const next = currentRedo[currentRedo.length - 1];
+    const nextRedo = currentRedo.slice(0, -1);
+    const nextUndo = [...interiorUndoStackRef.current.slice(-24), stateSnapshotRef.current.interiorStudio];
+
+    interiorRedoStackRef.current = nextRedo;
+    interiorUndoStackRef.current = nextUndo;
+    stateSnapshotRef.current = { ...stateSnapshotRef.current, interiorStudio: next };
+
+    setInteriorRedoStack(nextRedo);
+    setInteriorUndoStack(nextUndo);
+    setInteriorStudio(next);
+    queueCloudMutation({ type: "UPSERT_INTERIOR_STUDIO", payload: next });
+  }, [queueCloudMutation]);
 
   const updateInteriorTargetHandoverDate = useCallback(
     (targetHandoverDate: string) => {
@@ -5561,6 +5837,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const resetInteriorStudio = useCallback(() => {
     const fresh = createDefaultInteriorStudio();
+    interiorUndoStackRef.current = [];
+    interiorRedoStackRef.current = [];
+    stateSnapshotRef.current = { ...stateSnapshotRef.current, interiorStudio: fresh };
     setInteriorUndoStack([]);
     setInteriorRedoStack([]);
     setInteriorStudio(fresh);
@@ -5569,6 +5848,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const resetToMockData = useCallback(() => {
     const empty = createEmptyAppState();
+    stateSnapshotRef.current = empty;
+    interiorUndoStackRef.current = [];
+    interiorRedoStackRef.current = [];
     setCategories(empty.categories);
     setAccounts(empty.accounts);
     setTransactions(empty.transactions);
@@ -5590,7 +5872,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
     if (isSupabaseConfigured && householdRef.current) {
       ignoreRealtimeUntilRef.current = Date.now() + 3000;
-      void supabaseService.pushFullState(householdRef.current.id, empty);
+      void supabaseService.pushFullState(householdRef.current.id, empty).catch((err) => {
+        setCloudError(err instanceof Error ? err.message : "Không thể đồng bộ dữ liệu lên Cloud.");
+      });
     }
   }, []);
 
@@ -5641,6 +5925,13 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     async (file: File): Promise<{ success: boolean; error?: string }> => {
       const res = await importDataFromJsonV3(file);
       if (res.success && res.data) {
+        stateSnapshotRef.current = {
+          ...res.data,
+          recurringRules: res.data.recurringRules || [],
+          savingsChallenges: res.data.savingsChallenges || [],
+          goldPortfolio: res.data.goldPortfolio || createDefaultGoldPortfolio(),
+          interiorStudio: res.data.interiorStudio || createDefaultInteriorStudio(),
+        };
         setCategories(res.data.categories);
         setAccounts(res.data.accounts);
         setTransactions(res.data.transactions);
@@ -5658,7 +5949,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
         if (isSupabaseConfigured && householdRef.current) {
           ignoreRealtimeUntilRef.current = Date.now() + 3000;
-          void supabaseService.pushFullState(householdRef.current.id, res.data);
+          void supabaseService.pushFullState(householdRef.current.id, res.data).catch((err) => {
+            setCloudError(err instanceof Error ? err.message : "Không thể đồng bộ bản sao lưu lên Cloud.");
+          });
         }
 
         return { success: true };
@@ -5763,6 +6056,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       const diff = previewMergeDiff(currentState, incoming);
       const nextState = mergeFinanceData(currentState, incoming, options);
 
+      stateSnapshotRef.current = nextState;
       setCategories(nextState.categories);
       setAccounts(nextState.accounts);
       setTransactions(nextState.transactions);
@@ -5780,7 +6074,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
       if (isSupabaseConfigured && householdRef.current) {
         ignoreRealtimeUntilRef.current = Date.now() + 3000;
-        void supabaseService.pushFullState(householdRef.current.id, nextState);
+        void supabaseService.pushFullState(householdRef.current.id, nextState).catch((err) => {
+          setCloudError(err instanceof Error ? err.message : "Không thể đồng bộ gói dữ liệu lên Cloud.");
+        });
       }
 
       return { success: true, diff };
@@ -5830,7 +6126,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
     const currentBalance = filteredAccounts
       .filter((a) => a.type !== "CREDIT_CARD")
-      .reduce((sum, a) => sum + Math.max(0, a.currentBalance), 0);
+      .reduce((sum, a) => sum + a.currentBalance, 0);
 
     const totalCreditDebt = filteredAccounts
       .filter((a) => a.type === "CREDIT_CARD")
@@ -5847,20 +6143,22 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       })
       .reduce((sum, d) => sum + Math.max(0, d.totalAmount - d.paidAmount), 0);
 
-    const goldBidValuation = goldPortfolio.includeInNetWorth
-      ? computeGoldPortfolioMetrics(goldPortfolio).totalLiquidationValueBid
-      : 0;
+    const goldMetrics = goldPortfolio.includeInNetWorth
+      ? computeGoldPortfolioMetrics(goldPortfolio)
+      : null;
+    const goldBidValuation = goldMetrics ? goldMetrics.totalLiquidationValueBid : 0;
+    const hasGoldVaultHoldings = Boolean(goldMetrics && goldMetrics.totalRemainingChi > 0.0001);
 
     const totalInvested =
       investments
-        .filter((i) => i.status === "ACTIVE")
+        .filter((i) => i.status === "ACTIVE" && (!hasGoldVaultHoldings || i.type !== "GOLD"))
         .filter((i) => {
           if (activePerspective === "ALL") return true;
           if (activePerspective === "HUSBAND") return i.memberId === "HUSBAND" || i.memberId === "SHARED";
           if (activePerspective === "WIFE") return i.memberId === "WIFE" || i.memberId === "SHARED";
           return true;
         })
-        .reduce((sum, i) => sum + (i.currentValue || i.amount), 0) +
+        .reduce((sum, i) => sum + (i.currentValue ?? i.amount), 0) +
       (activePerspective === "ALL" ? goldBidValuation : 0);
 
     const netWorth = currentBalance + totalInvested - totalDebt - totalCreditDebt;
@@ -5881,23 +6179,23 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         if (tx.memberId === "HUSBAND") husbandIncome += tx.amount;
         if (tx.memberId === "WIFE") wifeIncome += tx.amount;
 
-        if (activePerspective === "ALL") monthlyIncome += tx.amount;
-        else if (activePerspective === "HUSBAND" && tx.memberId === "HUSBAND") monthlyIncome += tx.amount;
-        else if (activePerspective === "WIFE" && tx.memberId === "WIFE") monthlyIncome += tx.amount;
+        if (matchesPerspectiveMember(tx.memberId, activePerspective)) {
+          monthlyIncome += tx.amount;
+        }
       } else if (tx.type === "EXPENSE") {
         if (tx.memberId === "HUSBAND") husbandExpense += tx.amount;
         if (tx.memberId === "WIFE") wifeExpense += tx.amount;
         if (tx.scope === "FAMILY") familySharedExpense += tx.amount;
 
-        if (activePerspective === "ALL") monthlyExpense += tx.amount;
-        else if (activePerspective === "HUSBAND" && tx.memberId === "HUSBAND") monthlyExpense += tx.amount;
-        else if (activePerspective === "WIFE" && tx.memberId === "WIFE") monthlyExpense += tx.amount;
+        if (matchesPerspectiveMember(tx.memberId, activePerspective)) {
+          monthlyExpense += tx.amount;
+        }
       }
     }
 
     const savingsAmount = monthlyIncome - monthlyExpense;
     const savingsRate =
-      monthlyIncome > 0 ? Math.max(0, Math.round((savingsAmount / monthlyIncome) * 100)) : 0;
+      monthlyIncome > 0 ? Math.round((savingsAmount / monthlyIncome) * 100) : 0;
 
     return {
       currentBalance,
@@ -5925,8 +6223,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     const categorySpentMap = new Map<string, number>();
     for (const tx of transactions) {
       if (tx.type === "EXPENSE" && tx.date.startsWith(monthKey)) {
-        if (activePerspective === "HUSBAND" && tx.memberId !== "HUSBAND") continue;
-        if (activePerspective === "WIFE" && tx.memberId !== "WIFE") continue;
+        if (!matchesPerspectiveMember(tx.memberId, activePerspective)) continue;
 
         const cur = categorySpentMap.get(tx.categoryId) || 0;
         categorySpentMap.set(tx.categoryId, cur + tx.amount);
@@ -5999,8 +6296,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         )
           return false;
 
-        if (activePerspective === "HUSBAND" && tx.memberId !== "HUSBAND") return false;
-        if (activePerspective === "WIFE" && tx.memberId !== "WIFE") return false;
+        if (!matchesPerspectiveMember(tx.memberId, activePerspective)) return false;
 
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase().trim();
@@ -6039,8 +6335,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     for (const tx of transactions) {
       if (tx.type !== "EXPENSE") continue;
       if (selectedMonth !== "ALL" && !tx.date.startsWith(selectedMonth)) continue;
-      if (activePerspective === "HUSBAND" && tx.memberId !== "HUSBAND") continue;
-      if (activePerspective === "WIFE" && tx.memberId !== "WIFE") continue;
+      if (!matchesPerspectiveMember(tx.memberId, activePerspective)) continue;
 
       const current = expenseMap.get(tx.categoryId) || 0;
       expenseMap.set(tx.categoryId, current + tx.amount);
@@ -6079,8 +6374,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     for (const tx of transactions) {
       const m = tx.date.substring(0, 7);
       if (map.has(m)) {
-        if (activePerspective === "HUSBAND" && tx.memberId !== "HUSBAND") continue;
-        if (activePerspective === "WIFE" && tx.memberId !== "WIFE") continue;
+        if (!matchesPerspectiveMember(tx.memberId, activePerspective)) continue;
 
         const item = map.get(m)!;
         if (tx.type === "INCOME") item.income += tx.amount;
@@ -6388,18 +6682,17 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       if (entry.transactionId) {
         deleteTransaction(entry.transactionId);
       }
-      setRecurringRules((prev) => {
-        let updated: RecurringRule | undefined;
-        const next = prev.map((r) => {
-          if (r.id !== entry.ruleId) return r;
-          updated = { ...r, lastAppliedMonth: entry.previousLastAppliedMonth };
-          return updated;
-        });
-        if (updated) {
-          queueCloudMutation({ type: "UPSERT_RECURRING_RULE", payload: updated });
-        }
-        return next;
+      let updatedRule: RecurringRule | undefined;
+      const nextRules = stateSnapshotRef.current.recurringRules.map((r) => {
+        if (r.id !== entry.ruleId) return r;
+        updatedRule = { ...r, lastAppliedMonth: entry.previousLastAppliedMonth };
+        return updatedRule;
       });
+      if (updatedRule) {
+        stateSnapshotRef.current = { ...stateSnapshotRef.current, recurringRules: nextRules };
+        setRecurringRules(nextRules);
+        queueCloudMutation({ type: "UPSERT_RECURRING_RULE", payload: updatedRule });
+      }
       dismissQuickRecordUndo();
       return true;
     }
@@ -6774,8 +7067,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     relinkCustomGlbItem,
     deleteInteriorFurnitureItem,
     addInteriorExtraBoqItem,
+    addInteriorExtraBoqItemsBatch,
     updateInteriorExtraBoqItem,
     deleteInteriorExtraBoqItem,
+    showAllHiddenInteriorItems,
     updateBoqItemStatus,
     recordBoqPaymentToFinance,
     deleteBoqPaymentRecord,

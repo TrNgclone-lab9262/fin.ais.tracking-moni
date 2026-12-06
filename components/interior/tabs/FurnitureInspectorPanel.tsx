@@ -92,6 +92,7 @@ export function FurnitureInspectorPanel({
   const [glbMissingOnDevice, setGlbMissingOnDevice] = useState<boolean>(false);
   const [relinkingGlb, setRelinkingGlb] = useState<boolean>(false);
   const [relinkError, setRelinkError] = useState<string | null>(null);
+  const [relinkCloudWarning, setRelinkCloudWarning] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -114,11 +115,17 @@ export function FurnitureInspectorPanel({
     if (!file || !onRelinkCustomGlb) return;
     setRelinkingGlb(true);
     setRelinkError(null);
+    setRelinkCloudWarning(null);
     try {
       const saved = await saveCustomGlbFile(file);
       if (!saved.ok || !saved.id) {
         setRelinkError(saved.error || "Không thể nạp lại file .GLB.");
         return;
+      }
+      if (saved.cloudSynced === false && saved.cloudError) {
+        setRelinkCloudWarning(
+          `Đã nạp file cục bộ nhưng chưa đồng bộ Cloud: ${saved.cloudError}`
+        );
       }
       onRelinkCustomGlb(item.id, saved.id, saved.fileName || file.name);
       setGlbMissingOnDevice(false);
@@ -212,6 +219,23 @@ export function FurnitureInspectorPanel({
               </button>
             </>
           )}
+        </div>
+      )}
+
+      {relinkCloudWarning && (
+        <div
+          role="status"
+          className="px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-[11px] font-semibold text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2"
+        >
+          <span>{relinkCloudWarning}</span>
+          <button
+            type="button"
+            onClick={() => setRelinkCloudWarning(null)}
+            aria-label="Đóng cảnh báo đồng bộ GLB"
+            className="p-0.5 cursor-pointer"
+          >
+            <X className="w-3 h-3" />
+          </button>
         </div>
       )}
 

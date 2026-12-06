@@ -11,7 +11,11 @@ import {
   GoldStorageLocation,
 } from "@/types/finance";
 import { GOLD_CATEGORY_META, GOLD_STORAGE_LABELS } from "@/lib/goldEngine";
-import { postAiJson } from "@/lib/aiFetch";
+import {
+  assertAiUploadFileSize,
+  postAiJson,
+  resolveSupportedAiMimeType,
+} from "@/lib/aiFetch";
 import {
   BRAND_SUGGESTIONS,
   GOLD_CATEGORIES,
@@ -66,6 +70,7 @@ export function GoldLotModal({
     type: "success" | "warning" | "error";
     message: string;
   } | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -104,6 +109,7 @@ export function GoldLotModal({
       setLotLinkAccountId("");
     }
     setScanStatus(null);
+    setFormError(null);
     setIsScanningInvoice(false);
   }, [open, editingLot, goldPortfolio.quotes]);
 
@@ -151,6 +157,8 @@ export function GoldLotModal({
     setIsScanningInvoice(true);
     setScanStatus(null);
     try {
+      assertAiUploadFileSize(file);
+      resolveSupportedAiMimeType(file, false);
       const { base64, mimeType } = await compressImageToJpegBase64(file);
       const res = await postAiJson("/api/ai/scan-gold-invoice", {
         imageBase64: base64,
@@ -159,10 +167,20 @@ export function GoldLotModal({
 
       if (!res.ok) {
         const errPayload = (await res.json().catch(() => ({}))) as {
+          code?: string;
           message?: string;
           error?: string;
         };
-        throw new Error(errPayload.message || errPayload.error || `HTTP ${res.status}`);
+        if (errPayload.code === "AI_NOT_CONFIGURED") {
+          setScanStatus({
+            type: "warning",
+            message:
+              errPayload.message ||
+              "Chưa cấu hình GEMINI_API_KEY trên server — vui lòng nhập tay thông tin hóa đơn bên dưới.",
+          });
+          return;
+        }
+        throw new Error(errPayload.message || errPayload.error || `Lỗi máy chủ (${res.status})`);
       }
 
       const payload = (await res.json()) as {
@@ -222,10 +240,13 @@ export function GoldLotModal({
         type: "success",
         message: `Đã tự động điền từ hóa đơn vàng (độ tin cậy ~${pct}%). Vui lòng kiểm tra lại số chỉ, đơn giá & số seri trước khi lưu.`,
       });
-    } catch {
+    } catch (err) {
       setScanStatus({
         type: "error",
-        message: "Lỗi kết nối khi quét hóa đơn vàng. Bạn vẫn có thể nhập thủ công bình thường.",
+        message:
+          err instanceof Error
+            ? err.message
+            : "Lỗi kết nối khi quét hóa đơn vàng. Bạn vẫn có thể nhập thủ công bình thường.",
       });
     } finally {
       setIsScanningInvoice(false);
@@ -238,8 +259,10 @@ export function GoldLotModal({
     const buyPrice = Number(lotBuyPriceInput);
     const makingFee = Math.max(0, Number(lotMakingFeeInput) || 0);
     if (!Number.isFinite(rawQty) || rawQty <= 0 || !Number.isFinite(buyPrice) || buyPrice <= 0) {
+      setFormError("Số lượng và giá mua mỗi chỉ phải lớn hơn 0.");
       return;
     }
+    setFormError(null);
 
     const quantityChi = Math.round((lotUnit === "LUONG" ? rawQty * 10 : rawQty) * 1000) / 1000;
     const cleanBrand = lotBrand.trim() || GOLD_CATEGORY_META[lotCategory].defaultBrand;
@@ -326,6 +349,11 @@ export function GoldLotModal({
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
+          {formError && (
+            <p role="alert" className="text-xs font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-lg px-3 py-2">
+              {formError}
+            </p>
+          )}
           {/* AI Gold Invoice Scanner */}
           <div className="p-3 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/70 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">

@@ -44,6 +44,7 @@ const ActiveTaskContext = createContext<ActiveTaskContextValue>(FALLBACK_VALUE);
 
 export function ActiveTaskProvider({ children }: { children: React.ReactNode }) {
   const [tasks, setTasks] = useState<LiveTaskEntry[]>([]);
+  const tasksRef = useRef<LiveTaskEntry[]>([]);
   const [completionFlash, setCompletionFlash] = useState<CompletionFlash | null>(null);
   const flashTimerRef = useRef<number | null>(null);
 
@@ -61,19 +62,20 @@ export function ActiveTaskProvider({ children }: { children: React.ReactNode }) 
       flashTimerRef.current = null;
     }
     setCompletionFlash(null);
-    setTasks((prev) => {
-      const filtered = prev.filter((t) => t.id !== id);
-      return [...filtered, { id, label, tone, startedAt: Date.now() }];
-    });
+    const nextTasks = [
+      ...tasksRef.current.filter((t) => t.id !== id),
+      { id, label, tone, startedAt: Date.now() },
+    ];
+    tasksRef.current = nextTasks;
+    setTasks(nextTasks);
   }, []);
 
   const finishTask = useCallback((id: string, completionLabel?: string) => {
-    let resolvedTone: ActiveTaskTone = "neutral";
-    setTasks((prev) => {
-      const found = prev.find((t) => t.id === id);
-      if (found) resolvedTone = found.tone;
-      return prev.filter((t) => t.id !== id);
-    });
+    const found = tasksRef.current.find((t) => t.id === id);
+    const resolvedTone: ActiveTaskTone = found ? found.tone : "neutral";
+    const nextTasks = tasksRef.current.filter((t) => t.id !== id);
+    tasksRef.current = nextTasks;
+    setTasks(nextTasks);
 
     if (completionLabel && typeof window !== "undefined") {
       if (flashTimerRef.current !== null) {

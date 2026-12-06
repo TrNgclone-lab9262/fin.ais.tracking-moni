@@ -131,7 +131,8 @@ export function SkyOneAiToolsPanel() {
     setStrategyLoading(true);
     setStrategyError(null);
     try {
-      const extraCash = Math.max(0, Number(extraCashInput.replace(/[^\d]/g, "")) || 100_000_000);
+      const rawExtra = extraCashInput.replace(/[^\d]/g, "");
+      const extraCash = rawExtra !== "" ? Math.max(0, Number(rawExtra)) : 50_000_000;
       const nextRow = scheduleSummary.nextUnpaidInstallment;
       const monthlyPaymentVnd = Math.round(nextRow?.totalPayment ?? 15_000_000);
       const monthlySurplusVnd = Math.round(summary.monthlyIncome - summary.monthlyExpense);
@@ -156,7 +157,7 @@ export function SkyOneAiToolsPanel() {
         projectName: skyoneLoan.projectName,
         remainingBalanceVnd: Math.round(scheduleSummary.remainingBalance),
         currentInterestRatePct:
-          scheduleSummary.currentApplicableRate || skyoneLoan.fixedInterestRate || 5.5,
+          scheduleSummary.currentApplicableRate ?? skyoneLoan.fixedInterestRate ?? 5.5,
         projectedFloatingRatePct:
           Math.round((skyoneLoan.floatingBaseRate + skyoneLoan.floatingSpread) * 100) / 100,
         remainingMonths: Math.max(0, scheduleSummary.unpaidCount),

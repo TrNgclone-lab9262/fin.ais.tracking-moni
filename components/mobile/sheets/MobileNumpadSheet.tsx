@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Delete,
   AlertCircle,
   Camera,
   Sparkles,
+  Loader2,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { FamilyMember, ExpenseScope, TransactionType } from "@/types/finance";
@@ -31,12 +32,16 @@ export function MobileNumpadSheet({
   const [numericAmount, setNumericAmount] = useState<number>(0);
   const [categoryId, setCategoryId] = useState<string>("");
   const [accountId, setAccountId] = useState<string>("");
+  const [toAccountId, setToAccountId] = useState<string>("");
   const [memberId, setMemberId] = useState<FamilyMember>("HUSBAND");
   const [scope, setScope] = useState<ExpenseScope>("FAMILY");
   const [note, setNote] = useState<string>("");
   const [date, setDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [error, setError] = useState<string | null>(null);
   const [isScannerOpen, setIsScannerOpen] = useState<boolean>(false);
+  const [isParsingAi, setIsParsingAi] = useState<boolean>(false);
+
+  const wasOpenRef = useRef(false);
 
   // Xử lý áp dụng kết quả từ Gemini OCR
   const handleApplyReceipt = (receipt: ParsedReceiptResult) => {
@@ -50,29 +55,53 @@ export function MobileNumpadSheet({
     setNote(combinedNote);
   };
 
-  // Khởi tạo giá trị mặc định theo góc nhìn hiện tại
+  // Chỉ khởi tạo khi sheet chuyển từ đóng sang mở (tránh reset khi accounts sync nền)
   useEffect(() => {
-    if (isOpen) {
-      setType("EXPENSE");
-      setNumericAmount(0);
-      setError(null);
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
 
-      if (activePerspective === "WIFE") {
-        setMemberId("WIFE");
-      } else {
-        setMemberId("HUSBAND");
-      }
+    setType("EXPENSE");
+    setNumericAmount(0);
+    setNote("");
+    setDate(new Date().toISOString().slice(0, 10));
+    setError(null);
 
-      const preferredAccount =
-        activePerspective === "WIFE"
-          ? accounts.find((a) => a.owner === "WIFE") || accounts[0]
-          : accounts.find((a) => a.owner === "HUSBAND") || accounts[0];
+    const defMember: FamilyMember = activePerspective === "WIFE" ? "WIFE" : "HUSBAND";
+    setMemberId(defMember);
 
-      if (preferredAccount) {
-        setAccountId(preferredAccount.id);
-      }
+    const preferredAccount =
+      activePerspective === "WIFE"
+        ? accounts.find((a) => a.owner === "WIFE") || accounts[0]
+        : accounts.find((a) => a.owner === "HUSBAND") || accounts[0];
+
+    if (preferredAccount) {
+      setAccountId(preferredAccount.id);
+      const second = accounts.find((a) => a.id !== preferredAccount.id);
+      setToAccountId(second ? second.id : "");
+    } else {
+      setAccountId("");
+      setToAccountId("");
     }
   }, [isOpen, activePerspective, accounts]);
+
+  // Chỉ đối chiếu lại ví nếu ví đang chọn bị xóa hoặc chưa có
+  useEffect(() => {
+    if (!isOpen || accounts.length === 0) return;
+    const validSrc = accounts.some((a) => a.id === accountId) ? accountId : accounts[0].id;
+    if (validSrc !== accountId) {
+      setAccountId(validSrc);
+    }
+    if (!toAccountId || toAccountId === validSrc || !accounts.some((a) => a.id === toAccountId)) {
+      const other = accounts.find((a) => a.id !== validSrc);
+      if (other && other.id !== toAccountId) {
+        setToAccountId(other.id);
+      }
+    }
+  }, [isOpen, accounts, accountId, toAccountId]);
 
   // Tự động gán category đầu tiên theo type
   const availableCategories = categories.filter((c) => c.type === type && !c.isHidden);
@@ -134,13 +163,27 @@ export function MobileNumpadSheet({
       return;
     }
 
+    const resolvedAccId = accountId || accounts[0]?.id;
+    if (!resolvedAccId) {
+      haptic.error();
+      setError("Vui lòng tạo ví/tài khoản trước khi ghi giao dịch.");
+      return;
+    }
+
+    if (type === "TRANSFER" && (!toAccountId || toAccountId === resolvedAccId)) {
+      haptic.error();
+      setError("Vui lòng chọn ví đích khác ví nguồn để chuyển khoản.");
+      return;
+    }
+
     try {
       addTransaction({
         amount: numericAmount,
         date: date || new Date().toISOString().split("T")[0],
         type,
-        categoryId: categoryId || "cat_expense_food",
-        accountId: accountId || accounts[0]?.id || "acc_husband_vietinbank",
+        categoryId: type === "TRANSFER" ? "cat_expense_other" : categoryId || "cat_expense_food",
+        accountId: resolvedAccId,
+        toAccountId: type === "TRANSFER" ? toAccountId : undefined,
         memberId,
         scope,
         note: note.trim() || undefined,
@@ -217,37 +260,50 @@ export function MobileNumpadSheet({
         )}
 
         {/* Member & Scope Chooser */}
-        <div className="grid grid-cols-3 gap-1.5 text-xs">
+        <div className="grid grid-cols-4 gap-1.5 text-xs">
           <button
             type="button"
             onClick={() => setMemberId("HUSBAND")}
-            className={`py-1.5 rounded-lg font-bold border transition-all flex items-center justify-center gap-1 cursor-pointer ${
+            className={`py-1.5 px-1 rounded-lg font-bold border transition-all flex items-center justify-center gap-1 truncate cursor-pointer ${
               memberId === "HUSBAND"
                 ? "bg-blue-50 dark:bg-blue-500/15 border-blue-600 text-blue-700 dark:text-blue-300"
                 : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
             }`}
           >
             <span>👨</span>
-            <span>{settings.husbandName}</span>
+            <span className="truncate">{settings.husbandName}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setMemberId("WIFE")}
-            className={`py-1.5 rounded-lg font-bold border transition-all flex items-center justify-center gap-1 cursor-pointer ${
+            className={`py-1.5 px-1 rounded-lg font-bold border transition-all flex items-center justify-center gap-1 truncate cursor-pointer ${
               memberId === "WIFE"
                 ? "bg-rose-50 dark:bg-rose-500/15 border-rose-500 text-rose-700 dark:text-rose-300"
                 : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
             }`}
           >
             <span>👩</span>
-            <span>{settings.wifeName}</span>
+            <span className="truncate">{settings.wifeName}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMemberId("SHARED")}
+            className={`py-1.5 px-1 rounded-lg font-bold border transition-all flex items-center justify-center gap-1 truncate cursor-pointer ${
+              memberId === "SHARED"
+                ? "bg-amber-50 dark:bg-amber-500/15 border-amber-500 text-amber-700 dark:text-amber-300"
+                : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            <span>🏡</span>
+            <span className="truncate">Chung</span>
           </button>
 
           <button
             type="button"
             onClick={() => setScope(scope === "FAMILY" ? "PERSONAL" : "FAMILY")}
-            className={`py-1.5 rounded-lg font-bold border transition-all flex items-center justify-center gap-1 cursor-pointer ${
+            className={`py-1.5 px-1 rounded-lg font-bold border transition-all flex items-center justify-center gap-1 truncate cursor-pointer ${
               scope === "FAMILY"
                 ? "bg-emerald-50 dark:bg-emerald-500/15 border-emerald-600 text-emerald-700 dark:text-emerald-300"
                 : "bg-purple-50 dark:bg-purple-500/15 border-purple-500 text-purple-700 dark:text-purple-300"
@@ -308,7 +364,7 @@ export function MobileNumpadSheet({
           </div>
         </div>
 
-        {/* Account & Category Quick Row */}
+        {/* Account & Category (or ToAccount) Quick Row */}
         <div className="grid grid-cols-2 gap-2 text-xs">
           <div>
             <select
@@ -325,17 +381,34 @@ export function MobileNumpadSheet({
           </div>
 
           <div>
-            <select
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 font-bold text-slate-800 dark:text-slate-100 text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none cursor-pointer"
-            >
-              {availableCategories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.icon || "🏷️"} {c.name}
-                </option>
-              ))}
-            </select>
+            {type === "TRANSFER" ? (
+              <select
+                value={toAccountId}
+                onChange={(e) => setToAccountId(e.target.value)}
+                aria-label="Đến tài khoản"
+                className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 font-bold text-slate-800 dark:text-slate-100 text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none cursor-pointer"
+              >
+                {accounts
+                  .filter((a) => a.id !== accountId)
+                  .map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      → {acc.name}
+                    </option>
+                  ))}
+              </select>
+            ) : (
+              <select
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 font-bold text-slate-800 dark:text-slate-100 text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none cursor-pointer"
+              >
+                {availableCategories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.icon || "🏷️"} {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
         </div>
 
@@ -350,22 +423,38 @@ export function MobileNumpadSheet({
           />
           <button
             type="button"
+            disabled={isParsingAi || !note.trim()}
             onClick={async () => {
               if (!note.trim()) return;
-              const list = await parseNaturalLanguageTransactions(note, accounts, categories, memberId);
-              if (list.length > 0) {
-                const first = list[0];
-                setType(first.type);
-                setNumericAmount(first.amount);
-                setCategoryId(first.categoryId);
-                setAccountId(first.accountId);
-                setMemberId(first.memberId);
-                setScope(first.scope);
+              setIsParsingAi(true);
+              setError(null);
+              try {
+                const list = await parseNaturalLanguageTransactions(note, accounts, categories, memberId);
+                if (list.length > 0) {
+                  const first = list[0];
+                  setType(first.type);
+                  setNumericAmount(first.amount);
+                  setCategoryId(first.categoryId);
+                  setAccountId(first.accountId);
+                  setMemberId(first.memberId);
+                  setScope(first.scope);
+                } else {
+                  setError("Chưa nhận diện được số tiền từ câu nhập. VD: 'Cafe 55k bằng ACB'");
+                }
+              } catch (err) {
+                haptic.error();
+                setError(
+                  err instanceof Error
+                    ? err.message
+                    : "Không thể phân tích câu giao dịch bằng AI lúc này."
+                );
+              } finally {
+                setIsParsingAi(false);
               }
             }}
-            className="px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+            className="px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            {isParsingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
             <span>AI</span>
           </button>
         </div>

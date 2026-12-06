@@ -146,6 +146,7 @@ export function HandoverChecklistTab() {
   const [photoMap, setPhotoMap] = useState<Record<string, string | null>>({});
   const [uploadingPhotoItemId, setUploadingPhotoItemId] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [cloudWarning, setCloudWarning] = useState<string | null>(null);
   const [lightboxPhoto, setLightboxPhoto] = useState<{ src: string; title: string } | null>(null);
   const photoInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
@@ -211,11 +212,17 @@ export function HandoverChecklistTab() {
     if (!file) return;
     setUploadingPhotoItemId(itemId);
     setPhotoError(null);
+    setCloudWarning(null);
     try {
       const saved = await saveSnagPhoto(file);
       if (!saved.ok || !saved.key || !saved.dataUrl) {
         setPhotoError(saved.error || "Không thể nén và lưu ảnh hiện trường.");
         return;
+      }
+      if (saved.cloudSynced === false && saved.cloudError) {
+        setCloudWarning(
+          `Ảnh đã lưu cục bộ trên máy này nhưng chưa đồng bộ Cloud: ${saved.cloudError}`
+        );
       }
       // Remove previous local photo if replacing
       const existing = interiorStudio.handoverChecklist.find((i) => i.id === itemId);
@@ -417,6 +424,26 @@ export function HandoverChecklistTab() {
               onClick={() => setPhotoError(null)}
               className="p-0.5 cursor-pointer"
               aria-label="Đóng thông báo lỗi ảnh"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {cloudWarning && (
+          <div
+            role="status"
+            className="px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs font-bold text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2"
+          >
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>{cloudWarning}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCloudWarning(null)}
+              className="p-0.5 cursor-pointer"
+              aria-label="Đóng cảnh báo đồng bộ ảnh"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -854,6 +881,8 @@ export function HandoverChecklistTab() {
         onCancel={() => setConfirmResetOpen(false)}
         onConfirm={() => {
           resetInteriorStudio();
+          setPhotoError(null);
+          setCloudWarning(null);
           setConfirmResetOpen(false);
         }}
       />

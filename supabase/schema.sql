@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS public.categories (
   color text NOT NULL,
   icon text,
   is_default boolean NOT NULL DEFAULT false,
+  is_hidden boolean NOT NULL DEFAULT false,
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (household_id, id)
 );
@@ -204,8 +205,26 @@ CREATE TABLE IF NOT EXISTS public.recurring_rules (
   scope text NOT NULL CHECK (scope IN ('FAMILY', 'PERSONAL')),
   day_of_month int NOT NULL,
   is_active boolean NOT NULL DEFAULT true,
+  auto_post boolean NOT NULL DEFAULT false,
   last_applied_month text,
+  last_skipped_duplicate_month text,
   note text,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (household_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS public.savings_challenges (
+  household_id uuid NOT NULL REFERENCES public.households(id) ON DELETE CASCADE,
+  id text NOT NULL,
+  name text NOT NULL,
+  month text NOT NULL,
+  target_amount numeric NOT NULL,
+  manual_saved_amount numeric NOT NULL DEFAULT 0,
+  tracking_mode text NOT NULL CHECK (tracking_mode IN ('AUTO_SURPLUS', 'MANUAL')),
+  color text NOT NULL,
+  member_id text DEFAULT 'SHARED',
+  icon text,
+  created_at text NOT NULL DEFAULT (now()::text),
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (household_id, id)
 );
@@ -230,7 +249,7 @@ CREATE TABLE IF NOT EXISTS public.gold_portfolios (
 
 CREATE TABLE IF NOT EXISTS public.interior_studios (
   household_id uuid NOT NULL REFERENCES public.households(id) ON DELETE CASCADE,
-  id text NOT NULL DEFAULT 'interior_default',
+  id text NOT NULL DEFAULT 'interior_a12a07',
   studio_data jsonb NOT NULL,
   revision bigint NOT NULL DEFAULT 1,
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -255,6 +274,7 @@ CREATE TABLE IF NOT EXISTS public.household_settings (
 ALTER TABLE public.categories ADD COLUMN IF NOT EXISTS household_id uuid REFERENCES public.households(id) ON DELETE CASCADE;
 ALTER TABLE public.categories ADD COLUMN IF NOT EXISTS icon text;
 ALTER TABLE public.categories ADD COLUMN IF NOT EXISTS is_default boolean NOT NULL DEFAULT false;
+ALTER TABLE public.categories ADD COLUMN IF NOT EXISTS is_hidden boolean NOT NULL DEFAULT false;
 ALTER TABLE public.categories ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
 ALTER TABLE public.accounts ADD COLUMN IF NOT EXISTS household_id uuid REFERENCES public.households(id) ON DELETE CASCADE;
@@ -303,9 +323,19 @@ ALTER TABLE public.investments ADD COLUMN IF NOT EXISTS updated_at timestamptz N
 ALTER TABLE public.recurring_rules ADD COLUMN IF NOT EXISTS household_id uuid REFERENCES public.households(id) ON DELETE CASCADE;
 ALTER TABLE public.recurring_rules ADD COLUMN IF NOT EXISTS to_account_id text;
 ALTER TABLE public.recurring_rules ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true;
+ALTER TABLE public.recurring_rules ADD COLUMN IF NOT EXISTS auto_post boolean NOT NULL DEFAULT false;
 ALTER TABLE public.recurring_rules ADD COLUMN IF NOT EXISTS last_applied_month text;
+ALTER TABLE public.recurring_rules ADD COLUMN IF NOT EXISTS last_skipped_duplicate_month text;
 ALTER TABLE public.recurring_rules ADD COLUMN IF NOT EXISTS note text;
 ALTER TABLE public.recurring_rules ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+
+ALTER TABLE public.savings_challenges ADD COLUMN IF NOT EXISTS household_id uuid REFERENCES public.households(id) ON DELETE CASCADE;
+ALTER TABLE public.savings_challenges ADD COLUMN IF NOT EXISTS manual_saved_amount numeric NOT NULL DEFAULT 0;
+ALTER TABLE public.savings_challenges ADD COLUMN IF NOT EXISTS tracking_mode text NOT NULL DEFAULT 'AUTO_SURPLUS';
+ALTER TABLE public.savings_challenges ADD COLUMN IF NOT EXISTS member_id text DEFAULT 'SHARED';
+ALTER TABLE public.savings_challenges ADD COLUMN IF NOT EXISTS icon text;
+ALTER TABLE public.savings_challenges ADD COLUMN IF NOT EXISTS created_at text NOT NULL DEFAULT (now()::text);
+ALTER TABLE public.savings_challenges ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
 ALTER TABLE public.skyone_loans ADD COLUMN IF NOT EXISTS household_id uuid REFERENCES public.households(id) ON DELETE CASCADE;
 ALTER TABLE public.skyone_loans ADD COLUMN IF NOT EXISTS revision bigint NOT NULL DEFAULT 1;
@@ -342,6 +372,7 @@ BEGIN
     'debts',
     'investments',
     'recurring_rules',
+    'savings_challenges',
     'skyone_loans',
     'gold_portfolios',
     'interior_studios',
@@ -370,6 +401,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_savings_goals_hh_id ON public.savings_goals
 CREATE UNIQUE INDEX IF NOT EXISTS uq_debts_hh_id ON public.debts(household_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_investments_hh_id ON public.investments(household_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_recurring_rules_hh_id ON public.recurring_rules(household_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_savings_challenges_hh_id ON public.savings_challenges(household_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_skyone_loans_hh_id ON public.skyone_loans(household_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_gold_portfolios_hh_id ON public.gold_portfolios(household_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_interior_studios_hh_id ON public.interior_studios(household_id, id);
@@ -1061,6 +1093,7 @@ ALTER TABLE public.savings_goals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.debts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.investments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.recurring_rules ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.savings_challenges ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.skyone_loans ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.gold_portfolios ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.interior_studios ENABLE ROW LEVEL SECURITY;
@@ -1150,6 +1183,7 @@ BEGIN
     'debts',
     'investments',
     'recurring_rules',
+    'savings_challenges',
     'skyone_loans',
     'gold_portfolios',
     'interior_studios',
@@ -1183,6 +1217,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   public.debts,
   public.investments,
   public.recurring_rules,
+  public.savings_challenges,
   public.skyone_loans,
   public.gold_portfolios,
   public.interior_studios,
@@ -1241,6 +1276,7 @@ BEGIN
     'debts',
     'investments',
     'recurring_rules',
+    'savings_challenges',
     'skyone_loans',
     'gold_portfolios',
     'interior_studios',

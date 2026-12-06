@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Sliders,
   Plus,
@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { formatVNDMasked, getCurrentMonthKey, getMonthDisplayLabel } from "@/lib/formatters";
-import { shiftMonthKey } from "@/lib/financeEngine";
+import { matchesPerspectiveMember, shiftMonthKey } from "@/lib/financeEngine";
 import {
   evaluateRecurringRuleDueStatus,
   getBudgetWarningStatus,
@@ -82,6 +82,35 @@ export function PlanningView() {
   const [deleteGoalId, setDeleteGoalId] = useState<string | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
   const [recurringFeedback, setRecurringFeedback] = useState<string | null>(null);
+  const [goalFormError, setGoalFormError] = useState<string | null>(null);
+  const [recFormError, setRecFormError] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const recTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      if (recTimerRef.current !== null) window.clearTimeout(recTimerRef.current);
+    };
+  }, []);
+
+  const showCopyFeedback = (msg: string, ms = 3500) => {
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    setCopyFeedback(msg);
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopyFeedback(null);
+      copyTimerRef.current = null;
+    }, ms);
+  };
+
+  const showRecurringFeedback = (msg: string, ms = 3500) => {
+    if (recTimerRef.current !== null) window.clearTimeout(recTimerRef.current);
+    setRecurringFeedback(msg);
+    recTimerRef.current = window.setTimeout(() => {
+      setRecurringFeedback(null);
+      recTimerRef.current = null;
+    }, ms);
+  };
 
   // Goal Form State
   const [editingGoal, setEditingGoal] = useState<SavingsGoal | null>(null);
@@ -143,8 +172,7 @@ export function PlanningView() {
     const map = new Map<string, number>();
     for (const tx of transactions) {
       if (tx.type !== "EXPENSE" || !tx.date.startsWith(activeMonthKey)) continue;
-      if (activePerspective === "HUSBAND" && tx.memberId !== "HUSBAND") continue;
-      if (activePerspective === "WIFE" && tx.memberId !== "WIFE") continue;
+      if (!matchesPerspectiveMember(tx.memberId, activePerspective)) continue;
       map.set(tx.categoryId, (map.get(tx.categoryId) || 0) + tx.amount);
     }
     return map;
@@ -171,11 +199,10 @@ export function PlanningView() {
   const handleCopyPrevMonth = () => {
     const count = copyBudgetsFromMonth(prevMonthKey, activeMonthKey);
     if (count > 0) {
-      setCopyFeedback(`Đã sao chép ${count} hạng mục ngân sách từ ${getMonthDisplayLabel(prevMonthKey)}.`);
+      showCopyFeedback(`Đã sao chép ${count} hạng mục ngân sách từ ${getMonthDisplayLabel(prevMonthKey)}.`);
     } else {
-      setCopyFeedback(`Không có hạng mục mới nào cần sao chép từ ${getMonthDisplayLabel(prevMonthKey)}.`);
+      showCopyFeedback(`Không có hạng mục mới nào cần sao chép từ ${getMonthDisplayLabel(prevMonthKey)}.`);
     }
-    window.setTimeout(() => setCopyFeedback(null), 3500);
   };
 
   const openBatchBudgetModal = () => {
@@ -214,39 +241,37 @@ export function PlanningView() {
 
     setIsBudgetModalOpen(false);
     if (updatedCount > 0 || removedCount > 0) {
-      setCopyFeedback(
+      showCopyFeedback(
         `Đã lưu hạn mức ngân sách cho ${getMonthDisplayLabel(activeMonthKey)} (${updatedCount} cập nhật${
           removedCount > 0 ? `, ${removedCount} đã gỡ` : ""
         }).`
       );
-      window.setTimeout(() => setCopyFeedback(null), 3500);
     }
   };
 
   const handleToggleBrowserNotifications = async () => {
     if (browserNotifEnabled) {
       disableBrowserNotifications();
-      setRecurringFeedback("Đã tắt thông báo đẩy trình duyệt.");
-      window.setTimeout(() => setRecurringFeedback(null), 3000);
+      showRecurringFeedback("Đã tắt thông báo đẩy trình duyệt.", 3000);
       return;
     }
     const granted = await enableBrowserNotifications();
     if (granted) {
-      setRecurringFeedback(
+      showRecurringFeedback(
         "Đã bật thông báo đẩy · Hệ thống tự nhắc trước 3 ngày đến hạn và khi vượt ngưỡng ngân sách."
       );
     } else if (browserNotifStatus === "unsupported") {
-      setRecurringFeedback("Trình duyệt hiện tại không hỗ trợ Notification API.");
+      showRecurringFeedback("Trình duyệt hiện tại không hỗ trợ Notification API.");
     } else {
-      setRecurringFeedback(
+      showRecurringFeedback(
         "Quyền thông báo đang bị chặn. Hãy cấp quyền Notification trong cài đặt trình duyệt."
       );
     }
-    window.setTimeout(() => setRecurringFeedback(null), 3500);
   };
 
   const handleOpenCreateGoal = () => {
     setEditingGoal(null);
+    setGoalFormError(null);
     setGoalName("");
     setGoalTarget("");
     setGoalCurrent("");
@@ -256,6 +281,7 @@ export function PlanningView() {
 
   const handleOpenEditGoal = (goal: SavingsGoal) => {
     setEditingGoal(goal);
+    setGoalFormError(null);
     setGoalName(goal.name);
     setGoalTarget(new Intl.NumberFormat("vi-VN").format(goal.targetAmount));
     setGoalCurrent(new Intl.NumberFormat("vi-VN").format(goal.currentAmount));
@@ -265,10 +291,18 @@ export function PlanningView() {
 
   const handleSaveGoal = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!goalName.trim()) return;
+    if (!goalName.trim()) {
+      setGoalFormError("Vui lòng nhập tên mục tiêu.");
+      return;
+    }
 
     const target = parseFloat(goalTarget.replace(/[^0-9]/g, "")) || 0;
+    if (target <= 0) {
+      setGoalFormError("Số tiền mục tiêu phải lớn hơn 0.");
+      return;
+    }
     const current = parseFloat(goalCurrent.replace(/[^0-9]/g, "")) || 0;
+    setGoalFormError(null);
 
     if (editingGoal) {
       updateGoal(editingGoal.id, {
@@ -334,6 +368,7 @@ export function PlanningView() {
 
   const openCreateRule = () => {
     setEditingRule(null);
+    setRecFormError(null);
     setRecName("");
     setRecAmount("");
     setRecType("EXPENSE");
@@ -355,6 +390,7 @@ export function PlanningView() {
     note: string;
   }) => {
     setEditingRule(null);
+    setRecFormError(null);
     setRecName(tpl.name);
     setRecAmount("");
     setRecType("EXPENSE");
@@ -372,6 +408,7 @@ export function PlanningView() {
 
   const openEditRule = (rule: RecurringRule) => {
     setEditingRule(rule);
+    setRecFormError(null);
     setRecName(rule.name);
     setRecAmount(new Intl.NumberFormat("vi-VN").format(rule.amount));
     setRecType(rule.type);
@@ -387,8 +424,16 @@ export function PlanningView() {
 
   const handleSaveRule = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!recName.trim()) {
+      setRecFormError("Vui lòng nhập tên khoản định kỳ.");
+      return;
+    }
     const amt = parseFloat(recAmount.replace(/[^0-9]/g, "")) || 0;
-    if (!recName.trim() || amt <= 0) return;
+    if (amt <= 0) {
+      setRecFormError("Số tiền định kỳ phải lớn hơn 0.");
+      return;
+    }
+    setRecFormError(null);
     const safeDay = Math.min(28, Math.max(1, parseInt(recDay, 10) || 1));
 
     const payload = {
@@ -819,101 +864,132 @@ export function PlanningView() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {goals.map((g) => {
-              const pct = g.targetAmount > 0 ? Math.min(100, Math.round((g.currentAmount / g.targetAmount) * 100)) : 0;
-              const isDone = pct === 100;
+          {goals.length === 0 ? (
+            <div className="bg-white dark:bg-slate-900 rounded-xl p-10 border border-dashed border-[#DCE4EE] dark:border-slate-700 text-center space-y-3">
+              <p className="text-sm font-bold text-[#172B4D] dark:text-slate-100">
+                Chưa có mục tiêu tiết kiệm nào
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                Tạo quỹ dự phòng khẩn cấp, quỹ nhận nhà hoặc mục tiêu du lịch để theo dõi tiến độ nạp hũ hàng tháng.
+              </p>
+              <button
+                type="button"
+                onClick={handleOpenCreateGoal}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Thêm mục tiêu đầu tiên</span>
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {goals.map((g) => {
+                const pct = g.targetAmount > 0 ? Math.min(100, Math.round((g.currentAmount / g.targetAmount) * 100)) : 0;
+                const isDone = pct === 100;
+                const remainingGoal = Math.max(0, g.targetAmount - g.currentAmount);
+                let monthsLeft = 12;
+                if (g.deadline) {
+                  const today = new Date();
+                  const dl = new Date(`${g.deadline}T00:00:00`);
+                  if (!Number.isNaN(dl.getTime())) {
+                    monthsLeft = Math.max(
+                      1,
+                      (dl.getFullYear() - today.getFullYear()) * 12 + (dl.getMonth() - today.getMonth())
+                    );
+                  }
+                }
 
-              return (
-                <div
-                  key={g.id}
-                  className="bg-white dark:bg-slate-900 rounded-xl p-5 sm:p-6 border border-[#DCE4EE] dark:border-slate-800 shadow-xs flex flex-col justify-between space-y-4"
-                >
-                  <div>
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-lg bg-slate-50 dark:bg-slate-800 flex items-center justify-center border border-[#E9EEF5] dark:border-slate-700">
-                          {getGoalIcon(g.name)}
+                return (
+                  <div
+                    key={g.id}
+                    className="bg-white dark:bg-slate-900 rounded-xl p-5 sm:p-6 border border-[#DCE4EE] dark:border-slate-800 shadow-xs flex flex-col justify-between space-y-4"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-lg bg-slate-50 dark:bg-slate-800 flex items-center justify-center border border-[#E9EEF5] dark:border-slate-700">
+                            {getGoalIcon(g.name)}
+                          </div>
+                          <div>
+                            <h4 className="font-bold text-[#172B4D] dark:text-slate-100 text-sm">{g.name}</h4>
+                            <p className="text-[11px] text-slate-400 font-medium">
+                              {g.deadline ? `Hạn: ${g.deadline.split("-").reverse().join("/")}` : "Không đặt hạn"}
+                            </p>
+                          </div>
                         </div>
-                        <div>
-                          <h4 className="font-bold text-[#172B4D] dark:text-slate-100 text-sm">{g.name}</h4>
-                          <p className="text-[11px] text-slate-400 font-medium">
-                            {g.deadline ? `Hạn: ${g.deadline.split("-").reverse().join("/")}` : "Không đặt hạn"}
-                          </p>
+                      </div>
+
+                      <div className="mt-4">
+                        <div className="flex justify-between items-baseline mb-1.5 text-xs">
+                          <span className="font-black text-[#172B4D] dark:text-slate-100">
+                            {formatVNDMasked(g.currentAmount, isPrivacyMode)}
+                          </span>
+                          <span className="text-slate-400 font-semibold">
+                            / {formatVNDMasked(g.targetAmount, isPrivacyMode)}
+                          </span>
+                        </div>
+
+                        <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              isDone ? "bg-emerald-500" : "bg-blue-600"
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+
+                        <div className="flex justify-between items-center text-[11px] mt-2 font-medium">
+                          <span className="text-slate-500 dark:text-slate-400">
+                            {isDone ? "🎉 Đã hoàn thành!" : `Tiến độ: ${pct}%`}
+                          </span>
+                          {!isDone && (
+                            <span className="text-blue-600 dark:text-blue-400 font-semibold">
+                              Cần ~{formatVNDMasked(Math.round(remainingGoal / monthsLeft), isPrivacyMode)}/tháng
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
 
-                    <div className="mt-4">
-                      <div className="flex justify-between items-baseline mb-1.5 text-xs">
-                        <span className="font-black text-[#172B4D] dark:text-slate-100">
-                          {formatVNDMasked(g.currentAmount, isPrivacyMode)}
-                        </span>
-                        <span className="text-slate-400 font-semibold">
-                          / {formatVNDMasked(g.targetAmount, isPrivacyMode)}
-                        </span>
-                      </div>
-
-                      <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            isDone ? "bg-emerald-500" : "bg-blue-600"
-                          }`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-
-                      <div className="flex justify-between items-center text-[11px] mt-2 font-medium">
-                        <span className="text-slate-500 dark:text-slate-400">
-                          {isDone ? "🎉 Đã hoàn thành!" : `Tiến độ: ${pct}%`}
-                        </span>
-                        {!isDone && (
-                          <span className="text-blue-600 dark:text-blue-400 font-semibold">
-                            Cần ~{formatVNDMasked(Math.round((g.targetAmount - g.currentAmount) / 12), isPrivacyMode)}/tháng
+                    <div className="pt-3 border-t border-[#E9EEF5] dark:border-slate-800 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        {!isDone ? (
+                          <button
+                            onClick={() => setDepositGoalId(g.id)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/25 text-blue-600 dark:text-blue-400 text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                          >
+                            <Coins className="w-3.5 h-3.5" />
+                            <span>Nạp thêm</span>
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
+                            <CheckCircle2 className="w-4 h-4" /> Đạt mục tiêu
                           </span>
                         )}
                       </div>
-                    </div>
-                  </div>
 
-                  <div className="pt-3 border-t border-[#E9EEF5] dark:border-slate-800 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      {!isDone ? (
+                      <div className="flex items-center gap-1">
                         <button
-                          onClick={() => setDepositGoalId(g.id)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/25 text-blue-600 dark:text-blue-400 text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                          onClick={() => handleOpenEditGoal(g)}
+                          title="Chỉnh sửa mục tiêu"
+                          className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/15 rounded-md transition-colors cursor-pointer"
                         >
-                          <Coins className="w-3.5 h-3.5" />
-                          <span>Nạp thêm</span>
+                          <Edit2 className="w-4 h-4" />
                         </button>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
-                          <CheckCircle2 className="w-4 h-4" /> Đạt mục tiêu
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => handleOpenEditGoal(g)}
-                        title="Chỉnh sửa mục tiêu"
-                        className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/15 rounded-md transition-colors cursor-pointer"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => setDeleteGoalId(g.id)}
-                        title="Xóa mục tiêu"
-                        className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-md transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                        <button
+                          onClick={() => setDeleteGoalId(g.id)}
+                          title="Xóa mục tiêu"
+                          className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-md transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       ) : activeSubTab === "CHALLENGES" ? (
         <SavingsChallengesSection />
@@ -1080,13 +1156,13 @@ export function PlanningView() {
                   onClick={() => {
                     const res = runAutoPostForDueRules();
                     if (res.postedCount === 0 && res.skippedCount === 0) {
-                      setRecurringFeedback("Chưa có khoản tự ghi nào đến hạn cần xử lý hôm nay.");
+                      showRecurringFeedback("Chưa có khoản tự ghi nào đến hạn cần xử lý hôm nay.", 4000);
                     } else {
-                      setRecurringFeedback(
-                        `Kiểm tra tự động: đã ghi ${res.postedCount} khoản, bỏ qua trùng ${res.skippedCount} khoản.`
+                      showRecurringFeedback(
+                        `Kiểm tra tự động: đã ghi ${res.postedCount} khoản, bỏ qua trùng ${res.skippedCount} khoản.`,
+                        4000
                       );
                     }
-                    window.setTimeout(() => setRecurringFeedback(null), 4000);
                   }}
                   className="px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/50 border border-[#DCE4EE] dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                 >
@@ -1154,10 +1230,9 @@ export function PlanningView() {
                           data-testid={`accept-suggestion-auto-${s.signature}`}
                           onClick={() => {
                             acceptRecurringSuggestion(s, { autoPost: true });
-                            setRecurringFeedback(
+                            showRecurringFeedback(
                               `Đã tạo quy tắc "${s.suggestedName}" và bật tự động ghi sổ ngày ${s.dayOfMonth}.`
                             );
-                            window.setTimeout(() => setRecurringFeedback(null), 3500);
                           }}
                           className="min-h-[36px] px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                         >
@@ -1168,10 +1243,9 @@ export function PlanningView() {
                           data-testid={`accept-suggestion-manual-${s.signature}`}
                           onClick={() => {
                             acceptRecurringSuggestion(s, { autoPost: false });
-                            setRecurringFeedback(
+                            showRecurringFeedback(
                               `Đã thêm quy tắc nhắc định kỳ "${s.suggestedName}" (ghi thủ công).`
                             );
-                            window.setTimeout(() => setRecurringFeedback(null), 3500);
                           }}
                           className="min-h-[36px] px-3 py-1.5 rounded-md bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                         >
@@ -1193,6 +1267,24 @@ export function PlanningView() {
             </div>
           )}
 
+          {recurringRules.length === 0 ? (
+            <div className="bg-white dark:bg-slate-900 rounded-xl p-10 border border-dashed border-[#DCE4EE] dark:border-slate-700 text-center space-y-3">
+              <p className="text-sm font-bold text-[#172B4D] dark:text-slate-100">
+                Chưa có quy tắc thu/chi định kỳ nào
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                Thiết lập tiền lương, tiền thuê nhà, internet hoặc tiết kiệm hàng tháng để nhận nhắc hạn và ghi sổ 1 chạm.
+              </p>
+              <button
+                type="button"
+                onClick={openCreateRule}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Thêm quy tắc định kỳ</span>
+              </button>
+            </div>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {recurringRules.map((rule) => {
               const cat = getCategoryById(rule.categoryId);
@@ -1275,7 +1367,11 @@ export function PlanningView() {
                       </h4>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                         {cat?.name || "Danh mục"} · {acc?.name || "Ví"} ·{" "}
-                        {rule.memberId === "HUSBAND" ? settings.husbandName : settings.wifeName}
+                        {rule.memberId === "HUSBAND"
+                          ? settings.husbandName
+                          : rule.memberId === "WIFE"
+                          ? settings.wifeName
+                          : "Quỹ chung"}
                         {rule.lastSkippedDuplicateMonth === activeMonthKey && (
                           <span className="text-blue-600 dark:text-blue-400 font-semibold">
                             {" "}· Đã nhập tay (bỏ qua tự ghi trùng)
@@ -1358,6 +1454,7 @@ export function PlanningView() {
               );
             })}
           </div>
+          )}
         </div>
       )}
 
@@ -1519,6 +1616,11 @@ export function PlanningView() {
             </div>
 
             <form onSubmit={handleSaveGoal} className="space-y-3.5 pt-4">
+              {goalFormError && (
+                <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-lg px-3 py-2">
+                  {goalFormError}
+                </p>
+              )}
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Tên mục tiêu</label>
                 <input
@@ -1610,6 +1712,11 @@ export function PlanningView() {
             </div>
 
             <form onSubmit={handleSaveRule} className="space-y-3 pt-4">
+              {recFormError && (
+                <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-lg px-3 py-2">
+                  {recFormError}
+                </p>
+              )}
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Tên khoản định kỳ</label>
                 <input
@@ -1714,6 +1821,7 @@ export function PlanningView() {
                   >
                     <option value="HUSBAND">👨 {settings.husbandName}</option>
                     <option value="WIFE">👩 {settings.wifeName}</option>
+                    <option value="SHARED">🏡 Quỹ chung</option>
                   </select>
                 </div>
               </div>

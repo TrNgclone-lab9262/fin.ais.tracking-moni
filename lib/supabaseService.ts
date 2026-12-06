@@ -1,4 +1,4 @@
-import { supabase, isSupabaseConfigured } from "./supabaseClient";
+import { supabase, isSupabaseConfigured, withSupabaseAuthRetry } from "./supabaseClient";
 import {
   DbAccount,
   DbCategory,
@@ -9,6 +9,7 @@ import {
   DbInteriorStudio,
   DbInvestment,
   DbRecurringRule,
+  DbSavingsChallenge,
   DbSavingsGoal,
   DbSkyOneLoan,
   DbTransaction,
@@ -25,6 +26,7 @@ import {
   mapDbToInteriorStudio,
   mapDbToInvestment,
   mapDbToRecurringRule,
+  mapDbToSavingsChallenge,
   mapDbToSharedSettings,
   mapDbToSkyOneLoan,
   mapDbToTransaction,
@@ -34,6 +36,7 @@ import {
   mapInteriorStudioToDb,
   mapInvestmentToDb,
   mapRecurringRuleToDb,
+  mapSavingsChallengeToDb,
   mapSharedSettingsToDb,
   mapSkyOneLoanToDb,
   mapTransactionToDb,
@@ -56,6 +59,7 @@ import {
   InvestmentItem,
   MortgageContract,
   RecurringRule,
+  SavingsChallenge,
   SavingsGoal,
   Transaction,
 } from "@/types/finance";
@@ -66,11 +70,12 @@ import {
   DebtItemSchema,
   InvestmentItemSchema,
   RecurringRuleSchema,
+  SavingsChallengeSchema,
   SavingsGoalSchema,
   TransactionSchema,
 } from "./validations";
 import { executeJsonbCasWrite } from "./jsonbCasSync";
-import { createSingleFlightAuthRetry, isSupabaseAuthError } from "./supabaseAuthRetry";
+import { isSupabaseAuthError } from "./supabaseAuthRetry";
 
 export type AccessStatus = "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
 
@@ -133,6 +138,7 @@ export interface CloudFullData {
   debts: DebtItem[];
   investments: InvestmentItem[];
   recurringRules: RecurringRule[];
+  savingsChallenges: SavingsChallenge[];
   sharedSettings?: SharedHouseholdSettings;
   skyoneLoan?: MortgageContract;
   goldPortfolio?: GoldPortfolioState;
@@ -272,6 +278,7 @@ export interface CloudTablePatch {
   debts?: DebtItem[];
   investments?: InvestmentItem[];
   recurringRules?: RecurringRule[];
+  savingsChallenges?: SavingsChallenge[];
   sharedSettings?: SharedHouseholdSettings;
   skyoneLoan?: MortgageContract;
   goldPortfolio?: GoldPortfolioState;
@@ -310,14 +317,8 @@ function revKey(
   return `${householdId}:${table}:${id}`;
 }
 
-// Bộ điều phối làm mới phiên JWT dùng chung (Single-Flight) cho toàn bộ nhánh đọc/ghi Supabase
-const supabaseAuthRetry = createSingleFlightAuthRetry(async () => {
-  if (!isSupabaseConfigured || !supabase) return false;
-  const refreshed = await supabase.auth.refreshSession();
-  return Boolean(!refreshed.error && refreshed.data.session);
-});
-
-const withAuthRetry = supabaseAuthRetry.withAuthRetry;
+// Bộ điều phối làm mới phiên JWT dùng chung (Single-Flight) từ supabaseClient
+const withAuthRetry = withSupabaseAuthRetry;
 
 export const supabaseService = {
   // -------------------------------------------------------------------------
@@ -421,19 +422,6 @@ export const supabaseService = {
       };
     }
     if (data.user) {
-      await supabase
-        .from("profiles")
-        .upsert(
-          {
-            id: data.user.id,
-            email: data.user.email || cleanEmail,
-            display_name: displayName,
-            member_slot: memberSlot,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "id" }
-        );
-
       return {
         user: { id: data.user.id, email: data.user.email || cleanEmail },
       };
@@ -571,11 +559,13 @@ export const supabaseService = {
     if (error || !data) {
       return { claimed: false, accessStatus: "PENDING", isSystemAdmin: false };
     }
-    const row = Array.isArray(data) ? data[0] : data;
+    const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | undefined;
+    const accessStatus = normalizeAccessStatus(row?.access_status);
+    const isSystemAdmin = Boolean(row?.is_system_admin);
     return {
-      claimed: Boolean((row as Record<string, unknown>)?.claimed),
-      accessStatus: normalizeAccessStatus((row as Record<string, unknown>)?.access_status),
-      isSystemAdmin: Boolean((row as Record<string, unknown>)?.is_system_admin),
+      claimed: Boolean(isSystemAdmin && accessStatus === "APPROVED"),
+      accessStatus,
+      isSystemAdmin,
     };
   },
 
@@ -786,14 +776,30 @@ export const supabaseService = {
             db.from("debts").select("*").eq("household_id", householdId),
             db.from("investments").select("*").eq("household_id", householdId),
             db.from("recurring_rules").select("*").eq("household_id", householdId),
-            db.from("skyone_loans").select("*").eq("household_id", householdId).limit(1),
+            db.from("savings_challenges").select("*").eq("household_id", householdId),
+            db
+              .from("skyone_loans")
+              .select("*")
+              .eq("household_id", householdId)
+              .order("updated_at", { ascending: false })
+              .limit(1),
             db
               .from("household_settings")
               .select("*")
               .eq("household_id", householdId)
               .maybeSingle<DbHouseholdSettings>(),
-            db.from("gold_portfolios").select("*").eq("household_id", householdId).limit(1),
-            db.from("interior_studios").select("*").eq("household_id", householdId).limit(1),
+            db
+              .from("gold_portfolios")
+              .select("*")
+              .eq("household_id", householdId)
+              .order("updated_at", { ascending: false })
+              .limit(1),
+            db
+              .from("interior_studios")
+              .select("*")
+              .eq("household_id", householdId)
+              .order("updated_at", { ascending: false })
+              .limit(1),
           ]),
         {
           extractError: (results) =>
@@ -814,6 +820,7 @@ export const supabaseService = {
       debtRes,
       invRes,
       recRes,
+      challengeRes,
       skyRes,
       setRes,
       goldRes,
@@ -832,6 +839,7 @@ export const supabaseService = {
 
     const optionalChecks: Array<{ table: string; error: SupabaseErrorLike | null }> = [
       { table: "recurring_rules", error: recRes.error },
+      { table: "savings_challenges", error: challengeRes.error },
       { table: "skyone_loans", error: skyRes.error },
       { table: "household_settings", error: setRes.error },
       { table: "gold_portfolios", error: goldRes.error },
@@ -902,6 +910,12 @@ export const supabaseService = {
           RecurringRuleSchema
         )
       : [];
+    const savingsChallenges = !challengeRes.error
+      ? validateArrayWithZod(
+          ((challengeRes.data || []) as DbSavingsChallenge[]).map(mapDbToSavingsChallenge),
+          SavingsChallengeSchema
+        )
+      : [];
 
     const skyRow = !skyRes.error
       ? ((skyRes.data || [])[0] as DbSkyOneLoan | undefined)
@@ -947,6 +961,7 @@ export const supabaseService = {
       debts,
       investments,
       recurringRules,
+      savingsChallenges,
       sharedSettings,
       skyoneLoan,
       goldPortfolio,
@@ -957,6 +972,55 @@ export const supabaseService = {
   async pushFullState(householdId: string, state: StoredAppStateV3): Promise<boolean> {
     if (!isSupabaseConfigured || !supabase) return false;
     const db = supabase;
+
+    const deleteMissingById = async (
+      table:
+        | "categories"
+        | "accounts"
+        | "transactions"
+        | "savings_goals"
+        | "debts"
+        | "investments"
+        | "recurring_rules",
+      keepIds: string[]
+    ): Promise<{ error: SupabaseErrorLike | null }> => {
+      const existing = await db.from(table).select("id").eq("household_id", householdId);
+      if (existing.error) return { error: existing.error };
+      const keepSet = new Set(keepIds);
+      const staleIds = ((existing.data || []) as Array<{ id: string }>)
+        .map((r) => r.id)
+        .filter((id) => !keepSet.has(id));
+      if (staleIds.length === 0) return { error: null };
+      const del = await db
+        .from(table)
+        .delete()
+        .eq("household_id", householdId)
+        .in("id", staleIds);
+      return { error: del.error };
+    };
+
+    const deleteMissingBudgets = async (
+      budgets: CategoryBudget[]
+    ): Promise<{ error: SupabaseErrorLike | null }> => {
+      const existing = await db
+        .from("category_budgets")
+        .select("category_id,month")
+        .eq("household_id", householdId);
+      if (existing.error) return { error: existing.error };
+      const keepSet = new Set(budgets.map((b) => `${b.categoryId}::${b.month}`));
+      const staleRows = ((existing.data || []) as Array<{ category_id: string; month: string }>)
+        .filter((r) => !keepSet.has(`${r.category_id}::${r.month}`));
+      for (const stale of staleRows) {
+        const del = await db
+          .from("category_budgets")
+          .delete()
+          .eq("household_id", householdId)
+          .eq("category_id", stale.category_id)
+          .eq("month", stale.month);
+        if (del.error) return { error: del.error };
+      }
+      return { error: null };
+    };
 
     const results = await withAuthRetry(
       async () => {
@@ -971,6 +1035,8 @@ export const supabaseService = {
               })
           );
         }
+        ops.push(deleteMissingById("categories", state.categories.map((c) => c.id)));
+
         if (state.accounts.length > 0) {
           ops.push(
             db
@@ -980,6 +1046,8 @@ export const supabaseService = {
               })
           );
         }
+        ops.push(deleteMissingById("accounts", state.accounts.map((a) => a.id)));
+
         if (state.transactions.length > 0) {
           ops.push(
             db
@@ -989,6 +1057,8 @@ export const supabaseService = {
               })
           );
         }
+        ops.push(deleteMissingById("transactions", state.transactions.map((t) => t.id)));
+
         if (state.budgets.length > 0) {
           ops.push(
             db
@@ -998,6 +1068,8 @@ export const supabaseService = {
               })
           );
         }
+        ops.push(deleteMissingBudgets(state.budgets));
+
         if (state.goals.length > 0) {
           ops.push(
             db
@@ -1007,6 +1079,8 @@ export const supabaseService = {
               })
           );
         }
+        ops.push(deleteMissingById("savings_goals", state.goals.map((g) => g.id)));
+
         if (state.debts.length > 0) {
           ops.push(
             db
@@ -1016,6 +1090,8 @@ export const supabaseService = {
               })
           );
         }
+        ops.push(deleteMissingById("debts", state.debts.map((d) => d.id)));
+
         if (state.investments.length > 0) {
           ops.push(
             db
@@ -1025,6 +1101,8 @@ export const supabaseService = {
               })
           );
         }
+        ops.push(deleteMissingById("investments", state.investments.map((i) => i.id)));
+
         if (state.recurringRules.length > 0) {
           ops.push(
             db
@@ -1034,6 +1112,7 @@ export const supabaseService = {
               })
           );
         }
+        ops.push(deleteMissingById("recurring_rules", state.recurringRules.map((r) => r.id)));
 
         ops.push(
           db
@@ -1061,6 +1140,44 @@ export const supabaseService = {
     const failed = results.find((r) => r.error);
     if (failed?.error) {
       throw new Error(failed.error.message || "Lỗi đồng bộ dữ liệu lên Cloud.");
+    }
+
+    // Đồng bộ savings_challenges (tương thích ngược nếu DB chưa chạy migration)
+    const challenges = state.savingsChallenges ?? [];
+    if (challenges.length > 0) {
+      const challengeUpsert = await withAuthRetry(async () =>
+        db
+          .from("savings_challenges")
+          .upsert(challenges.map((c) => mapSavingsChallengeToDb(c, householdId)), {
+            onConflict: "household_id,id",
+          })
+      );
+      if (challengeUpsert.error && !isMissingRelationError(challengeUpsert.error)) {
+        throw new Error(`Lỗi đồng bộ Thử thách tiết kiệm: ${challengeUpsert.error.message}`);
+      }
+    }
+    const existingChallenges = await withAuthRetry(async () =>
+      db.from("savings_challenges").select("id").eq("household_id", householdId)
+    );
+    if (!existingChallenges.error) {
+      const keepChallengeIds = new Set(challenges.map((c) => c.id));
+      const staleChallengeIds = ((existingChallenges.data || []) as Array<{ id: string }>)
+        .map((r) => r.id)
+        .filter((id) => !keepChallengeIds.has(id));
+      if (staleChallengeIds.length > 0) {
+        const delChallenges = await withAuthRetry(async () =>
+          db
+            .from("savings_challenges")
+            .delete()
+            .eq("household_id", householdId)
+            .in("id", staleChallengeIds)
+        );
+        if (delChallenges.error && !isMissingRelationError(delChallenges.error)) {
+          throw new Error(`Lỗi dọn Thử thách tiết kiệm cũ: ${delChallenges.error.message}`);
+        }
+      }
+    } else if (!isMissingRelationError(existingChallenges.error)) {
+      throw new Error(`Lỗi đồng bộ Thử thách tiết kiệm: ${existingChallenges.error.message}`);
     }
 
     // Đồng bộ 2 phân hệ mới (tương thích ngược với DB cũ chưa thêm cột revision hoặc chưa tạo bảng)
@@ -1250,11 +1367,29 @@ export const supabaseService = {
             ),
           };
         }
+        case "savings_challenges": {
+          const { data, error } = await db
+            .from("savings_challenges")
+            .select("*")
+            .eq("household_id", householdId);
+          if (error) {
+            if (isMissingRelationError(error)) return null;
+            throw toSupabaseError(error);
+          }
+          return {
+            table,
+            savingsChallenges: validateArrayWithZod(
+              ((data || []) as DbSavingsChallenge[]).map(mapDbToSavingsChallenge),
+              SavingsChallengeSchema
+            ),
+          };
+        }
         case "skyone_loans": {
           const { data, error } = await db
             .from("skyone_loans")
             .select("*")
             .eq("household_id", householdId)
+            .order("updated_at", { ascending: false })
             .limit(1);
           if (error) {
             if (isMissingRelationError(error)) return null;
@@ -1273,6 +1408,7 @@ export const supabaseService = {
             .from("gold_portfolios")
             .select("*")
             .eq("household_id", householdId)
+            .order("updated_at", { ascending: false })
             .limit(1);
           if (error) {
             if (isMissingRelationError(error)) return null;
@@ -1291,6 +1427,7 @@ export const supabaseService = {
             .from("interior_studios")
             .select("*")
             .eq("household_id", householdId)
+            .order("updated_at", { ascending: false })
             .limit(1);
           if (error) {
             if (isMissingRelationError(error)) return null;
@@ -1340,6 +1477,14 @@ export const supabaseService = {
         res = await db
           .from("categories")
           .upsert(mapCategoryToDb(mutation.payload, householdId), {
+            onConflict: "household_id,id",
+          });
+        break;
+      case "UPSERT_CATEGORIES_BATCH":
+        if (mutation.payload.length === 0) return { ok: true };
+        res = await db
+          .from("categories")
+          .upsert(mutation.payload.map((c) => mapCategoryToDb(c, householdId)), {
             onConflict: "household_id,id",
           });
         break;
@@ -1495,6 +1640,32 @@ export const supabaseService = {
           .delete()
           .eq("household_id", householdId)
           .eq("id", mutation.id);
+        break;
+
+      case "UPSERT_SAVINGS_CHALLENGE":
+        res = await db
+          .from("savings_challenges")
+          .upsert(mapSavingsChallengeToDb(mutation.payload, householdId), {
+            onConflict: "household_id,id",
+          });
+        if (res.error && isMissingRelationError(res.error)) res = { error: null };
+        break;
+      case "UPSERT_SAVINGS_CHALLENGES_BATCH":
+        if (mutation.payload.length === 0) return { ok: true };
+        res = await db
+          .from("savings_challenges")
+          .upsert(mutation.payload.map((c) => mapSavingsChallengeToDb(c, householdId)), {
+            onConflict: "household_id,id",
+          });
+        if (res.error && isMissingRelationError(res.error)) res = { error: null };
+        break;
+      case "DELETE_SAVINGS_CHALLENGE":
+        res = await db
+          .from("savings_challenges")
+          .delete()
+          .eq("household_id", householdId)
+          .eq("id", mutation.id);
+        if (res.error && isMissingRelationError(res.error)) res = { error: null };
         break;
 
       case "UPSERT_SKYONE_LOAN": {
@@ -1778,6 +1949,7 @@ export const supabaseService = {
       "debts",
       "investments",
       "recurring_rules",
+      "savings_challenges",
       "skyone_loans",
       "gold_portfolios",
       "interior_studios",

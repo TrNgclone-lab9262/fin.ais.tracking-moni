@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Zap,
   CheckCircle2,
@@ -72,13 +72,37 @@ export function QuickAddCard({ compact = false, onOpenFullForm }: QuickAddCardPr
   const [error, setError] = useState<string | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
-  // Tự đồng bộ thành viên & ví mặc định khi người dùng đổi góc nhìn tổng quan
+  const prevPerspectiveRef = useRef(activePerspective);
+  const toastTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Chỉ đồng bộ lại thành viên & ví khi người dùng chủ động đổi góc nhìn
+  useEffect(() => {
+    if (prevPerspectiveRef.current === activePerspective) return;
+    prevPerspectiveRef.current = activePerspective;
     const nextMember: FamilyMember =
       activePerspective === "WIFE" ? "WIFE" : "HUSBAND";
     setMemberId(nextMember);
     setAccountId(findPreferredAccountId(accounts, nextMember));
   }, [activePerspective, accounts]);
+
+  // Chỉ chọn lại ví nếu ví đang chọn chưa có hoặc đã bị xóa khỏi danh sách
+  useEffect(() => {
+    if (accounts.length === 0) {
+      if (accountId) setAccountId("");
+      return;
+    }
+    if (!accountId || !accounts.some((a) => a.id === accountId)) {
+      setAccountId(findPreferredAccountId(accounts, memberId));
+    }
+  }, [accounts, accountId, memberId]);
 
   const filteredCategories = useMemo(
     () => categories.filter((c) => c.type === type && !c.isHidden),
@@ -141,7 +165,8 @@ export function QuickAddCard({ compact = false, onOpenFullForm }: QuickAddCardPr
 
   const handleToggleMember = () => {
     haptic.light();
-    const nextMember: FamilyMember = memberId === "HUSBAND" ? "WIFE" : "HUSBAND";
+    const nextMember: FamilyMember =
+      memberId === "HUSBAND" ? "WIFE" : memberId === "WIFE" ? "SHARED" : "HUSBAND";
     setMemberId(nextMember);
     setAccountId(findPreferredAccountId(accounts, nextMember));
   };
@@ -200,13 +225,21 @@ export function QuickAddCard({ compact = false, onOpenFullForm }: QuickAddCardPr
     setNote("");
     setError(null);
 
-    window.setTimeout(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
       setSuccessToast((prev) => (prev ? null : prev));
+      toastTimerRef.current = null;
     }, 3200);
   };
 
   const memberDisplay =
-    memberId === "WIFE" ? `👩 ${settings.wifeName}` : `👨 ${settings.husbandName}`;
+    memberId === "WIFE"
+      ? `👩 ${settings.wifeName}`
+      : memberId === "SHARED"
+        ? "🏡 Quỹ chung"
+        : `👨 ${settings.husbandName}`;
   const isExpense = type === "EXPENSE";
 
   return (
@@ -474,6 +507,11 @@ export function QuickAddCard({ compact = false, onOpenFullForm }: QuickAddCardPr
               </button>
             );
           })}
+          {filteredCategories.length === 0 && (
+            <p className="col-span-full text-xs text-slate-400 dark:text-slate-500 py-2">
+              Chưa có danh mục {isExpense ? "chi tiêu" : "thu nhập"} đang hiển thị.
+            </p>
+          )}
         </div>
       </div>
     </form>

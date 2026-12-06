@@ -8,7 +8,8 @@ import {
   getCurrentMonthKey,
   getMonthDisplayLabel,
 } from "@/lib/formatters";
-import { shiftMonthKey } from "@/lib/financeEngine";
+import { matchesPerspectiveMember, shiftMonthKey } from "@/lib/financeEngine";
+import { FamilyMember } from "@/types/finance";
 import {
   analyzeFinancialInsights,
   FinancialInsightsResponse,
@@ -61,8 +62,8 @@ export function FinancialInsightsCard({ compact = false }: FinancialInsightsCard
   }, [selectedMonth, activePerspective]);
 
   const spendingProfile = useMemo(() => {
-    const matchesPerspective = (memberId: string) =>
-      activePerspective === "ALL" || memberId === activePerspective;
+    const matchesPerspective = (memberId: FamilyMember) =>
+      matchesPerspectiveMember(memberId, activePerspective);
 
     const currentExpenses = transactions.filter(
       (tx) =>

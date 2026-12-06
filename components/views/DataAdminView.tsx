@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import {
   Database,
   ShieldCheck,
@@ -140,6 +140,7 @@ export function DataAdminView({
   const [payDebtTarget, setPayDebtTarget] = useState<DebtItem | null>(null);
   const [payDebtAmt, setPayDebtAmt] = useState("");
   const [payDebtAccId, setPayDebtAccId] = useState("");
+  const [payDebtError, setPayDebtError] = useState<string | null>(null);
 
   const [pendingDelete, setPendingDelete] = useState<{
     label: string;
@@ -153,9 +154,28 @@ export function DataAdminView({
   } | null>(null);
 
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
   const flashToast = (msg: string) => {
+    setActionError(null);
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3000);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMsg(null);
+      toastTimerRef.current = null;
+    }, 3000);
   };
 
   // Shared Form States for Entity Modals
@@ -174,6 +194,7 @@ export function DataAdminView({
   const [fNumber2, setFNumber2] = useState("6");
   const [fColor, setFColor] = useState("#2563EB");
   const [fNote, setFNote] = useState("");
+  const [fAutoPost, setFAutoPost] = useState(true);
 
   const integrity = useMemo(
     () => calculateLedgerIntegrity(accounts, transactions),
@@ -271,6 +292,7 @@ export function DataAdminView({
 
   // Open Create / Edit modal prefillers
   const openModal = (next: ModalMode) => {
+    setModalError(null);
     if (!next) {
       setModal(null);
       return;
@@ -279,7 +301,7 @@ export function DataAdminView({
 
     if (next.kind === "budget") {
       const b = next.item;
-      const firstExpense = categories.find((c) => c.type === "EXPENSE")?.id || "cat_expense_food";
+      const firstExpense = categories.find((c) => c.type === "EXPENSE")?.id || "";
       setFCategoryId(b?.categoryId || firstExpense);
       setFMonth(b?.month || budgetMonthFilter);
       setFAmount(b ? new Intl.NumberFormat("vi-VN").format(b.limitAmount) : "3.000.000");
@@ -306,7 +328,7 @@ export function DataAdminView({
       setFType(inv?.type || "SAVINGS");
       setFMemberId(inv?.memberId || "SHARED");
       setFAmount(inv ? new Intl.NumberFormat("vi-VN").format(inv.amount) : "");
-      setFAmount2(inv ? new Intl.NumberFormat("vi-VN").format(inv.currentValue || inv.amount) : "");
+      setFAmount2(inv ? new Intl.NumberFormat("vi-VN").format(inv.currentValue ?? inv.amount) : "");
       setFNumber1(inv ? String(inv.expectedProfitRate) : "7.0");
       setFDate1(inv?.startDate || today);
     } else if (next.kind === "account") {
@@ -314,7 +336,7 @@ export function DataAdminView({
       setFName(acc?.name || "");
       setFType(acc?.type || "BANK");
       setFMemberId(acc?.owner || "HUSBAND");
-      setFAmount(acc ? new Intl.NumberFormat("vi-VN").format(acc.initialBalance) : "0");
+      setFAmount(acc ? formatSignedMoneyInput(String(acc.initialBalance)) : "0");
       setFAmount2(acc?.creditLimit ? new Intl.NumberFormat("vi-VN").format(acc.creditLimit) : "50.000.000");
       setFNumber1(String(acc?.statementDay || 20));
       setFNumber2(String(acc?.dueDay || 6));
@@ -330,12 +352,13 @@ export function DataAdminView({
       setFName(r?.name || "");
       setFAmount(r ? new Intl.NumberFormat("vi-VN").format(r.amount) : "");
       setFType(r?.type || "EXPENSE");
-      setFCategoryId(r?.categoryId || categories[0]?.id || "cat_expense_rent");
+      setFCategoryId(r?.categoryId || categories[0]?.id || "");
       setFAccountId(r?.accountId || accounts[0]?.id || "");
       setFMemberId(r?.memberId || "HUSBAND");
       setFScope(r?.scope || "FAMILY");
       setFNumber1(String(r?.dayOfMonth || 5));
       setFNote(r?.note || "");
+      setFAutoPost(r?.autoPost ?? true);
     }
 
     setModal(next);
@@ -368,20 +391,49 @@ export function DataAdminView({
     const digits = raw.replace(/[^0-9]/g, "");
     return digits ? new Intl.NumberFormat("vi-VN").format(parseInt(digits, 10)) : "";
   };
+  const parseSignedMoney = (s: string) => {
+    const isNeg = s.trim().startsWith("-");
+    const digits = s.replace(/[^0-9]/g, "");
+    const num = parseInt(digits, 10) || 0;
+    return isNeg ? -num : num;
+  };
+  const formatSignedMoneyInput = (raw: string) => {
+    const trimmed = raw.trim();
+    const isNeg = trimmed.startsWith("-");
+    const digits = trimmed.replace(/[^0-9]/g, "");
+    if (!digits) return isNeg ? "-" : "";
+    const formatted = new Intl.NumberFormat("vi-VN").format(parseInt(digits, 10));
+    return isNeg ? `-${formatted}` : formatted;
+  };
 
   const handleSaveModal = (e: React.FormEvent) => {
     e.preventDefault();
     if (!modal) return;
+    setModalError(null);
 
     if (modal.kind === "budget") {
       const limit = parseMoney(fAmount);
-      if (limit <= 0) return;
+      if (!fCategoryId) {
+        setModalError("Vui lòng chọn danh mục chi.");
+        return;
+      }
+      if (limit <= 0) {
+        setModalError("Hạn mức ngân sách phải lớn hơn 0.");
+        return;
+      }
       setCategoryBudget(fCategoryId, limit, fMonth);
       flashToast("Đã cập nhật bản ghi ngân sách.");
     } else if (modal.kind === "goal") {
       const target = parseMoney(fAmount);
       const current = parseMoney(fAmount2);
-      if (!fName.trim() || target <= 0) return;
+      if (!fName.trim()) {
+        setModalError("Vui lòng nhập tên mục tiêu tiết kiệm.");
+        return;
+      }
+      if (target <= 0) {
+        setModalError("Số tiền mục tiêu phải lớn hơn 0.");
+        return;
+      }
       if (modal.item) {
         updateGoal(modal.item.id, {
           name: fName.trim(),
@@ -404,7 +456,14 @@ export function DataAdminView({
       const total = parseMoney(fAmount);
       const paid = parseMoney(fAmount2);
       const rate = parseFloat(fNumber1) || 0;
-      if (!fName.trim() || total <= 0) return;
+      if (!fName.trim()) {
+        setModalError("Vui lòng nhập tên khoản nợ.");
+        return;
+      }
+      if (total <= 0) {
+        setModalError("Tổng gốc khoản nợ phải lớn hơn 0.");
+        return;
+      }
       if (modal.item) {
         updateDebt(modal.item.id, {
           name: fName.trim(),
@@ -432,9 +491,16 @@ export function DataAdminView({
       flashToast("Đã lưu bản ghi khoản nợ.");
     } else if (modal.kind === "investment") {
       const amt = parseMoney(fAmount);
-      const cur = parseMoney(fAmount2) || amt;
+      const cur = fAmount2.trim() === "" ? amt : parseMoney(fAmount2);
       const profit = parseFloat(fNumber1) || 0;
-      if (!fName.trim() || amt <= 0) return;
+      if (!fName.trim()) {
+        setModalError("Vui lòng nhập tên tài sản đầu tư.");
+        return;
+      }
+      if (amt <= 0) {
+        setModalError("Vốn gốc đầu tư phải lớn hơn 0.");
+        return;
+      }
       if (modal.item) {
         updateInvestment(modal.item.id, {
           name: fName.trim(),
@@ -459,11 +525,18 @@ export function DataAdminView({
       }
       flashToast("Đã lưu bản ghi đầu tư.");
     } else if (modal.kind === "account") {
-      const initBal = parseMoney(fAmount);
+      const initBal = parseSignedMoney(fAmount);
       const limit = fType === "CREDIT_CARD" ? parseMoney(fAmount2) : undefined;
       const stDay = fType === "CREDIT_CARD" ? Math.min(28, Math.max(1, parseInt(fNumber1, 10) || 20)) : undefined;
       const duDay = fType === "CREDIT_CARD" ? Math.min(28, Math.max(1, parseInt(fNumber2, 10) || 6)) : undefined;
-      if (!fName.trim()) return;
+      if (!fName.trim()) {
+        setModalError("Vui lòng nhập tên tài khoản / ví.");
+        return;
+      }
+      if (fType === "CREDIT_CARD" && (!limit || limit <= 0)) {
+        setModalError("Hạn mức thẻ tín dụng phải lớn hơn 0.");
+        return;
+      }
       if (modal.item) {
         updateAccount(modal.item.id, {
           name: fName.trim(),
@@ -490,7 +563,10 @@ export function DataAdminView({
       }
       flashToast("Đã lưu tài khoản & tính lại số dư Event Sourcing.");
     } else if (modal.kind === "category") {
-      if (!fName.trim()) return;
+      if (!fName.trim()) {
+        setModalError("Vui lòng nhập tên danh mục.");
+        return;
+      }
       if (modal.item) {
         updateCategory(modal.item.id, {
           name: fName.trim(),
@@ -508,17 +584,34 @@ export function DataAdminView({
     } else if (modal.kind === "recurring") {
       const amt = parseMoney(fAmount);
       const day = Math.min(28, Math.max(1, parseInt(fNumber1, 10) || 1));
-      if (!fName.trim() || amt <= 0) return;
+      const resolvedAccountId = fAccountId || accounts[0]?.id || "";
+      if (!fName.trim()) {
+        setModalError("Vui lòng nhập tên quy tắc định kỳ.");
+        return;
+      }
+      if (amt <= 0) {
+        setModalError("Số tiền quy tắc định kỳ phải lớn hơn 0.");
+        return;
+      }
+      if (!fCategoryId) {
+        setModalError("Vui lòng chọn danh mục áp dụng.");
+        return;
+      }
+      if (!resolvedAccountId) {
+        setModalError("Cần ít nhất 1 tài khoản / ví để gắn quy tắc định kỳ.");
+        return;
+      }
       const payload = {
         name: fName.trim(),
         amount: amt,
         type: fType as TransactionType,
         categoryId: fCategoryId,
-        accountId: fAccountId || accounts[0]?.id || "acc_husband_bidv",
+        accountId: resolvedAccountId,
         memberId: fMemberId,
         scope: fScope,
         dayOfMonth: day,
         isActive: modal.item ? modal.item.isActive : true,
+        autoPost: fAutoPost,
         note: fNote.trim() || undefined,
       };
       if (modal.item) {
@@ -529,6 +622,7 @@ export function DataAdminView({
       flashToast("Đã lưu quy tắc định kỳ.");
     }
 
+    setModalError(null);
     setModal(null);
   };
 
@@ -603,6 +697,26 @@ export function DataAdminView({
           <div className="px-3.5 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{toastMsg}</span>
+          </div>
+        )}
+
+        {actionError && (
+          <div
+            role="alert"
+            className="px-3.5 py-2 rounded-lg bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center justify-between gap-2"
+          >
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{actionError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              aria-label="Đóng thông báo lỗi"
+              className="p-0.5 text-rose-500 hover:text-rose-700 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
 
@@ -880,6 +994,13 @@ export function DataAdminView({
                     </tr>
                   );
                 })}
+                {filteredGoals.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-500">
+                      Chưa có mục tiêu tiết kiệm phù hợp.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
@@ -929,7 +1050,8 @@ export function DataAdminView({
                             onClick={() => {
                               setPayDebtTarget(d);
                               setPayDebtAmt("");
-                              setPayDebtAccId(accounts[0]?.id || "");
+                              setPayDebtAccId(accounts.find((a) => a.type !== "CREDIT_CARD")?.id || "");
+                              setPayDebtError(null);
                             }}
                             className="px-2 py-1 mr-1 rounded bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold text-[11px] cursor-pointer"
                           >
@@ -962,6 +1084,13 @@ export function DataAdminView({
                     </tr>
                   );
                 })}
+                {filteredDebts.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-500">
+                      Chưa có khoản nợ nào phù hợp.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
@@ -982,7 +1111,7 @@ export function DataAdminView({
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {filteredInvestments.map((inv) => {
-                  const cur = inv.currentValue || inv.amount;
+                  const cur = inv.currentValue ?? inv.amount;
                   const roi = inv.amount > 0 ? Math.round(((cur - inv.amount) / inv.amount) * 1000) / 10 : 0;
                   return (
                     <tr key={inv.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
@@ -1041,6 +1170,13 @@ export function DataAdminView({
                     </tr>
                   );
                 })}
+                {filteredInvestments.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-500">
+                      Chưa có khoản đầu tư nào phù hợp.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
@@ -1150,6 +1286,13 @@ export function DataAdminView({
                     </tr>
                   );
                 })}
+                {filteredTxRows.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="py-8 text-center text-slate-400 dark:text-slate-500">
+                      Không tìm thấy giao dịch nào phù hợp.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
@@ -1198,7 +1341,14 @@ export function DataAdminView({
                           setPendingDelete({
                             label: `Xóa tài khoản "${acc.name}"?`,
                             onConfirm: () => {
-                              deleteAccount(acc.id);
+                              const res = deleteAccount(acc.id);
+                              if (!res.ok) {
+                                setActionError(
+                                  res.error || "Không thể xóa tài khoản đang có dữ liệu liên kết."
+                                );
+                                return;
+                              }
+                              setActionError(null);
                               flashToast("Đã xóa tài khoản.");
                             },
                           })
@@ -1211,6 +1361,13 @@ export function DataAdminView({
                     </td>
                   </tr>
                 ))}
+                {filteredAccounts.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-500">
+                      Chưa có tài khoản / ví nào phù hợp.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
@@ -1273,6 +1430,13 @@ export function DataAdminView({
                     </td>
                   </tr>
                 ))}
+                {filteredCategories.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-slate-400 dark:text-slate-500">
+                      Chưa có danh mục nào phù hợp.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
@@ -1347,6 +1511,13 @@ export function DataAdminView({
                     </td>
                   </tr>
                 ))}
+                {filteredRules.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-500">
+                      Chưa có quy tắc định kỳ nào phù hợp.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
@@ -1463,15 +1634,24 @@ export function DataAdminView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
-                  {goldPortfolio.lots
-                    .filter(
+                  {(() => {
+                    const filteredGoldLots = goldPortfolio.lots.filter(
                       (l) =>
                         !q ||
                         l.brand.toLowerCase().includes(q) ||
                         l.category.toLowerCase().includes(q) ||
                         (l.invoiceNote || "").toLowerCase().includes(q)
-                    )
-                    .map((lot) => (
+                    );
+                    if (filteredGoldLots.length === 0) {
+                      return (
+                        <tr>
+                          <td colSpan={5} className="py-8 text-center text-slate-400 dark:text-slate-500">
+                            Chưa có lô vàng nào phù hợp.
+                          </td>
+                        </tr>
+                      );
+                    }
+                    return filteredGoldLots.map((lot) => (
                       <tr key={lot.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
                         <td className="py-2.5 px-3 font-bold text-slate-800 dark:text-slate-100">
                           {lot.brand} ({lot.category})
@@ -1491,7 +1671,8 @@ export function DataAdminView({
                           </span>
                         </td>
                       </tr>
-                    ))}
+                    ));
+                  })()}
                 </tbody>
               </table>
             </div>
@@ -1599,6 +1780,14 @@ export function DataAdminView({
             </div>
 
             <form onSubmit={handleSaveModal} className="space-y-3">
+              {modalError && (
+                <div
+                  role="alert"
+                  className="px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-bold"
+                >
+                  {modalError}
+                </div>
+              )}
               {modal.kind === "budget" && (
                 <>
                   <div>
@@ -1873,11 +2062,13 @@ export function DataAdminView({
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Số dư đầu kỳ (VND)</label>
+                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      Số dư đầu kỳ (VND, có thể nhập số âm với nợ đầu kỳ)
+                    </label>
                     <input
                       type="text"
                       value={fAmount}
-                      onChange={(e) => setFAmount(formatMoneyInput(e.target.value))}
+                      onChange={(e) => setFAmount(formatSignedMoneyInput(e.target.value))}
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-slate-800 dark:text-slate-100"
                     />
                   </div>
@@ -2018,6 +2209,17 @@ export function DataAdminView({
                       </select>
                     </div>
                   </div>
+                  <label className="flex items-center gap-2.5 p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={fAutoPost}
+                      onChange={(e) => setFAutoPost(e.target.checked)}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      Tự động ghi sổ khi đến ngày định kỳ hàng tháng
+                    </span>
+                  </label>
                 </>
               )}
 
@@ -2045,7 +2247,10 @@ export function DataAdminView({
       {payDebtTarget && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
-          onClick={() => setPayDebtTarget(null)}
+          onClick={() => {
+            setPayDebtError(null);
+            setPayDebtTarget(null);
+          }}
         >
           <div
             className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl p-6 border border-[#DCE4EE] dark:border-slate-800 space-y-3"
@@ -2058,15 +2263,26 @@ export function DataAdminView({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                setPayDebtError(null);
                 const amt = parseMoney(payDebtAmt);
-                if (amt > 0) {
-                  payDebt(payDebtTarget.id, amt, payDebtAccId || undefined);
-                  flashToast("Đã cập nhật sổ nợ & sổ giao dịch.");
+                if (amt <= 0) {
+                  setPayDebtError("Số tiền thu/trả nợ phải lớn hơn 0.");
+                  return;
                 }
+                payDebt(payDebtTarget.id, amt, payDebtAccId || undefined);
+                flashToast("Đã cập nhật sổ nợ & sổ giao dịch.");
                 setPayDebtTarget(null);
               }}
               className="space-y-3"
             >
+              {payDebtError && (
+                <div
+                  role="alert"
+                  className="px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-bold"
+                >
+                  {payDebtError}
+                </div>
+              )}
               <input
                 type="text"
                 autoFocus
@@ -2093,7 +2309,10 @@ export function DataAdminView({
               <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => setPayDebtTarget(null)}
+                  onClick={() => {
+                    setPayDebtError(null);
+                    setPayDebtTarget(null);
+                  }}
                   className="flex-1 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
                 >
                   Hủy

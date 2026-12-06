@@ -48,6 +48,7 @@ export function OverviewView({ onOpenPdfReport, onOpenAddModal }: OverviewViewPr
   } = useFinance();
 
   const [digest, setDigest] = useState<MonthlyAIDigest | null>(null);
+  const [digestError, setDigestError] = useState<string | null>(null);
   const [isGeneratingDigest, setIsGeneratingDigest] = useState(false);
 
   const activeMonthKey = selectedMonth === "ALL" ? getCurrentMonthKey() : selectedMonth;
@@ -59,6 +60,7 @@ export function OverviewView({ onOpenPdfReport, onOpenAddModal }: OverviewViewPr
 
   const handleGenerateDigest = async () => {
     setIsGeneratingDigest(true);
+    setDigestError(null);
     try {
       const cards: { name: string; usagePercentage: number; usedAmount: number }[] = [];
       if (husbandCreditCard) {
@@ -96,6 +98,12 @@ export function OverviewView({ onOpenPdfReport, onOpenAddModal }: OverviewViewPr
           .map((b) => `${b.categoryName} (${b.percentage}%)`),
       });
       setDigest(result);
+    } catch (err) {
+      setDigestError(
+        err instanceof Error
+          ? err.message
+          : "Không thể tạo phân tích AI kỳ này. Vui lòng thử lại."
+      );
     } finally {
       setIsGeneratingDigest(false);
     }
@@ -175,16 +183,25 @@ export function OverviewView({ onOpenPdfReport, onOpenAddModal }: OverviewViewPr
             </button>
           </div>
 
+          {digestError && (
+            <div
+              role="alert"
+              className="bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-xl px-4 py-3 text-xs font-semibold text-rose-700 dark:text-rose-300"
+            >
+              {digestError}
+            </div>
+          )}
+
           {digest ? (
             <div className="bg-[var(--surface-muted)] border border-[var(--border-hairline)] rounded-xl p-4 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs sm:text-sm font-bold text-[#1E3A8A] dark:text-blue-300">{digest.headline}</p>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300 shrink-0">
-                  {digest.source === "gemini" ? "Gemini AI" : "Phân tích nội bộ"}
+                  {digest.source === "gemini" ? "Gemini AI" : "Mẫu phân tích"}
                 </span>
               </div>
               <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
-                {digest.highlights.map((h, i) => (
+                {(Array.isArray(digest.highlights) ? digest.highlights : []).map((h, i) => (
                   <li key={i} className="flex items-start gap-2">
                     <span className="text-blue-600 dark:text-blue-400 font-bold">•</span>
                     <span>{h}</span>
@@ -195,11 +212,11 @@ export function OverviewView({ onOpenPdfReport, onOpenAddModal }: OverviewViewPr
                 Gợi ý hành động: {digest.actionTip}
               </div>
             </div>
-          ) : (
+          ) : !digestError ? (
             <div className="bg-[var(--surface-muted)] border border-dashed border-[var(--border-subtle)] rounded-xl px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
-              Nhấn <strong>&ldquo;Phân tích AI kỳ này&rdquo;</strong> để nhận bản tóm tắt tài chính cho {monthLabel} (hoạt động ngay cả khi offline).
+              Nhấn <strong>&ldquo;Phân tích AI kỳ này&rdquo;</strong> để nhận bản tóm tắt tài chính từ Gemini AI cho {monthLabel}.
             </div>
-          )}
+          ) : null}
         </div>
 
         {/* Recurring Quick Strip */}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Compass,
   Building2,
@@ -168,6 +168,15 @@ export function SkyOneAdvisorView({
   );
   const [expectedMonthlyRent, setExpectedMonthlyRent] = useState<number>(7_500_000);
   const [syncSuccessToast, setSyncSuccessToast] = useState<string | null>(null);
+  const syncToastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (syncToastTimerRef.current !== null) {
+        window.clearTimeout(syncToastTimerRef.current);
+      }
+    };
+  }, []);
 
   const strategy = useMemo(
     () =>
@@ -1036,7 +1045,13 @@ export function SkyOneAdvisorView({
               isPrivacyMode
             )}/tháng.`
           );
-          setTimeout(() => setSyncSuccessToast(null), 5000);
+          if (syncToastTimerRef.current !== null) {
+            window.clearTimeout(syncToastTimerRef.current);
+          }
+          syncToastTimerRef.current = window.setTimeout(() => {
+            setSyncSuccessToast(null);
+            syncToastTimerRef.current = null;
+          }, 5000);
         }}
       />
 

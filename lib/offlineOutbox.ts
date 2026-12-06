@@ -9,6 +9,7 @@ import {
   InvestmentItem,
   MortgageContract,
   RecurringRule,
+  SavingsChallenge,
   SavingsGoal,
   Transaction,
 } from "@/types/finance";
@@ -70,6 +71,7 @@ export function getOutboxCapacityInfo(
 
 export type CloudMutation =
   | { type: "UPSERT_CATEGORY"; payload: Category }
+  | { type: "UPSERT_CATEGORIES_BATCH"; payload: Category[] }
   | { type: "DELETE_CATEGORY"; id: string }
   | { type: "UPSERT_ACCOUNT"; payload: Account }
   | { type: "UPSERT_ACCOUNTS_BATCH"; payload: Account[] }
@@ -90,6 +92,9 @@ export type CloudMutation =
   | { type: "UPSERT_RECURRING_RULE"; payload: RecurringRule }
   | { type: "UPSERT_RECURRING_RULES_BATCH"; payload: RecurringRule[] }
   | { type: "DELETE_RECURRING_RULE"; id: string }
+  | { type: "UPSERT_SAVINGS_CHALLENGE"; payload: SavingsChallenge }
+  | { type: "UPSERT_SAVINGS_CHALLENGES_BATCH"; payload: SavingsChallenge[] }
+  | { type: "DELETE_SAVINGS_CHALLENGE"; id: string }
   | { type: "UPSERT_SKYONE_LOAN"; payload: MortgageContract }
   | { type: "UPSERT_GOLD_PORTFOLIO"; payload: GoldPortfolioState }
   | { type: "UPSERT_INTERIOR_STUDIO"; payload: InteriorStudioState }
@@ -143,6 +148,8 @@ export function getOutboxMutationKey(mutation: CloudMutation): string {
   switch (mutation.type) {
     case "UPSERT_CATEGORY":
       return `category:${mutation.payload.id}`;
+    case "UPSERT_CATEGORIES_BATCH":
+      return `categories_batch:${mutation.payload.map((c) => c.id).sort().join(",")}`;
     case "DELETE_CATEGORY":
       return `category:${mutation.id}`;
     case "UPSERT_ACCOUNT":
@@ -186,6 +193,12 @@ export function getOutboxMutationKey(mutation: CloudMutation): string {
       return `rec:${mutation.id}`;
     case "UPSERT_RECURRING_RULES_BATCH":
       return `rec_batch:${mutation.payload.map((r) => r.id).sort().join(",")}`;
+    case "UPSERT_SAVINGS_CHALLENGE":
+      return `challenge:${mutation.payload.id}`;
+    case "UPSERT_SAVINGS_CHALLENGES_BATCH":
+      return `challenges_batch:${mutation.payload.map((c) => c.id).sort().join(",")}`;
+    case "DELETE_SAVINGS_CHALLENGE":
+      return `challenge:${mutation.id}`;
     case "UPSERT_SKYONE_LOAN":
       return `skyone:${mutation.payload.id || "skyone_default"}`;
     case "UPSERT_GOLD_PORTFOLIO":
@@ -201,6 +214,8 @@ export function describeOutboxMutation(mutation: CloudMutation): string {
   switch (mutation.type) {
     case "UPSERT_CATEGORY":
       return `Cập nhật danh mục "${mutation.payload.name}"`;
+    case "UPSERT_CATEGORIES_BATCH":
+      return `Đồng bộ ${mutation.payload.length} danh mục`;
     case "DELETE_CATEGORY":
       return `Xóa danh mục (${mutation.id})`;
     case "UPSERT_ACCOUNT":
@@ -241,6 +256,12 @@ export function describeOutboxMutation(mutation: CloudMutation): string {
       return `Đồng bộ ${mutation.payload.length} lịch định kỳ`;
     case "DELETE_RECURRING_RULE":
       return `Xóa lịch định kỳ (${mutation.id})`;
+    case "UPSERT_SAVINGS_CHALLENGE":
+      return `Cập nhật thử thách "${mutation.payload.name}"`;
+    case "UPSERT_SAVINGS_CHALLENGES_BATCH":
+      return `Đồng bộ ${mutation.payload.length} thử thách tiết kiệm`;
+    case "DELETE_SAVINGS_CHALLENGE":
+      return `Xóa thử thách (${mutation.id})`;
     case "UPSERT_SKYONE_LOAN":
       return `Đồng bộ hợp đồng vay SKYONE (${mutation.payload.projectName})`;
     case "UPSERT_GOLD_PORTFOLIO":

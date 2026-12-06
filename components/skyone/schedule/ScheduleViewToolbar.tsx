@@ -8,9 +8,11 @@ import {
   ArrowUpDown,
   BookmarkPlus,
   Check,
+  ChevronDown,
   ChevronsDownUp,
   ChevronsUpDown,
   Columns3,
+  Copy,
   Layers,
   Lock,
   Maximize2,
@@ -29,6 +31,7 @@ import {
   FILTER_FIELD_LABELS,
   formatFilterChipLabel,
   SCHEDULE_COLUMN_METAS,
+  SCHEDULE_VIEW_TEMPLATES,
   ScheduleColumnId,
   ScheduleFilterField,
   ScheduleFilterRule,
@@ -36,6 +39,7 @@ import {
   ScheduleSavedView,
   ScheduleSortField,
   ScheduleSortRule,
+  ScheduleViewTemplate,
   SORT_FIELD_LABELS,
 } from "./scheduleTableConfig";
 import { SchedulePropertiesPopover } from "./SchedulePropertiesPopover";
@@ -53,10 +57,12 @@ interface ScheduleViewToolbarProps {
   isViewDirty: boolean;
   onSelectView: (viewId: string) => void;
   onSaveAsNewView: (name: string) => void;
-  onUpdateCustomView: (viewId: string) => void;
-  onRenameCustomView: (viewId: string, newName: string) => void;
-  onDeleteCustomView: (viewId: string) => void;
-  onResetBuiltInView: (viewId: string) => void;
+  onCreateViewFromTemplate: (tpl: ScheduleViewTemplate) => void;
+  onUpdateView: (viewId: string) => void;
+  onRenameView: (viewId: string, newName: string) => void;
+  onDuplicateView: (viewId: string) => void;
+  onDeleteView: (viewId: string) => void;
+  onResetRootView: (viewId: string) => void;
   onSwitchViewMode: (mode: "MONTHLY" | "YEARLY") => void;
   // Filters & Search & Sort
   filters: ScheduleFilterRule[];
@@ -108,10 +114,12 @@ export function ScheduleViewToolbar({
   isViewDirty,
   onSelectView,
   onSaveAsNewView,
-  onUpdateCustomView,
-  onRenameCustomView,
-  onDeleteCustomView,
-  onResetBuiltInView,
+  onCreateViewFromTemplate,
+  onUpdateView,
+  onRenameView,
+  onDuplicateView,
+  onDeleteView,
+  onResetRootView,
   onSwitchViewMode,
   filters,
   searchQuery,
@@ -155,13 +163,13 @@ export function ScheduleViewToolbar({
   const [isSortOpen, setIsSortOpen] = useState(false);
   const [isSaveViewOpen, setIsSaveViewOpen] = useState(false);
   const [newViewName, setNewViewName] = useState("");
+  const [viewMenuId, setViewMenuId] = useState<string | null>(null);
   const [renamingViewId, setRenamingViewId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
 
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const propertiesAnchorRef = useRef<HTMLDivElement | null>(null);
 
-  const activeView = allViews.find((v) => v.id === activeViewId);
   const visibleColumnsCount = columns.filter((c) => c.visible).length;
 
   useEffect(() => {
@@ -172,6 +180,7 @@ export function ScheduleViewToolbar({
         setEditingFilterId(null);
         setIsSortOpen(false);
         setIsSaveViewOpen(false);
+        setViewMenuId(null);
       }
       if (
         isPropertiesOpen &&
@@ -283,11 +292,12 @@ export function ScheduleViewToolbar({
     <div ref={toolbarRef} className="space-y-2.5">
       {/* Row 1: Saved View Tabs + Mode & Table Workspace Controls */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 pb-2.5 border-b border-slate-100 dark:border-slate-800">
-        {/* Saved View Tabs Strip */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 min-w-0">
+        {/* Saved View Tabs Strip (Wraps cleanly, zero clipping/scrollbar) */}
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
           {allViews.map((view) => {
             const isActive = view.id === activeViewId && viewMode === "MONTHLY";
             const isRenaming = renamingViewId === view.id;
+            const isMenuOpen = viewMenuId === view.id;
 
             if (isRenaming) {
               return (
@@ -296,7 +306,7 @@ export function ScheduleViewToolbar({
                   onSubmit={(e) => {
                     e.preventDefault();
                     if (renameDraft.trim()) {
-                      onRenameCustomView(view.id, renameDraft.trim());
+                      onRenameView(view.id, renameDraft.trim());
                     }
                     setRenamingViewId(null);
                   }}
@@ -307,7 +317,17 @@ export function ScheduleViewToolbar({
                     type="text"
                     value={renameDraft}
                     onChange={(e) => setRenameDraft(e.target.value)}
-                    onBlur={() => setRenamingViewId(null)}
+                    onBlur={() => {
+                      if (renameDraft.trim()) {
+                        onRenameView(view.id, renameDraft.trim());
+                      }
+                      setRenamingViewId(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        setRenamingViewId(null);
+                      }
+                    }}
                     className="h-8 w-36 px-2 rounded-lg border border-blue-500 bg-white dark:bg-slate-900 text-xs font-bold text-slate-900 dark:text-slate-100 outline-none"
                   />
                 </form>
@@ -315,131 +335,227 @@ export function ScheduleViewToolbar({
             }
 
             return (
-              <div
-                key={view.id}
-                className={`inline-flex items-center rounded-lg border transition-colors shrink-0 ${
-                  isActive
-                    ? "bg-[#1E3A8A]/8 dark:bg-blue-950/60 border-blue-300 dark:border-blue-700 text-[#1E3A8A] dark:text-blue-200"
-                    : "bg-transparent border-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
-                }`}
-              >
-                <button
-                  type="button"
-                  data-testid={
-                    view.id === "builtin_verified"
-                      ? "filter-verified-quick-btn"
-                      : `view-tab-${view.id}`
-                  }
-                  onClick={() => onSelectView(view.id)}
-                  className="min-h-[32px] px-2.5 py-1 text-xs font-bold whitespace-nowrap cursor-pointer"
+              <div key={view.id} className="relative shrink-0">
+                <div
+                  className={`inline-flex items-center rounded-lg border transition-colors ${
+                    isActive
+                      ? "bg-[#1E3A8A]/8 dark:bg-blue-950/60 border-blue-300 dark:border-blue-700 text-[#1E3A8A] dark:text-blue-200"
+                      : "bg-transparent border-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+                  }`}
                 >
-                  {view.name}
-                </button>
-                {isActive && !view.isBuiltIn && (
-                  <div className="inline-flex items-center pr-1 gap-0.5">
+                  <button
+                    type="button"
+                    data-testid={`view-tab-${view.id}`}
+                    onClick={() => {
+                      onSelectView(view.id);
+                      setViewMenuId(null);
+                    }}
+                    onDoubleClick={() => {
+                      setRenamingViewId(view.id);
+                      setRenameDraft(view.name);
+                      setViewMenuId(null);
+                    }}
+                    title="Click để chọn · Double-click để đổi tên"
+                    className="min-h-[32px] px-2.5 py-1 text-xs font-bold whitespace-nowrap cursor-pointer"
+                  >
+                    {view.name}
+                    {isActive && isViewDirty && (
+                      <span
+                        title="Có thay đổi chưa lưu vào góc nhìn này"
+                        className="ml-1 text-blue-600 dark:text-blue-400"
+                      >
+                        *
+                      </span>
+                    )}
+                  </button>
+
+                  {isActive && (
+                    <button
+                      type="button"
+                      data-testid={`view-tab-menu-btn-${view.id}`}
+                      aria-label={`Tùy chọn góc nhìn ${view.name}`}
+                      aria-expanded={isMenuOpen}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setViewMenuId((prev) => (prev === view.id ? null : view.id));
+                        setIsSaveViewOpen(false);
+                      }}
+                      className="pr-2 pl-0.5 min-h-[32px] inline-flex items-center text-current opacity-75 hover:opacity-100 cursor-pointer"
+                    >
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {isMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute left-0 top-full mt-1.5 z-30 w-48 rounded-xl border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1 text-xs"
+                  >
+                    {isViewDirty && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onUpdateView(view.id);
+                          setViewMenuId(null);
+                        }}
+                        className="w-full px-3 py-1.5 text-left font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/60 flex items-center gap-2 cursor-pointer"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        <span>Cập nhật góc nhìn này</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => {
                         setRenamingViewId(view.id);
                         setRenameDraft(view.name);
+                        setViewMenuId(null);
                       }}
-                      title="Đổi tên góc nhìn"
-                      aria-label={`Đổi tên ${view.name}`}
-                      className="p-1 rounded hover:bg-blue-200/60 dark:hover:bg-blue-900/60 cursor-pointer"
+                      className="w-full px-3 py-1.5 text-left font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
                     >
-                      <Pencil className="w-3 h-3" />
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Đổi tên</span>
                     </button>
+
                     <button
                       type="button"
-                      onClick={() => onDeleteCustomView(view.id)}
-                      title="Xóa góc nhìn"
-                      aria-label={`Xóa ${view.name}`}
-                      className="p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-600 dark:text-rose-400 cursor-pointer"
+                      onClick={() => {
+                        onDuplicateView(view.id);
+                        setViewMenuId(null);
+                      }}
+                      className="w-full px-3 py-1.5 text-left font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
                     >
-                      <Trash2 className="w-3 h-3" />
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Nhân bản</span>
                     </button>
+
+                    {view.isRoot && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onResetRootView(view.id);
+                          setViewMenuId(null);
+                        }}
+                        className="w-full px-3 py-1.5 text-left font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Đặt lại bảng gốc</span>
+                      </button>
+                    )}
+
+                    {allViews.length > 1 && (
+                      <>
+                        <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDeleteView(view.id);
+                            setViewMenuId(null);
+                          }}
+                          className="w-full px-3 py-1.5 text-left font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 flex items-center gap-2 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Xóa góc nhìn</span>
+                        </button>
+                      </>
+                    )}
                   </div>
                 )}
               </div>
             );
           })}
 
-          {/* Save View Controls */}
+          {/* Quick Update + Add New View Controls */}
+          {isViewDirty && viewMode === "MONTHLY" && (
+            <button
+              type="button"
+              onClick={() => onUpdateView(activeViewId)}
+              title="Lưu bộ lọc, sắp xếp, cột và nhóm hiện tại vào tab đang chọn"
+              className="min-h-[32px] px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer shrink-0"
+            >
+              <Save className="w-3 h-3" />
+              <span>Cập nhật</span>
+            </button>
+          )}
+
           <div className="relative shrink-0">
-            {isViewDirty && activeView && !activeView.isBuiltIn && (
-              <button
-                type="button"
-                onClick={() => onUpdateCustomView(activeView.id)}
-                className="min-h-[32px] px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer mr-1"
-              >
-                <Save className="w-3 h-3" />
-                <span>Cập nhật</span>
-              </button>
-            )}
-
-            {isViewDirty && activeView?.isBuiltIn && (
-              <button
-                type="button"
-                onClick={() => onResetBuiltInView(activeView.id)}
-                title="Khôi phục góc nhìn mặc định ban đầu"
-                className="min-h-[32px] px-2 py-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer mr-1"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>Khôi phục</span>
-              </button>
-            )}
-
             <button
               type="button"
               data-testid="save-new-view-btn"
               onClick={() => {
                 setIsSaveViewOpen((v) => !v);
+                setViewMenuId(null);
                 setNewViewName("");
               }}
               className="min-h-[32px] px-2.5 py-1 rounded-lg border border-dashed border-[#DCE4EE] dark:border-slate-700 hover:border-blue-400 text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-300 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
             >
               <BookmarkPlus className="w-3.5 h-3.5" />
-              <span>{isViewDirty ? "Lưu góc nhìn" : "+ View"}</span>
+              <span>{isViewDirty ? "Lưu góc nhìn mới" : "+ View"}</span>
             </button>
 
             {isSaveViewOpen && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!newViewName.trim()) return;
-                  onSaveAsNewView(newViewName.trim());
-                  setIsSaveViewOpen(false);
-                }}
-                className="absolute left-0 top-full mt-1.5 z-30 w-64 rounded-xl border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-3 space-y-2"
-              >
-                <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                  Lưu góc nhìn hiện tại
+              <div className="absolute left-0 top-full mt-1.5 z-30 w-72 rounded-xl border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-3 space-y-3">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!newViewName.trim()) return;
+                    onSaveAsNewView(newViewName.trim());
+                    setIsSaveViewOpen(false);
+                  }}
+                  className="space-y-2"
+                >
+                  <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                    Tạo View Tab từ trạng thái hiện tại
+                  </div>
+                  <input
+                    autoFocus
+                    type="text"
+                    value={newViewName}
+                    onChange={(e) => setNewViewName(e.target.value)}
+                    placeholder="VD: Sao kê BIDV, Thả nổi > 10%..."
+                    className="w-full h-8 px-2.5 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 outline-none focus:border-blue-600"
+                  />
+                  <div className="flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setIsSaveViewOpen(false)}
+                      className="px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      Hủy
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={!newViewName.trim()}
+                      className="px-3 py-1 rounded-md bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      Lưu View
+                    </button>
+                  </div>
+                </form>
+
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    Hoặc tạo nhanh từ mẫu gợi ý:
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SCHEDULE_VIEW_TEMPLATES.map((tpl) => (
+                      <button
+                        key={tpl.key}
+                        type="button"
+                        onClick={() => {
+                          onCreateViewFromTemplate(tpl);
+                          setIsSaveViewOpen(false);
+                        }}
+                        className="px-2 py-1 rounded-md border border-[#DCE4EE] dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/50 hover:border-blue-300 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                      >
+                        + {tpl.name}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <input
-                  autoFocus
-                  type="text"
-                  value={newViewName}
-                  onChange={(e) => setNewViewName(e.target.value)}
-                  placeholder="VD: Thả nổi > 10%, Năm 2028..."
-                  className="w-full h-8 px-2.5 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 outline-none focus:border-blue-600"
-                />
-                <div className="flex items-center justify-end gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setIsSaveViewOpen(false)}
-                    className="px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                  >
-                    Hủy
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={!newViewName.trim()}
-                    className="px-3 py-1 rounded-md bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer"
-                  >
-                    Lưu View
-                  </button>
-                </div>
-              </form>
+              </div>
             )}
           </div>
         </div>

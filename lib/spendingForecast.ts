@@ -74,7 +74,7 @@ export interface SpendingForecastResult {
 
 function matchesPerspective(memberId: FamilyMember, perspective: ForecastPerspective): boolean {
   if (perspective === "ALL") return true;
-  return memberId === perspective;
+  return memberId === perspective || memberId === "SHARED";
 }
 
 function formatShortMonthLabel(monthKey: string): string {

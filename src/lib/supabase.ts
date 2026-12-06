@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { createSingleFlightAuthRetry } from "../../lib/supabaseAuthRetry";
 
 function readViteEnv(key: "VITE_SUPABASE_URL" | "VITE_SUPABASE_ANON_KEY"): string {
   try {
@@ -50,6 +51,14 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
       },
     })
   : null;
+
+export const supabaseAuthRetry = createSingleFlightAuthRetry(async () => {
+  if (!isSupabaseConfigured || !supabase) return false;
+  const refreshed = await supabase.auth.refreshSession();
+  return Boolean(!refreshed.error && refreshed.data.session);
+});
+
+export const withSupabaseAuthRetry = supabaseAuthRetry.withAuthRetry;
 
 export function requireSupabaseClient(): SupabaseClient {
   if (!supabase) {

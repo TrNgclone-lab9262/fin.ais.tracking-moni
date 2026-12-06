@@ -5,7 +5,11 @@
  * - POST /api/ai/skyone-strategy (Cố vấn chiến lược liên thông SKYONE × GOLD × FINANCE)
  */
 
-import { postAiJson } from './aiFetch';
+import {
+  assertAiUploadFileSize,
+  postAiJson,
+  resolveSupportedAiMimeType,
+} from './aiFetch';
 
 export type LoanStatementDocumentType = 'PAYMENT_RECEIPT' | 'RATE_ADJUSTMENT' | 'DISBURSEMENT';
 
@@ -78,10 +82,12 @@ export async function scanLoanStatementWithGemini(
   file: File,
   hints?: { currentPeriodHint?: number; currentBalanceVnd?: number }
 ): Promise<ScannedLoanStatementResult> {
+  assertAiUploadFileSize(file);
+  const mimeType = resolveSupportedAiMimeType(file, true);
   const imageBase64 = await fileToBase64(file);
   const res = await postAiJson('/api/ai/scan-loan-statement', {
     imageBase64,
-    mimeType: file.type || 'image/jpeg',
+    mimeType,
     currentPeriodHint: hints?.currentPeriodHint,
     currentBalanceVnd: hints?.currentBalanceVnd,
   });

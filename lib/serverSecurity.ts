@@ -292,14 +292,6 @@ export function createSupabaseApprovalChecker(
       });
 
       if (!res.ok) {
-        if (isAdminEnvMatch) {
-          return {
-            approved: true,
-            accessStatus: 'APPROVED',
-            isAdmin: true,
-            householdId: null,
-          };
-        }
         return {
           approved: false,
           accessStatus: 'PENDING',
@@ -314,9 +306,17 @@ export function createSupabaseApprovalChecker(
         household_id?: unknown;
       }> | null;
       const row = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+      if (!row) {
+        return {
+          approved: false,
+          accessStatus: 'PENDING',
+          isAdmin: false,
+          householdId: null,
+        };
+      }
 
       const rawStatus =
-        typeof row?.access_status === 'string' ? row.access_status.toUpperCase() : 'PENDING';
+        typeof row.access_status === 'string' ? row.access_status.toUpperCase() : 'PENDING';
       const normalizedStatus: ServerAccessStatus =
         rawStatus === 'APPROVED' ||
         rawStatus === 'REJECTED' ||
@@ -324,10 +324,12 @@ export function createSupabaseApprovalChecker(
           ? rawStatus
           : 'PENDING';
 
-      const isAdmin = Boolean(row?.is_system_admin) || isAdminEnvMatch;
-      const effectiveStatus: ServerAccessStatus = isAdminEnvMatch ? 'APPROVED' : normalizedStatus;
+      const canApplyEnvAdmin =
+        isAdminEnvMatch && normalizedStatus !== 'REJECTED' && normalizedStatus !== 'SUSPENDED';
+      const isAdmin = Boolean(row.is_system_admin) || canApplyEnvAdmin;
+      const effectiveStatus: ServerAccessStatus = canApplyEnvAdmin ? 'APPROVED' : normalizedStatus;
       const householdId =
-        typeof row?.household_id === 'string' && row.household_id.length > 0
+        typeof row.household_id === 'string' && row.household_id.length > 0
           ? row.household_id
           : null;
 
@@ -345,14 +347,6 @@ export function createSupabaseApprovalChecker(
       cache.set(cacheKey, { result, expiresAt: now + ttlMs });
       return result;
     } catch {
-      if (isAdminEnvMatch) {
-        return {
-          approved: true,
-          accessStatus: 'APPROVED',
-          isAdmin: true,
-          householdId: null,
-        };
-      }
       return {
         approved: false,
         accessStatus: 'PENDING',

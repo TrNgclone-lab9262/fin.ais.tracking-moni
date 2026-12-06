@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import {
   X,
   Download,
@@ -71,6 +71,15 @@ export function ExportImportModal({
   const [isReplaceStepUpOpen, setIsReplaceStepUpOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   if (!isOpen) return null;
 
@@ -90,7 +99,13 @@ export function ExportImportModal({
       await navigator.clipboard.writeText(bundleJson);
       setCopiedBundle(true);
       setManualBundlePreview(null);
-      setTimeout(() => setCopiedBundle(false), 3000);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedBundle(false);
+        copyTimerRef.current = null;
+      }, 3000);
     } catch {
       setManualBundlePreview(bundleJson);
     }
@@ -150,23 +165,38 @@ export function ExportImportModal({
 
   const executeApplyImport = () => {
     if (!parsedCandidate) return;
-    const res = importSyncBundle(parsedCandidate.parsedState, {
-      mode: importMode,
-      keepLocalSecurity,
-    });
-    if (res.success) {
-      const d = res.diff;
-      const mortgageDelta =
-        d.newMortgagePaidRecords + d.newMortgagePrepayments + d.newMortgageRateAdjustments;
-      const mortgageSuffix =
-        mortgageDelta > 0 ? `, ${mortgageDelta} cập nhật vay SKYONE` : "";
-      const summaryMsg =
-        importMode === "MERGE"
-          ? `Hợp nhất thành công! Đã thêm ${d.newTransactions} giao dịch, ${d.newAccounts} ví, ${d.newBudgets} ngân sách, ${d.newGoals} mục tiêu mới${mortgageSuffix} và tính lại số dư chuẩn.`
-          : "Đã khôi phục toàn bộ dữ liệu thay thế bản hiện tại và tính lại số dư chuẩn.";
-      setImportStatus({ type: "success", message: summaryMsg });
-      setParsedCandidate(null);
-      setPastedText("");
+    try {
+      const res = importSyncBundle(parsedCandidate.parsedState, {
+        mode: importMode,
+        keepLocalSecurity,
+      });
+      if (res.success) {
+        const d = res.diff;
+        const mortgageDelta =
+          d.newMortgagePaidRecords + d.newMortgagePrepayments + d.newMortgageRateAdjustments;
+        const mortgageSuffix =
+          mortgageDelta > 0 ? `, ${mortgageDelta} cập nhật vay SKYONE` : "";
+        const summaryMsg =
+          importMode === "MERGE"
+            ? `Hợp nhất thành công! Đã thêm ${d.newTransactions} giao dịch, ${d.newAccounts} ví, ${d.newBudgets} ngân sách, ${d.newGoals} mục tiêu mới${mortgageSuffix} và tính lại số dư chuẩn.`
+            : "Đã khôi phục toàn bộ dữ liệu thay thế bản hiện tại và tính lại số dư chuẩn.";
+        setImportStatus({ type: "success", message: summaryMsg });
+        setParsedCandidate(null);
+        setPastedText("");
+      } else {
+        setImportStatus({
+          type: "error",
+          message: "Không thể áp dụng gói đồng bộ vào dữ liệu hiện tại. Vui lòng kiểm tra lại tệp JSON.",
+        });
+      }
+    } catch (err) {
+      setImportStatus({
+        type: "error",
+        message:
+          err instanceof Error
+            ? err.message
+            : "Đã xảy ra lỗi khi hợp nhất dữ liệu đồng bộ.",
+      });
     }
   };
 

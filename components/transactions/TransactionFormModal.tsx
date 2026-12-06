@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   X,
   ArrowUpRight,
@@ -59,48 +59,76 @@ export function TransactionFormModal({
   const [smartText, setSmartText] = useState("");
   const [isParsingAI, setIsParsingAI] = useState(false);
 
-  // Khởi tạo giá trị mặc định theo góc nhìn hiện tại hoặc nạp dữ liệu chỉnh sửa
+  const wasOpenRef = useRef(false);
+  const prevEditIdRef = useRef<string | null>(null);
+
+  // Chỉ khởi tạo khi mở modal hoặc chuyển giao dịch đang sửa (không ghi đè khi accounts đồng bộ nền)
   useEffect(() => {
-    if (isOpen) {
-      setSmartText("");
-      if (editTransaction) {
-        setType(editTransaction.type);
-        setAmountInput(new Intl.NumberFormat("vi-VN").format(editTransaction.amount));
-        setNumericAmount(editTransaction.amount);
-        setDate(editTransaction.date);
-        setCategoryId(editTransaction.categoryId);
-        setAccountId(editTransaction.accountId);
-        if (editTransaction.toAccountId) setToAccountId(editTransaction.toAccountId);
-        setNote(editTransaction.note || "");
-        setMemberId(editTransaction.memberId || "HUSBAND");
-        setScope(editTransaction.scope || "FAMILY");
-        setError(null);
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      prevEditIdRef.current = null;
+      return;
+    }
+
+    const editId = editTransaction?.id ?? null;
+    if (wasOpenRef.current && prevEditIdRef.current === editId) {
+      return;
+    }
+    wasOpenRef.current = true;
+    prevEditIdRef.current = editId;
+
+    setSmartText("");
+    if (editTransaction) {
+      setType(editTransaction.type);
+      setAmountInput(new Intl.NumberFormat("vi-VN").format(editTransaction.amount));
+      setNumericAmount(editTransaction.amount);
+      setDate(editTransaction.date);
+      setCategoryId(editTransaction.categoryId);
+      setAccountId(editTransaction.accountId);
+      setToAccountId(editTransaction.toAccountId || "");
+      setNote(editTransaction.note || "");
+      setMemberId(editTransaction.memberId || "HUSBAND");
+      setScope(editTransaction.scope || "FAMILY");
+      setError(null);
+    } else {
+      setType(defaultType);
+      setAmountInput("");
+      setNumericAmount(0);
+      setDate(new Date().toISOString().split("T")[0]);
+      setNote("");
+      setError(null);
+
+      setMemberId(activePerspective === "WIFE" ? "WIFE" : "HUSBAND");
+
+      if (accounts.length > 0) {
+        const preferred =
+          activePerspective === "WIFE"
+            ? accounts.find((a) => a.owner === "WIFE") || accounts[0]
+            : accounts.find((a) => a.owner === "HUSBAND") || accounts[0];
+        setAccountId(preferred.id);
+        const second = accounts.find((a) => a.id !== preferred.id);
+        setToAccountId(second ? second.id : "");
       } else {
-        setType(defaultType);
-        setAmountInput("");
-        setNumericAmount(0);
-        setDate(new Date().toISOString().split("T")[0]);
-        setNote("");
-        setError(null);
-
-        if (activePerspective === "WIFE") {
-          setMemberId("WIFE");
-        } else {
-          setMemberId("HUSBAND");
-        }
-
-        if (accounts.length > 0) {
-          const preferred =
-            activePerspective === "WIFE"
-              ? accounts.find((a) => a.owner === "WIFE") || accounts[0]
-              : accounts.find((a) => a.owner === "HUSBAND") || accounts[0];
-          setAccountId(preferred.id);
-          const second = accounts.find((a) => a.id !== preferred.id);
-          if (second) setToAccountId(second.id);
-        }
+        setAccountId("");
+        setToAccountId("");
       }
     }
   }, [isOpen, defaultType, editTransaction, activePerspective, accounts]);
+
+  // Chỉ đối chiếu lại accountId / toAccountId khi mở modal mà tài khoản đang chọn không còn tồn tại
+  useEffect(() => {
+    if (!isOpen || accounts.length === 0) return;
+    const validSrc = accounts.some((a) => a.id === accountId) ? accountId : accounts[0].id;
+    if (validSrc !== accountId) {
+      setAccountId(validSrc);
+    }
+    if (!toAccountId || toAccountId === validSrc || !accounts.some((a) => a.id === toAccountId)) {
+      const other = accounts.find((a) => a.id !== validSrc);
+      if (other && other.id !== toAccountId) {
+        setToAccountId(other.id);
+      }
+    }
+  }, [isOpen, accounts, accountId, toAccountId]);
 
   const availableCategories = categories.filter(
     (c) =>
@@ -180,6 +208,13 @@ export function TransactionFormModal({
         );
         onClose();
       }
+    } catch (err) {
+      haptic.error();
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Không thể phân tích câu giao dịch bằng AI lúc này."
+      );
     } finally {
       setIsParsingAI(false);
     }
@@ -193,9 +228,15 @@ export function TransactionFormModal({
       return;
     }
 
-    if (type === "TRANSFER" && accountId === toAccountId) {
+    if (!accountId) {
       haptic.error();
-      setError("Tài khoản nguồn và tài khoản nhận phải khác nhau");
+      setError("Vui lòng tạo hoặc chọn tài khoản thanh toán trước khi ghi giao dịch.");
+      return;
+    }
+
+    if (type === "TRANSFER" && (!toAccountId || accountId === toAccountId)) {
+      haptic.error();
+      setError("Tài khoản nguồn và tài khoản nhận phải hợp lệ và khác nhau");
       return;
     }
 
@@ -288,30 +329,42 @@ export function TransactionFormModal({
               <Users className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
               Thành viên thực hiện
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => setMemberId("HUSBAND")}
-                className={`flex items-center justify-center gap-2 py-2 rounded-md text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-1.5 py-2 rounded-md text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
                   memberId === "HUSBAND"
                     ? "bg-blue-50 dark:bg-blue-500/20 border-blue-600 text-blue-700 dark:text-blue-300 shadow-xs"
                     : "border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                 }`}
               >
                 <span>👨</span>
-                <span>{settings.husbandName}</span>
+                <span className="truncate">{settings.husbandName}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setMemberId("WIFE")}
-                className={`flex items-center justify-center gap-2 py-2 rounded-md text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-1.5 py-2 rounded-md text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
                   memberId === "WIFE"
                     ? "bg-emerald-50 dark:bg-emerald-500/20 border-emerald-600 text-emerald-700 dark:text-emerald-300 shadow-xs"
                     : "border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                 }`}
               >
                 <span>👩</span>
-                <span>{settings.wifeName}</span>
+                <span className="truncate">{settings.wifeName}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMemberId("SHARED")}
+                className={`flex items-center justify-center gap-1.5 py-2 rounded-md text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
+                  memberId === "SHARED"
+                    ? "bg-amber-50 dark:bg-amber-500/20 border-amber-600 text-amber-700 dark:text-amber-300 shadow-xs"
+                    : "border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                }`}
+              >
+                <span>🏡</span>
+                <span className="truncate">Chung</span>
               </button>
             </div>
           </div>

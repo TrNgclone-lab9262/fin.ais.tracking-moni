@@ -71,6 +71,8 @@ export function GoldPricesTab({
   const [sjcPremiumPct, setSjcPremiumPct] = useState<string>("8.5");
   const [isCalibratingRef, setIsCalibratingRef] = useState<boolean>(false);
   const [calibrationNote, setCalibrationNote] = useState<string | null>(null);
+  const [alertRuleError, setAlertRuleError] = useState<string | null>(null);
+  const [editingCell, setEditingCell] = useState<{ key: string; value: string } | null>(null);
 
   const handleCalibratedFetch = async () => {
     setIsCalibratingRef(true);
@@ -146,7 +148,11 @@ export function GoldPricesTab({
   const handleAddRule = (e: React.FormEvent) => {
     e.preventDefault();
     const num = Number(newAlertThreshold);
-    if (!Number.isFinite(num) || num <= 0) return;
+    if (!Number.isFinite(num) || num <= 0) {
+      setAlertRuleError("Ngưỡng cảnh báo phải lớn hơn 0.");
+      return;
+    }
+    setAlertRuleError(null);
     onAddAlertRule({
       label:
         newAlertLabel.trim() ||
@@ -260,10 +266,34 @@ export function GoldPricesTab({
               type="number"
               step="5"
               min="1000"
-              value={goldPortfolio.macro.worldXauUsdPerOz}
-              onChange={(e) =>
-                onUpdateMacro({ worldXauUsdPerOz: Math.max(1000, Number(e.target.value) || 0) })
+              value={
+                editingCell?.key === "macro_xau"
+                  ? editingCell.value
+                  : String(goldPortfolio.macro.worldXauUsdPerOz)
               }
+              onFocus={() =>
+                setEditingCell({
+                  key: "macro_xau",
+                  value: String(goldPortfolio.macro.worldXauUsdPerOz),
+                })
+              }
+              onChange={(e) => {
+                const raw = e.target.value;
+                setEditingCell({ key: "macro_xau", value: raw });
+                const parsed = Number(raw);
+                if (raw.trim() !== "" && Number.isFinite(parsed) && parsed >= 1000) {
+                  onUpdateMacro({ worldXauUsdPerOz: parsed });
+                }
+              }}
+              onBlur={() => {
+                if (editingCell?.key === "macro_xau") {
+                  const parsed = Number(editingCell.value);
+                  if (editingCell.value.trim() !== "" && Number.isFinite(parsed)) {
+                    onUpdateMacro({ worldXauUsdPerOz: Math.max(1000, parsed) });
+                  }
+                  setEditingCell(null);
+                }
+              }}
               className="w-28 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-right font-bold tabular-nums"
             />
           </label>
@@ -275,10 +305,34 @@ export function GoldPricesTab({
               type="number"
               step="50"
               min="20000"
-              value={goldPortfolio.macro.usdVndRate}
-              onChange={(e) =>
-                onUpdateMacro({ usdVndRate: Math.max(20000, Number(e.target.value) || 0) })
+              value={
+                editingCell?.key === "macro_usd"
+                  ? editingCell.value
+                  : String(goldPortfolio.macro.usdVndRate)
               }
+              onFocus={() =>
+                setEditingCell({
+                  key: "macro_usd",
+                  value: String(goldPortfolio.macro.usdVndRate),
+                })
+              }
+              onChange={(e) => {
+                const raw = e.target.value;
+                setEditingCell({ key: "macro_usd", value: raw });
+                const parsed = Number(raw);
+                if (raw.trim() !== "" && Number.isFinite(parsed) && parsed >= 20000) {
+                  onUpdateMacro({ usdVndRate: parsed });
+                }
+              }}
+              onBlur={() => {
+                if (editingCell?.key === "macro_usd") {
+                  const parsed = Number(editingCell.value);
+                  if (editingCell.value.trim() !== "" && Number.isFinite(parsed)) {
+                    onUpdateMacro({ usdVndRate: Math.max(20000, parsed) });
+                  }
+                  setEditingCell(null);
+                }
+              }}
               className="w-28 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-right font-bold tabular-nums"
             />
           </label>
@@ -315,10 +369,32 @@ export function GoldPricesTab({
                         type="number"
                         step="10000"
                         min="100000"
-                        value={q.buyPricePerChi}
-                        onChange={(e) =>
-                          handleQuotePriceChange(cat, "buyPricePerChi", e.target.value)
+                        value={
+                          editingCell?.key === `${cat}_buy`
+                            ? editingCell.value
+                            : String(q.buyPricePerChi)
                         }
+                        onFocus={() =>
+                          setEditingCell({
+                            key: `${cat}_buy`,
+                            value: String(q.buyPricePerChi),
+                          })
+                        }
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setEditingCell({ key: `${cat}_buy`, value: raw });
+                          if (raw.trim() !== "" && Number(raw) >= 100000) {
+                            handleQuotePriceChange(cat, "buyPricePerChi", raw);
+                          }
+                        }}
+                        onBlur={() => {
+                          if (editingCell?.key === `${cat}_buy`) {
+                            if (editingCell.value.trim() !== "") {
+                              handleQuotePriceChange(cat, "buyPricePerChi", editingCell.value);
+                            }
+                            setEditingCell(null);
+                          }
+                        }}
                         aria-label={`Giá mua vào ${GOLD_CATEGORY_META[cat].shortLabel}`}
                         className="w-32 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-right font-bold"
                       />
@@ -328,10 +404,32 @@ export function GoldPricesTab({
                         type="number"
                         step="10000"
                         min="100000"
-                        value={q.sellPricePerChi}
-                        onChange={(e) =>
-                          handleQuotePriceChange(cat, "sellPricePerChi", e.target.value)
+                        value={
+                          editingCell?.key === `${cat}_sell`
+                            ? editingCell.value
+                            : String(q.sellPricePerChi)
                         }
+                        onFocus={() =>
+                          setEditingCell({
+                            key: `${cat}_sell`,
+                            value: String(q.sellPricePerChi),
+                          })
+                        }
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setEditingCell({ key: `${cat}_sell`, value: raw });
+                          if (raw.trim() !== "" && Number(raw) >= 100000) {
+                            handleQuotePriceChange(cat, "sellPricePerChi", raw);
+                          }
+                        }}
+                        onBlur={() => {
+                          if (editingCell?.key === `${cat}_sell`) {
+                            if (editingCell.value.trim() !== "") {
+                              handleQuotePriceChange(cat, "sellPricePerChi", editingCell.value);
+                            }
+                            setEditingCell(null);
+                          }
+                        }}
                         aria-label={`Giá bán ra ${GOLD_CATEGORY_META[cat].shortLabel}`}
                         className="w-32 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-right font-bold"
                       />
@@ -623,6 +721,11 @@ export function GoldPricesTab({
             </button>
           </div>
         </form>
+        {alertRuleError && (
+          <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+            {alertRuleError}
+          </p>
+        )}
       </div>
     </div>
   );

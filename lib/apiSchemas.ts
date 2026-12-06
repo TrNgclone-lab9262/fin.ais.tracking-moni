@@ -353,6 +353,88 @@ export const GoldReferenceQuerySchema = z.object({
 export type GoldReferenceQuery = z.infer<typeof GoldReferenceQuerySchema>;
 
 // ---------------------------------------------------------------------------
+// Gemini Output Validation Schemas (Server-Side Guard)
+// ---------------------------------------------------------------------------
+export const ScanReceiptOutputSchema = z.object({
+  amount: z.number().finite().positive(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  merchantName: z.string().trim().min(1).max(200),
+  suggestedCategoryId: z.string().trim().min(1).max(80),
+  items: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(160),
+        price: z.number().finite().nonnegative(),
+        suggestedCategoryId: z.string().trim().max(80).optional(),
+      })
+    )
+    .default([]),
+  notes: z.string().trim().max(500).default(''),
+  confidence: z.number().finite().min(0).max(1),
+});
+
+export const ScanGoldInvoiceOutputSchema = z.object({
+  category: z.enum([
+    'NHAN_9999',
+    'SJC_BAR',
+    'GOLD_24K_JEWELRY',
+    'GOLD_18K',
+    'DIGITAL_GOLD',
+  ]),
+  brand: z.string().trim().min(1).max(160),
+  purchaseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  quantityChi: z.number().finite().positive(),
+  unitBuyPricePerChi: z.number().finite().positive(),
+  makingFee: z.number().finite().nonnegative(),
+  serialNumber: z.string().trim().max(80),
+  certificateCode: z.string().trim().max(80),
+  storeName: z.string().trim().max(160),
+  purityLabel: z.string().trim().max(60),
+  invoiceNote: z.string().trim().max(500),
+  confidence: z.number().finite().min(0).max(1),
+});
+
+export const ParsedNaturalTransactionOutputSchema = z.object({
+  amount: z.number().finite().positive(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  type: z.enum(['INCOME', 'EXPENSE', 'TRANSFER']),
+  categoryId: z.string().trim().min(1).max(80),
+  accountId: z.string().trim().max(80).optional(),
+  memberId: z.enum(['HUSBAND', 'WIFE', 'SHARED']),
+  scope: z.enum(['FAMILY', 'PERSONAL']),
+  note: z.string().trim().min(1).max(300),
+});
+
+export const MonthlyDigestOutputSchema = z.object({
+  headline: z.string().trim().min(1).max(300),
+  highlights: z.array(z.string().trim().min(1).max(300)).min(1).max(6),
+  actionTip: z.string().trim().min(1).max(400),
+});
+
+export const SkyOneStrategyOutputSchema = z.object({
+  recommendedAction: z.enum([
+    'PREPAY_SKYONE',
+    'HOLD_GOLD_AND_CASH',
+    'HYBRID_SPLIT',
+    'RESERVE_FOR_INTERIOR',
+  ]),
+  headline: z.string().trim().min(1).max(300),
+  rationale: z.string().trim().min(1).max(1200),
+  allocationPlan: z
+    .array(
+      z.object({
+        bucket: z.string().trim().min(1).max(160),
+        amountVnd: z.number().finite().min(0),
+        reason: z.string().trim().min(1).max(400),
+      })
+    )
+    .min(1)
+    .max(6),
+  riskWarnings: z.array(z.string().trim().min(1).max(350)).min(1).max(6),
+  nextStepChecklist: z.array(z.string().trim().min(1).max(350)).min(1).max(6),
+});
+
+// ---------------------------------------------------------------------------
 // Sliding-Window In-Memory Rate Limiter (Pure, Node-Testable)
 // ---------------------------------------------------------------------------
 export const DEFAULT_RATE_LIMITER_MAX_KEYS = 2500;

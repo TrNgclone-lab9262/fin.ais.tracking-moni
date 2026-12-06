@@ -41,19 +41,20 @@ import {
   CALCULATE_MODE_LABELS,
   CALCULATE_MODE_SHORT,
   CalculateMode,
-  createBuiltInScheduleViews,
+  createDefaultCalculateModes,
+  createDefaultColumns,
   createDefaultSchedulePreferences,
   formatCalculateValue,
   getGroupKeyForRow,
   groupScheduleRows,
   loadActiveViewId,
-  loadCustomScheduleViews,
   loadPeriodNotes,
   loadSchedulePreferences,
+  loadScheduleViews,
   saveActiveViewId,
-  saveCustomScheduleViews,
   savePeriodNotes,
   saveSchedulePreferences,
+  saveScheduleViews,
   SCHEDULE_COLUMN_METAS,
   ScheduleColumnId,
   ScheduleFilterField,
@@ -63,6 +64,7 @@ import {
   ScheduleSortField,
   ScheduleSortRule,
   ScheduleTablePreferences,
+  ScheduleViewTemplate,
   sortScheduleRows,
 } from "../schedule/scheduleTableConfig";
 import { ScheduleCompactHud } from "../schedule/ScheduleCompactHud";
@@ -121,20 +123,16 @@ export function SkyOneScheduleTab({
   onOpenContractTab,
 }: SkyOneScheduleTabProps) {
   const isCashflowLocked = contract.cashflowLocked !== false;
-  const builtInViews = useMemo(() => createBuiltInScheduleViews(), []);
-
-  // Saved Views & Preferences (localStorage)
-  const [customViews, setCustomViews] = useState<ScheduleSavedView[]>(() =>
-    loadCustomScheduleViews(contract.id)
-  );
-  const allViews = useMemo(
-    () => [...builtInViews, ...customViews],
-    [builtInViews, customViews]
+  // Saved Views & Preferences (localStorage) — all tabs editable/deletable
+  const [views, setViews] = useState<ScheduleSavedView[]>(() =>
+    loadScheduleViews(contract.id)
   );
 
-  const [activeViewId, setActiveViewId] = useState<string>(() =>
-    loadActiveViewId(contract.id)
-  );
+  const [activeViewId, setActiveViewId] = useState<string>(() => {
+    const loaded = loadScheduleViews(contract.id);
+    const savedId = loadActiveViewId(contract.id);
+    return loaded.some((v) => v.id === savedId) ? savedId : loaded[0].id;
+  });
   const [prefs, setPrefs] = useState<ScheduleTablePreferences>(() =>
     loadSchedulePreferences(contract.id)
   );
@@ -144,10 +142,9 @@ export function SkyOneScheduleTab({
 
   // Active Query State (View Mode + Filter Chips + Search + Sort Chips)
   const initialView = useMemo(() => {
+    const loaded = loadScheduleViews(contract.id);
     const savedId = loadActiveViewId(contract.id);
-    const custom = loadCustomScheduleViews(contract.id);
-    const merged = [...createBuiltInScheduleViews(), ...custom];
-    return merged.find((v) => v.id === savedId) || merged[0];
+    return loaded.find((v) => v.id === savedId) || loaded[0];
   }, [contract.id]);
 
   const [viewMode, setViewMode] = useState<ScheduleViewMode>(initialView.viewMode);
@@ -183,29 +180,28 @@ export function SkyOneScheduleTab({
   // Reload per-contract state if contract.id changes
   useEffect(() => {
     const loadedPrefs = loadSchedulePreferences(contract.id);
-    const loadedCustom = loadCustomScheduleViews(contract.id);
+    const loadedViews = loadScheduleViews(contract.id);
     const loadedActiveId = loadActiveViewId(contract.id);
-    const merged = [...builtInViews, ...loadedCustom];
-    const targetView = merged.find((v) => v.id === loadedActiveId) || merged[0];
+    const targetView = loadedViews.find((v) => v.id === loadedActiveId) || loadedViews[0];
 
     setPrefs(loadedPrefs);
-    setCustomViews(loadedCustom);
+    setViews(loadedViews);
     setActiveViewId(targetView.id);
     setViewMode(targetView.viewMode);
     setFilters(targetView.filters);
     setSearchQuery(targetView.searchQuery);
     setSortRules(targetView.sortRules);
     setPeriodNotes(loadPeriodNotes(contract.id));
-  }, [contract.id, builtInViews]);
+  }, [contract.id]);
 
-  // Persist prefs, custom views, active view ID
+  // Persist prefs, saved views, active view ID
   useEffect(() => {
     saveSchedulePreferences(contract.id, prefs);
   }, [contract.id, prefs]);
 
   useEffect(() => {
-    saveCustomScheduleViews(contract.id, customViews);
-  }, [contract.id, customViews]);
+    saveScheduleViews(contract.id, views);
+  }, [contract.id, views]);
 
   useEffect(() => {
     saveActiveViewId(contract.id, activeViewId);
@@ -466,8 +462,8 @@ export function SkyOneScheduleTab({
 
   // Saved Views Dirty Check & Handlers
   const activeView = useMemo(
-    () => allViews.find((v) => v.id === activeViewId) || allViews[0],
-    [allViews, activeViewId]
+    () => views.find((v) => v.id === activeViewId) || views[0],
+    [views, activeViewId]
   );
 
   const isViewDirty = useMemo(() => {
@@ -498,15 +494,15 @@ export function SkyOneScheduleTab({
   }, []);
 
   const handleSelectView = (viewId: string) => {
-    const target = allViews.find((v) => v.id === viewId);
+    const target = views.find((v) => v.id === viewId);
     if (target) applyView(target);
   };
 
   const handleSaveAsNewView = (name: string) => {
     const newView: ScheduleSavedView = {
-      id: `custom_${Date.now()}`,
+      id: `view_${Date.now()}`,
       name,
-      isBuiltIn: false,
+      isRoot: false,
       viewMode: "MONTHLY",
       filters: filters.map((f) => ({ ...f })),
       searchQuery,
@@ -515,12 +511,29 @@ export function SkyOneScheduleTab({
       columns: prefs.columns.map((c) => ({ ...c })),
       calculateModes: { ...prefs.calculateModes },
     };
-    setCustomViews((prev) => [...prev, newView]);
+    setViews((prev) => [...prev, newView]);
     setActiveViewId(newView.id);
   };
 
-  const handleUpdateCustomView = (viewId: string) => {
-    setCustomViews((prev) =>
+  const handleCreateViewFromTemplate = (tpl: ScheduleViewTemplate) => {
+    const newView: ScheduleSavedView = {
+      id: `view_${Date.now()}`,
+      name: tpl.name,
+      isRoot: false,
+      viewMode: "MONTHLY",
+      filters: tpl.filters.map((f) => ({ ...f })),
+      searchQuery: "",
+      sortRules: tpl.sortRules.map((s) => ({ ...s })),
+      groupBy: tpl.groupBy,
+      columns: createDefaultColumns(),
+      calculateModes: createDefaultCalculateModes(),
+    };
+    setViews((prev) => [...prev, newView]);
+    applyView(newView);
+  };
+
+  const handleUpdateView = (viewId: string) => {
+    setViews((prev) =>
       prev.map((v) =>
         v.id === viewId
           ? {
@@ -538,22 +551,53 @@ export function SkyOneScheduleTab({
     );
   };
 
-  const handleRenameCustomView = (viewId: string, newName: string) => {
-    setCustomViews((prev) =>
+  const handleRenameView = (viewId: string, newName: string) => {
+    setViews((prev) =>
       prev.map((v) => (v.id === viewId ? { ...v, name: newName } : v))
     );
   };
 
-  const handleDeleteCustomView = (viewId: string) => {
-    setCustomViews((prev) => prev.filter((v) => v.id !== viewId));
-    if (activeViewId === viewId) {
-      applyView(builtInViews[0]);
+  const handleDuplicateView = (viewId: string) => {
+    const target = views.find((v) => v.id === viewId);
+    if (!target) return;
+    const copy: ScheduleSavedView = {
+      ...target,
+      id: `view_${Date.now()}`,
+      name: `${target.name} (bản sao)`,
+      isRoot: false,
+      filters: target.filters.map((f) => ({ ...f })),
+      sortRules: target.sortRules.map((s) => ({ ...s })),
+      columns: target.columns.map((c) => ({ ...c })),
+      calculateModes: { ...target.calculateModes },
+    };
+    setViews((prev) => [...prev, copy]);
+    applyView(copy);
+  };
+
+  const handleDeleteView = (viewId: string) => {
+    if (views.length <= 1) return;
+    const remaining = views.filter((v) => v.id !== viewId);
+    setViews(remaining);
+    if (activeViewId === viewId && remaining.length > 0) {
+      applyView(remaining[0]);
     }
   };
 
-  const handleResetBuiltInView = (viewId: string) => {
-    const target = builtInViews.find((v) => v.id === viewId);
-    if (target) applyView(target);
+  const handleResetRootView = (viewId: string) => {
+    const target = views.find((v) => v.id === viewId);
+    if (!target) return;
+    const resetView: ScheduleSavedView = {
+      ...target,
+      viewMode: "MONTHLY",
+      filters: [],
+      searchQuery: "",
+      sortRules: [],
+      groupBy: "NONE",
+      columns: createDefaultColumns(),
+      calculateModes: createDefaultCalculateModes(),
+    };
+    setViews((prev) => prev.map((v) => (v.id === viewId ? resetView : v)));
+    applyView(resetView);
   };
 
   // Filter & Sort Handlers
@@ -2518,15 +2562,17 @@ export function SkyOneScheduleTab({
       yearlyCount={schedule.yearlySummary.length}
       currentReferencePeriod={schedule.currentReferencePeriod}
       availableYears={availableYears}
-      allViews={allViews}
+      allViews={views}
       activeViewId={activeViewId}
       isViewDirty={isViewDirty}
       onSelectView={handleSelectView}
       onSaveAsNewView={handleSaveAsNewView}
-      onUpdateCustomView={handleUpdateCustomView}
-      onRenameCustomView={handleRenameCustomView}
-      onDeleteCustomView={handleDeleteCustomView}
-      onResetBuiltInView={handleResetBuiltInView}
+      onCreateViewFromTemplate={handleCreateViewFromTemplate}
+      onUpdateView={handleUpdateView}
+      onRenameView={handleRenameView}
+      onDuplicateView={handleDuplicateView}
+      onDeleteView={handleDeleteView}
+      onResetRootView={handleResetRootView}
       onSwitchViewMode={setViewMode}
       filters={filters}
       searchQuery={searchQuery}

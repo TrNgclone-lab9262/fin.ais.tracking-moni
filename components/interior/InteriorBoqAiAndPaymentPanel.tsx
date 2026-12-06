@@ -22,7 +22,7 @@ export function InteriorBoqAiAndPaymentPanel() {
     accounts,
     settings,
     isPrivacyMode,
-    addInteriorExtraBoqItem,
+    addInteriorExtraBoqItemsBatch,
     recordBoqPaymentToFinance,
   } = useFinance();
 
@@ -52,12 +52,13 @@ export function InteriorBoqAiAndPaymentPanel() {
   const [payStage, setPayStage] = useState<InteriorBoqPaymentStage>("DEPOSIT");
   const [payAmount, setPayAmount] = useState<string>("");
   const [payAccountId, setPayAccountId] = useState<string>(
-    () => accounts.find((a) => a.type === "BANK")?.id || accounts[0]?.id || "acc_husband_bidv"
+    () => accounts.find((a) => a.type === "BANK")?.id || accounts[0]?.id || ""
   );
   const [payMemberId, setPayMemberId] = useState<FamilyMember>("HUSBAND");
   const [payDate, setPayDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [payNote, setPayNote] = useState<string>("");
   const [payFeedback, setPayFeedback] = useState<string | null>(null);
+  const [payError, setPayError] = useState<string | null>(null);
 
   if (!activeScenario || !boqSummary) return null;
 
@@ -96,14 +97,17 @@ export function InteriorBoqAiAndPaymentPanel() {
       const existingItems = [
         ...activeScenario.items.map((it) => ({
           name: it.name,
-          roomId: it.roomId || "living_kitchen",
-          estimatedVnd: Math.round(it.unitPriceVnd),
+          roomId: it.roomId || "room_living_dining",
+          estimatedVnd: Number.isFinite(it.unitPriceVnd) ? Math.round(it.unitPriceVnd) : 0,
         })),
-        ...activeScenario.extraBoqItems.map((ex) => ({
-          name: ex.name,
-          roomId: ex.roomId || "living_kitchen",
-          estimatedVnd: Math.round(ex.quantity * ex.unitPriceVnd),
-        })),
+        ...activeScenario.extraBoqItems.map((ex) => {
+          const lineTotal = ex.quantity * ex.unitPriceVnd;
+          return {
+            name: ex.name,
+            roomId: ex.roomId || "room_living_dining",
+            estimatedVnd: Number.isFinite(lineTotal) ? Math.round(lineTotal) : 0,
+          };
+        }),
       ].slice(0, 100);
 
       const res = await scanBoqQuoteWithGemini(file, {
@@ -131,43 +135,63 @@ export function InteriorBoqAiAndPaymentPanel() {
 
   const handleImportSelectedQuoteItems = () => {
     if (!quote) return;
-    let imported = 0;
-    quote.items.forEach((item, idx) => {
-      if (!selectedIdx.has(idx)) return;
-      addInteriorExtraBoqItem({
-        name: item.name,
-        boqGroup: item.boqGroup || "FINISHING_DECOR",
-        source: "NEW_PURCHASE",
-        roomId: item.roomId || "living_kitchen",
-        unit: item.unit || "bộ",
-        quantity: item.quantity > 0 ? item.quantity : 1,
-        unitPriceVnd: Math.max(0, Math.round(item.unitPriceVnd)),
-        procurementStatus: "QUOTED",
-        vendorName: quote.vendorName || undefined,
-        note: item.matchedExistingName
-          ? `Đối chiếu với "${item.matchedExistingName}" (${item.varianceVnd >= 0 ? "+" : ""}${item.varianceVnd.toLocaleString("vi-VN")} đ)`
-          : "Quét báo giá AI",
+    const batchItems = quote.items
+      .filter((_, idx) => selectedIdx.has(idx))
+      .map((item) => {
+        const safeQty = Number.isFinite(item.quantity) && item.quantity > 0 ? item.quantity : 1;
+        const safeUnitPrice = Number.isFinite(item.unitPriceVnd)
+          ? Math.max(0, Math.round(item.unitPriceVnd))
+          : 0;
+        const safeVariance = Number.isFinite(item.varianceVnd) ? Math.round(item.varianceVnd) : 0;
+        return {
+          name: item.name,
+          boqGroup: item.boqGroup || "FINISHING_DECOR",
+          source: "NEW_PURCHASE" as const,
+          roomId: item.roomId || "room_living_dining",
+          unit: item.unit || "bộ",
+          quantity: safeQty,
+          unitPriceVnd: safeUnitPrice,
+          procurementStatus: "QUOTED" as const,
+          vendorName: quote.vendorName || undefined,
+          note: item.matchedExistingName
+            ? `Đối chiếu với "${item.matchedExistingName}" (${safeVariance >= 0 ? "+" : ""}${safeVariance.toLocaleString("vi-VN")} đ)`
+            : "Quét báo giá AI",
+        };
       });
-      imported += 1;
-    });
-    setImportFeedback(`Đã nhập ${imported} hạng mục báo giá vào Phương án "${activeScenario.name}".`);
+    if (batchItems.length === 0) return;
+    const inserted = addInteriorExtraBoqItemsBatch(batchItems);
+    setImportFeedback(
+      `Đã nhập ${inserted.length} hạng mục báo giá vào Phương án "${activeScenario.name}".`
+    );
   };
 
   const handleRecordMilestonePayment = (e: React.FormEvent) => {
     e.preventDefault();
+    setPayError(null);
     const numericAmount = Math.max(0, Number(payAmount.replace(/[^\d]/g, "")) || 0);
-    if (numericAmount <= 0) return;
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setPayError("Số tiền thanh toán phải lớn hơn 0.");
+      return;
+    }
 
     const picked =
       selectableItems.find((s) => s.key === payTargetKey) || selectableItems[0];
-    if (!picked) return;
+    if (!picked) {
+      setPayError("Phương án hiện chưa có hạng mục 3D hoặc BOQ nào để quyết toán.");
+      return;
+    }
+    const resolvedAccountId = payAccountId || accounts[0]?.id || "";
+    if (!resolvedAccountId) {
+      setPayError("Vui lòng tạo ít nhất 1 tài khoản / ví trong FINANCE trước khi ghi thanh toán.");
+      return;
+    }
 
     recordBoqPaymentToFinance({
       origin: picked.origin,
       itemId: picked.id,
       itemName: picked.label.replace(/^\[(3D|Hạng mục)\]\s*/, ""),
       amountVnd: numericAmount,
-      accountId: payAccountId,
+      accountId: resolvedAccountId,
       memberId: payMemberId,
       date: payDate,
       stage: payStage,
@@ -179,12 +203,14 @@ export function InteriorBoqAiAndPaymentPanel() {
     );
     setPayAmount("");
     setPayNote("");
+    setPayError(null);
     setShowPayForm(false);
   };
 
-  const quoteVarianceVnd = quote
-    ? quote.totalQuotedVnd - boqSummary.grandTotalWithContingency
-    : 0;
+  const quoteVarianceVnd =
+    quote && Number.isFinite(quote.totalQuotedVnd)
+      ? quote.totalQuotedVnd - boqSummary.grandTotalWithContingency
+      : 0;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -255,6 +281,21 @@ export function InteriorBoqAiAndPaymentPanel() {
             onSubmit={handleRecordMilestonePayment}
             className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3.5 space-y-2.5"
           >
+            {payError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 px-2.5 py-1.5 text-xs font-medium text-rose-700 dark:text-rose-300 flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{payError}</span>
+              </div>
+            )}
+            {selectableItems.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Phương án hiện chưa có hạng mục nào. Hãy thêm món nội thất hoặc hạng mục BOQ trước khi ghi thanh toán.
+              </p>
+            ) : (
+              <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
@@ -353,11 +394,14 @@ export function InteriorBoqAiAndPaymentPanel() {
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                disabled={accounts.length === 0}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white cursor-pointer"
               >
                 Xác nhận ghi vào FINANCE &amp; BOQ
               </button>
             </div>
+              </>
+            )}
           </form>
         )}
       </div>

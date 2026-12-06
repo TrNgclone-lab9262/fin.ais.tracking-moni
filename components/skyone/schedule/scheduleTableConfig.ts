@@ -83,7 +83,7 @@ export interface ScheduleTablePreferences {
 export interface ScheduleSavedView {
   id: string;
   name: string;
-  isBuiltIn: boolean;
+  isRoot?: boolean;
   viewMode: "MONTHLY" | "YEARLY";
   filters: ScheduleFilterRule[];
   searchQuery: string;
@@ -312,72 +312,59 @@ export function createDefaultSchedulePreferences(): ScheduleTablePreferences {
   };
 }
 
-export function createBuiltInScheduleViews(): ScheduleSavedView[] {
-  const baseCols = createDefaultColumns();
-  const baseCalcs = createDefaultCalculateModes();
-  return [
-    {
-      id: "builtin_all",
-      name: "Tất cả kỳ",
-      isBuiltIn: true,
-      viewMode: "MONTHLY",
-      filters: [],
-      searchQuery: "",
-      sortRules: [],
-      groupBy: "NONE",
-      columns: baseCols.map((c) => ({ ...c })),
-      calculateModes: { ...baseCalcs },
-    },
-    {
-      id: "builtin_verified",
-      name: "Đã xác thực BIDV",
-      isBuiltIn: true,
-      viewMode: "MONTHLY",
-      filters: [{ id: "f_verified", field: "status", value: "VERIFIED" }],
-      searchQuery: "",
-      sortRules: [],
-      groupBy: "NONE",
-      columns: baseCols.map((c) => ({ ...c })),
-      calculateModes: { ...baseCalcs },
-    },
-    {
-      id: "builtin_due",
-      name: "Sắp / Quá hạn",
-      isBuiltIn: true,
-      viewMode: "MONTHLY",
-      filters: [{ id: "f_due", field: "status", value: "DUE_OR_OVERDUE" }],
-      searchQuery: "",
-      sortRules: [],
-      groupBy: "NONE",
-      columns: baseCols.map((c) => ({ ...c })),
-      calculateModes: { ...baseCalcs },
-    },
-    {
-      id: "builtin_floating",
-      name: "Giai đoạn Thả nổi",
-      isBuiltIn: true,
-      viewMode: "MONTHLY",
-      filters: [{ id: "f_floating", field: "stage", value: "FLOATING" }],
-      searchQuery: "",
-      sortRules: [],
-      groupBy: "YEAR",
-      columns: baseCols.map((c) => ({ ...c })),
-      calculateModes: { ...baseCalcs },
-    },
-    {
-      id: "builtin_grouped_year",
-      name: "Nhóm theo Năm",
-      isBuiltIn: true,
-      viewMode: "MONTHLY",
-      filters: [],
-      searchQuery: "",
-      sortRules: [],
-      groupBy: "YEAR",
-      columns: baseCols.map((c) => ({ ...c })),
-      calculateModes: { ...baseCalcs },
-    },
-  ];
+export function createRootScheduleView(): ScheduleSavedView {
+  return {
+    id: "view_root",
+    name: "Bảng gốc",
+    isRoot: true,
+    viewMode: "MONTHLY",
+    filters: [],
+    searchQuery: "",
+    sortRules: [],
+    groupBy: "NONE",
+    columns: createDefaultColumns(),
+    calculateModes: createDefaultCalculateModes(),
+  };
 }
+
+export interface ScheduleViewTemplate {
+  key: string;
+  name: string;
+  filters: ScheduleFilterRule[];
+  groupBy: ScheduleGroupBy;
+  sortRules: ScheduleSortRule[];
+}
+
+export const SCHEDULE_VIEW_TEMPLATES: ScheduleViewTemplate[] = [
+  {
+    key: "verified",
+    name: "Đã xác thực BIDV",
+    filters: [{ id: "f_verified", field: "status", value: "VERIFIED" }],
+    groupBy: "NONE",
+    sortRules: [],
+  },
+  {
+    key: "due",
+    name: "Sắp / Quá hạn",
+    filters: [{ id: "f_due", field: "status", value: "DUE_OR_OVERDUE" }],
+    groupBy: "NONE",
+    sortRules: [],
+  },
+  {
+    key: "floating",
+    name: "Giai đoạn Thả nổi",
+    filters: [{ id: "f_floating", field: "stage", value: "FLOATING" }],
+    groupBy: "YEAR",
+    sortRules: [],
+  },
+  {
+    key: "grouped_year",
+    name: "Nhóm theo Năm",
+    filters: [],
+    groupBy: "YEAR",
+    sortRules: [],
+  },
+];
 
 function getPrefsStorageKey(contractId: string): string {
   return `skyone_schedule_table_prefs_v${SCHEDULE_PREFS_VERSION}_${contractId || "default"}`;
@@ -387,12 +374,16 @@ function getNotesStorageKey(contractId: string): string {
   return `skyone_schedule_period_notes_v1_${contractId || "default"}`;
 }
 
-function getCustomViewsStorageKey(contractId: string): string {
+function getViewsStorageKeyV2(contractId: string): string {
+  return `skyone_schedule_views_v2_${contractId || "default"}`;
+}
+
+function getLegacyCustomViewsStorageKey(contractId: string): string {
   return `skyone_schedule_custom_views_v${SCHEDULE_VIEWS_VERSION}_${contractId || "default"}`;
 }
 
 function getActiveViewStorageKey(contractId: string): string {
-  return `skyone_schedule_active_view_v${SCHEDULE_VIEWS_VERSION}_${contractId || "default"}`;
+  return `skyone_schedule_active_view_v2_${contractId || "default"}`;
 }
 
 export function sanitizeColumns(rawCols: unknown): ColumnPreference[] {
@@ -502,55 +493,81 @@ export function saveSchedulePreferences(
   }
 }
 
-export function loadCustomScheduleViews(contractId: string): ScheduleSavedView[] {
-  if (typeof window === "undefined") return [];
+function sanitizeViewItem(item: unknown): ScheduleSavedView | null {
+  if (!item || typeof item !== "object") return null;
+  const v = item as Partial<ScheduleSavedView>;
+  if (typeof v.id !== "string" || typeof v.name !== "string") return null;
+  const validGroups: ScheduleGroupBy[] = ["NONE", "YEAR", "STAGE", "STATUS"];
+  return {
+    id: v.id,
+    name: v.name.trim() || "Góc nhìn",
+    isRoot: Boolean(v.isRoot) || v.id === "view_root",
+    viewMode: v.viewMode === "YEARLY" ? "YEARLY" : "MONTHLY",
+    filters: Array.isArray(v.filters) ? v.filters : [],
+    searchQuery: typeof v.searchQuery === "string" ? v.searchQuery : "",
+    sortRules: Array.isArray(v.sortRules) ? v.sortRules : [],
+    groupBy: validGroups.includes(v.groupBy as ScheduleGroupBy)
+      ? (v.groupBy as ScheduleGroupBy)
+      : "NONE",
+    columns: sanitizeColumns(v.columns),
+    calculateModes: sanitizeCalculateModes(v.calculateModes),
+  };
+}
+
+export function loadScheduleViews(contractId: string): ScheduleSavedView[] {
+  const rootDefault = createRootScheduleView();
+  if (typeof window === "undefined") return [rootDefault];
+
   try {
-    const raw = window.localStorage.getItem(getCustomViewsStorageKey(contractId));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const validGroups: ScheduleGroupBy[] = ["NONE", "YEAR", "STAGE", "STATUS"];
-    return parsed
-      .filter((item) => item && typeof item.id === "string" && typeof item.name === "string")
-      .map((item) => ({
-        id: item.id,
-        name: String(item.name).trim() || "Góc nhìn tùy chỉnh",
-        isBuiltIn: false,
-        viewMode: item.viewMode === "YEARLY" ? "YEARLY" : "MONTHLY",
-        filters: Array.isArray(item.filters) ? item.filters : [],
-        searchQuery: typeof item.searchQuery === "string" ? item.searchQuery : "",
-        sortRules: Array.isArray(item.sortRules) ? item.sortRules : [],
-        groupBy: validGroups.includes(item.groupBy) ? item.groupBy : "NONE",
-        columns: sanitizeColumns(item.columns),
-        calculateModes: sanitizeCalculateModes(item.calculateModes),
-      }));
+    const rawV2 = window.localStorage.getItem(getViewsStorageKeyV2(contractId));
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2);
+      if (Array.isArray(parsed)) {
+        const sanitized = parsed
+          .map(sanitizeViewItem)
+          .filter((x): x is ScheduleSavedView => x !== null);
+        if (sanitized.length > 0) return sanitized;
+      }
+    }
+
+    // Migrate any user-created custom views from v1 alongside Bảng gốc
+    const rawLegacy = window.localStorage.getItem(getLegacyCustomViewsStorageKey(contractId));
+    if (rawLegacy) {
+      const parsedLegacy = JSON.parse(rawLegacy);
+      if (Array.isArray(parsedLegacy)) {
+        const migrated = parsedLegacy
+          .map(sanitizeViewItem)
+          .filter((x): x is ScheduleSavedView => x !== null)
+          .map((x) => ({ ...x, isRoot: false }));
+        if (migrated.length > 0) return [rootDefault, ...migrated];
+      }
+    }
+
+    return [rootDefault];
   } catch {
-    return [];
+    return [rootDefault];
   }
 }
 
-export function saveCustomScheduleViews(
+export function saveScheduleViews(
   contractId: string,
   views: ScheduleSavedView[]
 ): void {
   if (typeof window === "undefined") return;
   try {
-    const customOnly = views.filter((v) => !v.isBuiltIn);
-    window.localStorage.setItem(
-      getCustomViewsStorageKey(contractId),
-      JSON.stringify(customOnly)
-    );
+    const safeList = views.length > 0 ? views : [createRootScheduleView()];
+    window.localStorage.setItem(getViewsStorageKeyV2(contractId), JSON.stringify(safeList));
   } catch {
     // Ignore storage quota errors
   }
 }
 
 export function loadActiveViewId(contractId: string): string {
-  if (typeof window === "undefined") return "builtin_all";
+  if (typeof window === "undefined") return "view_root";
   try {
-    return window.localStorage.getItem(getActiveViewStorageKey(contractId)) || "builtin_all";
+    return window.localStorage.getItem(getActiveViewStorageKey(contractId)) || "view_root";
   } catch {
-    return "builtin_all";
+    return "view_root";
   }
 }
 
