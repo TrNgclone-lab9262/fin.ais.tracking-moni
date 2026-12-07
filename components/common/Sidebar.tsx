@@ -12,7 +12,6 @@ import { useFinance } from "@/context/FinanceContext";
 import { formatShortVNDMasked } from "@/lib/formatters";
 import {
   UnifiedSidebar,
-  UnifiedSidebarBridge,
   UnifiedSidebarGroup,
 } from "@/components/shell/UnifiedSidebar";
 
@@ -26,7 +25,6 @@ export function Sidebar() {
     wifeCreditCard,
     budgetSummary,
     debts,
-    switchSubApp,
   } = useFinance();
 
   const creditCardWarning =
@@ -87,24 +85,6 @@ export function Sidebar() {
     },
   ];
 
-  const bridges: UnifiedSidebarBridge[] = [
-    {
-      label: "Khoản vay BIDV SKYONE",
-      dotClass: "bg-indigo-400",
-      onClick: () => switchSubApp("SKYONE", { skyoneTab: "OVERVIEW" }),
-    },
-    {
-      label: "Kho Vàng Tích Sản",
-      dotClass: "bg-amber-400",
-      onClick: () => switchSubApp("GOLD", { goldTab: "OVERVIEW" }),
-    },
-    {
-      label: "Nội thất & Nhận nhà Q3/2027",
-      dotClass: "bg-teal-400",
-      onClick: () => switchSubApp("INTERIOR", { interiorTab: "READINESS" }),
-    },
-  ];
-
   const liveMetricCard = (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between text-[11px] text-blue-200 dark:text-slate-400 font-semibold">
@@ -130,7 +110,6 @@ export function Sidebar() {
       brandSubtitle="Thu Chi & Ngân Sách Tổ Ấm"
       liveMetricCard={liveMetricCard}
       groups={groups}
-      bridges={bridges}
       navAriaLabel="Điều hướng HOME MONI"
     />
   );

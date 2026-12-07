@@ -291,11 +291,11 @@ export function SkyOneTermReductionPanel({
       />
 
       {/* Quick Comparison Matrix across 30Y -> 5Y */}
-      <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+      <div className="overflow-x-auto max-h-[420px] overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800">
         <table className="w-full min-w-[640px] text-left border-collapse text-xs">
-          <thead>
-            <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold">
-              <th className="py-2.5 px-3">Kịch bản kỳ hạn</th>
+          <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-700">
+            <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              <th className="py-2.5 px-3 text-left">Kịch bản kỳ hạn</th>
               <th className="py-2.5 px-3 text-right">Gốc đều / tháng</th>
               <th className="py-2.5 px-3 text-right">Kỳ tiếp theo</th>
               <th className="py-2.5 px-3 text-right">Tổng lãi toàn kỳ</th>

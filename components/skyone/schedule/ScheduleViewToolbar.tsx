@@ -43,6 +43,7 @@ import {
   SORT_FIELD_LABELS,
 } from "./scheduleTableConfig";
 import { SchedulePropertiesPopover } from "./SchedulePropertiesPopover";
+import { DensitySwitcher, TableDensity } from "@/components/common/table";
 
 interface ScheduleViewToolbarProps {
   compact: boolean;
@@ -90,6 +91,8 @@ interface ScheduleViewToolbarProps {
   onReorderCol: (sourceId: ScheduleColumnId, targetId: ScheduleColumnId) => void;
   onToggleColPin: (id: ScheduleColumnId) => void;
   onResetColumns: () => void;
+  density: TableDensity;
+  onChangeDensity: (d: TableDensity) => void;
   isExpanded: boolean;
   onToggleExpand: () => void;
   // Quick Actions & Lock
@@ -145,6 +148,8 @@ export function ScheduleViewToolbar({
   onReorderCol,
   onToggleColPin,
   onResetColumns,
+  density,
+  onChangeDensity,
   isExpanded,
   onToggleExpand,
   onSelectDuePeriods,
@@ -662,6 +667,12 @@ export function ScheduleViewToolbar({
                   </div>
                 )}
               </div>
+
+              <DensitySwitcher
+                value={density}
+                onChange={onChangeDensity}
+                className="hidden md:inline-flex"
+              />
             </>
           )}
 

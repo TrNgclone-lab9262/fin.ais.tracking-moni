@@ -7,7 +7,6 @@ import { calculateScenarioBoq } from "@/lib/interiorBoqEngine";
 import { formatShortVNDMasked } from "@/lib/formatters";
 import {
   UnifiedSidebar,
-  UnifiedSidebarBridge,
   UnifiedSidebarGroup,
 } from "@/components/shell/UnifiedSidebar";
 
@@ -17,7 +16,6 @@ export function InteriorSidebar() {
     setInteriorTab,
     interiorStudio,
     isPrivacyMode,
-    switchSubApp,
   } = useFinance();
 
   const activeScenario = useMemo(
@@ -84,24 +82,6 @@ export function InteriorSidebar() {
     },
   ];
 
-  const bridges: UnifiedSidebarBridge[] = [
-    {
-      label: "Thu Chi & Ngân Sách",
-      dotClass: "bg-blue-400",
-      onClick: () => switchSubApp("FINANCE", { financeTab: "overview" }),
-    },
-    {
-      label: "Khoản vay BIDV SKYONE",
-      dotClass: "bg-indigo-400",
-      onClick: () => switchSubApp("SKYONE", { skyoneTab: "OVERVIEW" }),
-    },
-    {
-      label: "Kho Vàng · Bán nhận nhà",
-      dotClass: "bg-amber-400",
-      onClick: () => switchSubApp("GOLD", { goldTab: "SIMULATOR" }),
-    },
-  ];
-
   const liveMetricCard = (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between text-[11px] text-teal-200/85 font-semibold">
@@ -133,7 +113,6 @@ export function InteriorSidebar() {
       brandSubtitle={`Nội thất 3D · ${interiorStudio.apartmentCode || "51m²"}`}
       liveMetricCard={liveMetricCard}
       groups={groups}
-      bridges={bridges}
       navAriaLabel="Điều hướng SKYONE STUDIO"
     />
   );

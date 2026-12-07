@@ -29,6 +29,7 @@ import { APP_VERSION } from "@/constants/appVersion";
 import { GoldRouteTab, InteriorRouteTab, SkyOneRouteTab } from "@/types/finance";
 import { useHaptic } from "@/src/hooks/useHaptic";
 import { EcosystemAppId } from "@/lib/appRegistry";
+import { EcosystemSwitcherList } from "@/components/shell/EcosystemSwitcherList";
 import { SUB_APP_THEMES } from "@/components/shell/subAppTheme";
 
 interface MobileDrawerProps {
@@ -310,6 +311,13 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
               );
             })}
           </nav>
+
+          {/* Unified 4-App Ecosystem Switcher */}
+          <EcosystemSwitcherList
+            appId={resolvedAppId}
+            variant="drawer"
+            onAfterSelect={onClose}
+          />
         </div>
 
         {/* Unified 2-Tier Footer */}

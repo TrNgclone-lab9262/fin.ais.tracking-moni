@@ -1081,70 +1081,70 @@ export function SkyOneAdvisorView({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto rounded-lg border border-slate-200/70 dark:border-slate-800">
             <table className="w-full text-xs text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
-                  <th className="py-2.5 pr-3 font-semibold">Chỉ tiêu tài chính</th>
+              <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
+                <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <th className="py-2.5 px-3 text-left">Chỉ tiêu tài chính</th>
                   <th className="py-2.5 px-3 font-semibold text-right">Trả sớm từng tháng ngay</th>
-                  <th className="py-2.5 pl-3 font-bold text-right text-emerald-700 dark:text-emerald-400">
+                  <th className="py-2.5 px-3 font-bold text-right text-emerald-700 dark:text-emerald-400">
                     Quỹ Đệm → Đánh chặn 08/2028
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
-                <tr>
-                  <td className="py-3 pr-3 font-medium text-slate-700 dark:text-slate-300">
+                <tr className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors">
+                  <td className="py-3 px-3 align-top font-medium text-slate-700 dark:text-slate-300">
                     Tổng vốn tích lũy góp vào ({strategy.monthsRemainingFixed} tháng)
                   </td>
-                  <td className="py-3 px-3 text-right text-slate-700 dark:text-slate-300">
+                  <td className="py-3 px-3 align-top text-right text-slate-700 dark:text-slate-300 whitespace-nowrap">
                     {formatVNDMasked(strategy.bufferPrincipalSaved, isPrivacyMode)}
                   </td>
-                  <td className="py-3 pl-3 text-right font-bold text-slate-900 dark:text-slate-100">
+                  <td className="py-3 px-3 align-top text-right font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                     {formatVNDMasked(strategy.bufferPrincipalSaved, isPrivacyMode)}
                   </td>
                 </tr>
-                <tr>
-                  <td className="py-3 pr-3 font-medium text-slate-700 dark:text-slate-300">
+                <tr className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors">
+                  <td className="py-3 px-3 align-top font-medium text-slate-700 dark:text-slate-300">
                     Lãi kép sinh ra trên Quỹ Đệm ({safeYieldRate.toFixed(1)}%/năm)
                   </td>
-                  <td className="py-3 px-3 text-right text-slate-500 dark:text-slate-400">
+                  <td className="py-3 px-3 align-top text-right text-slate-500 dark:text-slate-400">
                     0 đ (tiền mất thanh khoản ngay)
                   </td>
-                  <td className="py-3 pl-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
+                  <td className="py-3 px-3 align-top text-right font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                     +{formatVNDMasked(strategy.bufferInterestEarned, isPrivacyMode)}
                   </td>
                 </tr>
-                <tr>
-                  <td className="py-3 pr-3 font-medium text-slate-700 dark:text-slate-300">
+                <tr className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors">
+                  <td className="py-3 px-3 align-top font-medium text-slate-700 dark:text-slate-300">
                     Phí phạt trả trước hạn tránh được (năm 2–3 phạt 1,5% → 1,0%)
                   </td>
-                  <td className="py-3 px-3 text-right text-rose-600 dark:text-rose-400">
+                  <td className="py-3 px-3 align-top text-right text-rose-600 dark:text-rose-400">
                     Chịu phạt 1,0% – 1,5%
                   </td>
-                  <td className="py-3 pl-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
+                  <td className="py-3 px-3 align-top text-right font-bold text-emerald-600 dark:text-emerald-400">
                     +{formatVNDMasked(strategy.earlyPenaltyAvoidedAmount, isPrivacyMode)} (năm 4 phí {strategy.penaltyAtResetPct}%)
                   </td>
                 </tr>
-                <tr>
-                  <td className="py-3 pr-3 font-medium text-slate-700 dark:text-slate-300">
+                <tr className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors">
+                  <td className="py-3 px-3 align-top font-medium text-slate-700 dark:text-slate-300">
                     Lãi vay toàn kỳ tiết kiệm được nhờ giảm dư nợ trước thả nổi
                   </td>
-                  <td className="py-3 px-3 text-right text-slate-600 dark:text-slate-300">
+                  <td className="py-3 px-3 align-top text-right text-slate-600 dark:text-slate-300">
                     Thấp hơn (bị mòn bởi phí phạt)
                   </td>
-                  <td className="py-3 pl-3 text-right font-bold text-indigo-700 dark:text-indigo-300">
+                  <td className="py-3 px-3 align-top text-right font-bold text-indigo-700 dark:text-indigo-300 whitespace-nowrap">
                     {formatShortVNDMasked(strategy.lifetimeInterestSavedByStrike, isPrivacyMode)}
                   </td>
                 </tr>
-                <tr>
-                  <td className="py-3 pr-3 font-bold text-slate-900 dark:text-slate-100">
+                <tr className="bg-emerald-50/40 dark:bg-emerald-950/20 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/35 transition-colors">
+                  <td className="py-3 px-3 align-top font-bold text-slate-900 dark:text-slate-100">
                     Chênh lệch lợi thế tiền mặt ròng trước kỳ thả nổi
                   </td>
-                  <td className="py-3 px-3 text-right text-slate-500 dark:text-slate-400">
+                  <td className="py-3 px-3 align-top text-right text-slate-500 dark:text-slate-400">
                     Mốc đối chiếu
                   </td>
-                  <td className="py-3 pl-3 text-right text-sm font-black text-emerald-600 dark:text-emerald-400">
+                  <td className="py-3 px-3 align-top text-right text-sm font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                     {strategy.netStrategyAdvantage >= 0 ? "+" : ""}
                     {formatVNDMasked(strategy.netStrategyAdvantage, isPrivacyMode)}
                   </td>

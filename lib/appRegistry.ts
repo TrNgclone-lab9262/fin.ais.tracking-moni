@@ -22,6 +22,7 @@ export type EcosystemAppId = Exclude<SubAppId, "LAUNCHER">;
 export interface EcosystemAppDefinition {
   id: EcosystemAppId;
   title: string;
+  sidebarTitle: string;
   waffleSubtitle: string;
   launcherDescription: string;
   ctaLabel: string;
@@ -52,6 +53,7 @@ export const APP_ECOSYSTEM_REGISTRY: readonly EcosystemAppDefinition[] = [
   {
     id: "FINANCE",
     title: "Thu Chi Tổ Ấm",
+    sidebarTitle: "Thu Chi Tổ Ấm",
     waffleSubtitle: "Sổ giao dịch, thẻ & ngân sách",
     launcherDescription: "Sổ giao dịch, thẻ tín dụng và ngân sách gia đình",
     ctaLabel: "Mở Thu Chi",
@@ -64,6 +66,7 @@ export const APP_ECOSYSTEM_REGISTRY: readonly EcosystemAppDefinition[] = [
   {
     id: "SKYONE",
     title: "Phú Đông SKYONE",
+    sidebarTitle: "Vay SKYONE",
     waffleSubtitle: "Khoản vay BIDV & Cố vấn 08/2028",
     launcherDescription: "Khoản vay căn hộ BIDV, sao kê và cố vấn 08/2028",
     ctaLabel: "Mở SKYONE",
@@ -76,6 +79,7 @@ export const APP_ECOSYSTEM_REGISTRY: readonly EcosystemAppDefinition[] = [
   {
     id: "GOLD",
     title: "Kho Tích Sản Vàng",
+    sidebarTitle: "Kho Vàng 9999",
     waffleSubtitle: "Nhẫn 9999, SJC & Thanh khoản Q3/2027",
     launcherDescription: "Định giá Bid thực thu, giá vốn WAC/FIFO & mô phỏng bán vàng",
     ctaLabel: "Mở Kho Vàng",
@@ -88,6 +92,7 @@ export const APP_ECOSYSTEM_REGISTRY: readonly EcosystemAppDefinition[] = [
   {
     id: "INTERIOR",
     title: "SKYONE 3D Interior",
+    sidebarTitle: "Nội Thất 3D",
     waffleSubtitle: "Phối cảnh 3D Tổ ấm & Dự toán BOQ",
     launcherDescription: "Thiết kế 3D Three.js căn hộ (51m²) & dự toán trọn gói",
     ctaLabel: "Mở 3D Studio",

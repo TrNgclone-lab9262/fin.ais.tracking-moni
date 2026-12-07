@@ -14,12 +14,7 @@ import {
   EcosystemAppId,
   computeEcosystemAlertBadges,
 } from "@/lib/appRegistry";
-import {
-  FinanceAppIconSvg,
-  SkyOneAppIconSvg,
-  GoldAppIconSvg,
-  InteriorAppIconSvg,
-} from "@/components/common/SubAppIcons";
+import { ECOSYSTEM_APP_ICON_MAP } from "@/components/common/SubAppIcons";
 
 interface AppSwitcherWaffleProps {
   variant?: "default" | "compact" | "sidebar" | "sidebar-collapsed";
@@ -27,16 +22,6 @@ interface AppSwitcherWaffleProps {
   placement?: "bottom" | "top";
   triggerClassName?: string;
 }
-
-const APP_ICON_MAP: Record<
-  EcosystemAppId,
-  React.ComponentType<{ className?: string }>
-> = {
-  FINANCE: FinanceAppIconSvg,
-  SKYONE: SkyOneAppIconSvg,
-  GOLD: GoldAppIconSvg,
-  INTERIOR: InteriorAppIconSvg,
-};
 
 function NineDotsWaffleSvg({ className }: { className?: string }) {
   return (
@@ -291,7 +276,7 @@ export function AppSwitcherWaffle({
 
             {/* Render danh sách Sub-Apps từ Declarative Registry */}
             {APP_ECOSYSTEM_REGISTRY.map((app) => {
-              const IconComponent = APP_ICON_MAP[app.id];
+              const IconComponent = ECOSYSTEM_APP_ICON_MAP[app.id];
               const isActive = activeApp === app.id;
               const appBadge = ecosystemBadges[app.id];
               const activeStyles =

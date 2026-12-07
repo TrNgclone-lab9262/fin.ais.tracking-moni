@@ -240,6 +240,14 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/common/inputs/SelectInput.tsx` | Thành phần select dropdown chuẩn hóa | **STABLE** |
 | `components/common/inputs/TextInput.tsx` | Thành phần text input chuẩn hóa | **STABLE** |
 | `components/common/inputs/index.ts` | Barrel export cho bộ input chuẩn hóa | **STABLE** |
+| `components/common/table/tableDensity.ts` | Cấu hình mật độ hiển thị bảng (40px/48px/56px) & hook `useTableDensity` phân vùng localStorage | **STABLE** |
+| `components/common/table/DensitySwitcher.tsx` | Bộ chuyển đổi mật độ hiển thị bảng (Gọn/Tiêu chuẩn/Thoáng) | **STABLE** |
+| `components/common/table/HighlightText.tsx` | Component tô sáng từ khóa tìm kiếm hỗ trợ tiếng Việt có/không dấu | **STABLE** |
+| `components/common/table/SortableHeaderCell.tsx` | Tiêu đề cột bảng có sắp xếp, `aria-sort`, khớp căn lề & nhãn đơn vị | **STABLE** |
+| `components/common/table/ColumnVisibilityMenu.tsx` | Popover ẩn/hiện cột dữ liệu kèm nút khôi phục mặc định | **STABLE** |
+| `components/common/table/TableStickyFooter.tsx` | Chân bảng dính (`sticky bottom-0`) cho hàng tổng hợp tài chính | **STABLE** |
+| `components/common/table/index.ts` | Barrel export cho bộ thành phần bảng chuẩn hóa | **STABLE** |
+| `components/common/table/tablePrimitives.test.ts` | Unit test cho HighlightText tiếng Việt, TableDensity, sắp xếp giao dịch toàn bộ dữ liệu và cấu hình mật độ SKYONE | **STABLE** |
 | `components/common/PWAInstallBanner.tsx` | Banner gợi ý cài đặt HOME MONI lên màn hình chính | **STABLE** |
 | `components/common/PWAUpdateBanner.tsx` | Banner thông báo bản mới trên di động/desktop với nút Cập nhật ngay 1 chạm & toast xác nhận sau nâng cấp | **STABLE** |
 | `components/common/ReleaseNotesModal.tsx` | Hộp thoại/Sheet xem nhật ký phiên bản, tính năng mới và cam kết bảo toàn dữ liệu khi cập nhật | **STABLE** |
@@ -253,6 +261,7 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/planning/SavingsChallengesSection.tsx` | Khu vực quản lý thử thách tiết kiệm hàng tháng | **STABLE** |
 | `components/reports/MonthlyPdfReportModal.tsx` | Modal xem trước & xuất báo cáo PDF tài chính hàng tháng | **STABLE** |
 | `components/shell/ActiveTaskCompactPill.tsx` | Compact Pill nổi cạnh trên chỉ hiển thị duy nhất khi có tác vụ đang xử lý trực tiếp | **STABLE** |
+| `components/shell/EcosystemSwitcherList.tsx` | Danh sách 4 phân hệ cố định dùng chung giữa Desktop Sidebar và Mobile Drawer (`APP_ECOSYSTEM_REGISTRY`) | **STABLE** |
 | `components/shell/KpiCards.tsx` | Bộ thẻ KPI dùng chung giữa các Shell phân hệ | **STABLE** |
 | `components/shell/UnifiedBottomNavBar.tsx` | Bottom navigation thống nhất cho hệ sinh thái 4 Sub-App | **STABLE** |
 | `components/shell/UnifiedMobileHeader.tsx` | Header di động thống nhất cho hệ sinh thái 4 Sub-App | **STABLE** |
@@ -289,7 +298,7 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/dashboard/SixMonthIncomeExpenseLineChart.tsx` | Biểu đồ đường Thu/Chi 6 tháng | **STABLE** |
 | `components/dashboard/SpendingForecastCard.tsx` | Thẻ dự báo chi tiêu 3 tháng tới | **STABLE** |
 | `components/dashboard/SpendingTrendsOverTimeWidget.tsx` | Widget xu hướng chi tiêu theo thời gian & trung bình trượt | **STABLE** |
-| `components/dashboard/TransactionList.tsx` | Danh sách giao dịch thu gọn cho Dashboard | **STABLE** |
+| `components/dashboard/TransactionList.tsx` | Bảng & thẻ danh sách giao dịch chuẩn hợp nhất (Dashboard & Sổ giao dịch) | **STABLE** |
 | `components/dashboard/SkyOneAmortizationChart.tsx` | Biểu đồ Recharts kết hợp Cột Gốc/Lãi và Đường tỷ lệ dư nợ giảm dần SKYONE | **STABLE** |
 | `components/dashboard/SkyOneCashflowScheduleTable.tsx` | Bảng chi tiết dòng tiền Amortization Schedule SKYONE theo Năm / Tháng | **STABLE** |
 | `components/skyone/LoanChart.tsx` | Biểu đồ minh họa dư nợ và lộ trình trả góp khoản vay | **STABLE** |
@@ -303,6 +312,12 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/skyone/tabs/SkyOneOverviewTab.tsx` | Tab tổng quan khoản vay, Equity, LTV, DTI & Stress-test | **STABLE** |
 | `components/skyone/tabs/SkyOnePrepaymentTab.tsx` | Tab mô phỏng trả gốc trước hạn | **STABLE** |
 | `components/skyone/tabs/SkyOneScheduleTab.tsx` | Tab lịch trả nợ từng kỳ & xác nhận thanh toán | **STABLE** |
+| `components/skyone/schedule/scheduleTableConfig.ts` | Cấu hình cột, bộ lọc, nhóm, sắp xếp, mật độ hiển thị và lưu trữ góc nhìn cho Lịch trả nợ SKYONE | **STABLE** |
+| `components/skyone/schedule/ScheduleViewToolbar.tsx` | Thanh công cụ góc nhìn Lịch trả nợ SKYONE: View tabs, tìm kiếm, DensitySwitcher, Properties & Bộ lọc | **STABLE** |
+| `components/skyone/schedule/SchedulePropertiesPopover.tsx` | Popover ẩn/hiện & sắp xếp thứ tự cột Lịch trả nợ SKYONE | **STABLE** |
+| `components/skyone/schedule/ScheduleBulkActionBar.tsx` | Thanh thao tác hàng loạt nổi đáy bảng khi chọn nhiều kỳ trả nợ SKYONE | **STABLE** |
+| `components/skyone/schedule/ScheduleCompactHud.tsx` | Thanh HUD tóm tắt trạng thái kỳ vay & giải ngân bổ sung trên Lịch trả nợ SKYONE | **STABLE** |
+| `components/skyone/schedule/ScheduleSidePeek.tsx` | Ngăn kéo chi tiết & ghi chú từng kỳ trả nợ SKYONE | **STABLE** |
 | `components/interior/InteriorBoqAiAndPaymentPanel.tsx` | Bộ công cụ AI & Quyết toán cho Sub-App INTERIOR: Quét báo giá nhà thầu & thanh toán đợt sang FINANCE | **STABLE** |
 | `components/interior/InteriorSpecSheetPrintPortal.tsx` | Cổng in hồ sơ kỹ thuật nội thất & bản vẽ | **STABLE** |
 | `components/interior/SnagListPrintPortal.tsx` | Cổng in biên bản kiểm tra lỗi bàn giao Snag List | **STABLE** |
@@ -334,7 +349,6 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | Tệp mã nguồn | Trách nhiệm chính | Trạng thái |
 | :--- | :--- | :--- |
 | `components/transactions/TransactionFormModal.tsx` | Modal nhập liệu giao dịch đầy đủ tính năng cho Desktop | **STABLE** |
-| `components/transactions/TransactionList.tsx` | Bảng hiển thị danh sách giao dịch 8 cột và bộ thẻ phân trang | **STABLE** |
 | `components/transactions/ReceiptScannerModal.tsx` | Modal quét và bóc tách hóa đơn tự động bằng Google Gemini Vision AI | **STABLE** |
 
 ### 4.7. Main Feature Views (`components/views/`)
@@ -494,6 +508,12 @@ Khi có bất kỳ thay đổi nào liên quan đến cấu trúc file, mô hìn
 4. **Bước 4:** Ghi nhận phiên bản và nội dung thay đổi vào Changelog bên dưới.
 
 ### Lịch Sử Phiên Bản (Living Changelog)
+* **v1.11.0-enterprise-data-tables (2026-12-06):**
+  * **Wave 0 (Shared Table Primitives):** Chuẩn hóa bộ thành phần bảng dùng chung `components/common/table/*` (`tableDensity.ts` 40px/48px/56px, `DensitySwitcher.tsx`, `HighlightText.tsx` hỗ trợ tiếng Việt có/không dấu, `SortableHeaderCell.tsx`, `ColumnVisibilityMenu.tsx`, `TableStickyFooter.tsx`), dọn `localStorage` phân vùng khi đăng xuất trong `lib/storage.ts`.
+  * **Wave 1 (Quick Wins):** Nâng cấp 11 bảng tại `DebtsInvestView.tsx`, `AccountsView.tsx`, `DataAdminView.tsx` với tiêu đề dính, chân bảng tổng hợp dính tuân thủ Privacy Mode, `tabular-nums`, hover discoverability và sửa lỗi enum `E_WALLET`.
+  * **Wave 2 (Core Operational Tables):** Sửa lỗi sắp xếp trước khi phân trang trên toàn bộ tập lọc của `TransactionList.tsx` & `TransactionsView.tsx`, bổ sung `DensitySwitcher`, `ColumnVisibilityMenu`, `HighlightText` và chân bảng tổng hợp; tích hợp mật độ hiển thị + tô sáng từ khóa cho `SkyOneScheduleTab.tsx`; nâng cấp tìm kiếm, sắp xếp, ẩn/hiện cột & `TableStickyFooter` cho `BoqProcurementTab.tsx`.
+  * **Wave 3 (Kho Vàng & SKYONE Analysis Tables):** Nâng cấp toàn bộ bảng `GoldLotsTab.tsx`, `GoldStocktakePanel.tsx`, `GoldPricesTab.tsx`, `GoldSimulatorTab.tsx`, `SkyOneOverviewTab.tsx`, `SkyOneTermReductionPanel.tsx` và `SkyOneAdvisorView.tsx` (giữ nguyên các cổng in PDF).
+  * **Wave 4 (QA Gate & SSOT Sync):** Bổ sung unit test `components/common/table/tablePrimitives.test.ts` và đăng ký đầy đủ ma trận `components/skyone/schedule/*` vào `PROJECT_STATE.md`.
 * **v1.10.0-zero-exposure-cloud-rbac (2026-12-01):**
   * **Cloud-First Gate & Admin Approval RBAC:** Triển khai cổng chặn tuyệt đối `CloudGateScreen.tsx` & `PendingApprovalView.tsx` — trình duyệt mới/ẩn danh chỉ thấy màn hình đăng nhập Cloud, bắt buộc `access_status === 'APPROVED'` + `household_id` hợp lệ trước khi render workspace, đăng ký Realtime hay gọi `/api/ai/*`, `/api/admin/*`. Bổ sung bảng điều khiển phê duyệt Admin trong `SystemFamilyHubTab.tsx`.
   * **Multi-Email Quick Chooser & Scoped Cache:** Triển khai `lib/savedCloudEmails.ts` lưu danh sách email đã đăng nhập (opt-in, không bao giờ lưu mật khẩu/token/PIN) và phân vùng toàn bộ `localStorage` (`HOME_MONI_DATA_V4`, `Outbox`, `Wallpapers`, `Lockout`, `InteriorViewState`) theo `{ userId, householdId }`.

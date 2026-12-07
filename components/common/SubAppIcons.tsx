@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import type { EcosystemAppId } from "@/lib/appRegistry";
 
 interface SubAppIconProps {
   className?: string;
@@ -187,3 +188,13 @@ export function InteriorAppIconSvg({ className = "w-14 h-14" }: SubAppIconProps)
     </svg>
   );
 }
+
+export const ECOSYSTEM_APP_ICON_MAP: Record<
+  EcosystemAppId,
+  React.ComponentType<SubAppIconProps>
+> = {
+  FINANCE: FinanceAppIconSvg,
+  SKYONE: SkyOneAppIconSvg,
+  GOLD: GoldAppIconSvg,
+  INTERIOR: InteriorAppIconSvg,
+};

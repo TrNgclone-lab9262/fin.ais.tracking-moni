@@ -29,7 +29,10 @@ export interface SubAppVisualTheme {
   sidebarCollapseBtn: string;
   sidebarFooterBg: string;
   sidebarFooterBtn: string;
-  sidebarBridgeBtn: string;
+  sidebarEcosystemContainer: string;
+  sidebarEcosystemItemActive: string;
+  sidebarEcosystemActiveText: string;
+  sidebarEcosystemItemInactive: string;
   sidebarFooterMuted: string;
   // Mobile Drawer
   drawerBg: string;
@@ -76,8 +79,13 @@ export const SUB_APP_THEMES: Record<EcosystemAppId, SubAppVisualTheme> = {
     sidebarFooterBg: "border-t border-blue-800/40 dark:border-slate-800 bg-black/20 dark:bg-black/25",
     sidebarFooterBtn:
       "bg-white/10 hover:bg-white/20 text-white border border-white/10 dark:bg-slate-800/80 dark:hover:bg-slate-800 dark:text-slate-100 dark:border-slate-700/80",
-    sidebarBridgeBtn:
-      "bg-white/10 hover:bg-white/20 text-slate-100 border border-white/10 dark:bg-slate-800/75 dark:hover:bg-slate-800 dark:text-slate-100 dark:border-slate-700/80",
+    sidebarEcosystemContainer:
+      "bg-blue-950/35 border border-blue-400/15 dark:bg-slate-900/75 dark:border-slate-800",
+    sidebarEcosystemItemActive:
+      "bg-white/15 text-white font-bold dark:bg-blue-500/20 dark:text-blue-100",
+    sidebarEcosystemActiveText: "text-blue-200 dark:text-blue-300",
+    sidebarEcosystemItemInactive:
+      "text-blue-100/90 hover:bg-white/10 hover:text-white dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white",
     sidebarFooterMuted: "text-blue-200/80 dark:text-slate-400",
     drawerBg:
       "bg-gradient-to-b from-[#1E3A8A] via-[#1D4ED8] to-[#172554] dark:from-[#0F172A] dark:via-[#111827] dark:to-[#090F1D]",
@@ -120,8 +128,13 @@ export const SUB_APP_THEMES: Record<EcosystemAppId, SubAppVisualTheme> = {
     sidebarFooterBg: "border-t border-indigo-800/40 dark:border-slate-800 bg-black/20 dark:bg-black/25",
     sidebarFooterBtn:
       "bg-white/10 hover:bg-white/20 text-white border border-white/10 dark:bg-slate-800/80 dark:hover:bg-slate-800 dark:text-slate-100 dark:border-slate-700/80",
-    sidebarBridgeBtn:
-      "bg-white/10 hover:bg-white/20 text-slate-100 border border-white/10 dark:bg-slate-800/75 dark:hover:bg-slate-800 dark:text-slate-100 dark:border-slate-700/80",
+    sidebarEcosystemContainer:
+      "bg-indigo-950/40 border border-indigo-400/20 dark:bg-slate-900/75 dark:border-slate-800",
+    sidebarEcosystemItemActive:
+      "bg-white/15 text-white font-bold dark:bg-indigo-500/20 dark:text-indigo-100",
+    sidebarEcosystemActiveText: "text-indigo-200 dark:text-indigo-300",
+    sidebarEcosystemItemInactive:
+      "text-indigo-100/90 hover:bg-white/10 hover:text-white dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white",
     sidebarFooterMuted: "text-indigo-200/80 dark:text-slate-400",
     drawerBg:
       "bg-gradient-to-b from-[#1E1B4B] via-[#312E81] to-[#0F172A] dark:from-[#0F172A] dark:via-[#111827] dark:to-[#090F1D]",
@@ -164,8 +177,13 @@ export const SUB_APP_THEMES: Record<EcosystemAppId, SubAppVisualTheme> = {
     sidebarFooterBg: "border-t border-stone-800/80 dark:border-slate-800 bg-black/20 dark:bg-black/25",
     sidebarFooterBtn:
       "bg-stone-800/90 hover:bg-stone-800 text-slate-100 border border-stone-700/80 dark:bg-slate-800/80 dark:hover:bg-slate-800 dark:text-slate-100 dark:border-slate-700/80",
-    sidebarBridgeBtn:
-      "bg-stone-800/75 hover:bg-stone-800 text-slate-100 border border-stone-700/70 dark:bg-slate-800/75 dark:hover:bg-slate-800 dark:text-slate-100 dark:border-slate-700/80",
+    sidebarEcosystemContainer:
+      "bg-stone-900/75 border border-stone-700/60 dark:bg-slate-900/75 dark:border-slate-800",
+    sidebarEcosystemItemActive:
+      "bg-amber-500/20 text-amber-100 font-bold dark:bg-amber-500/20 dark:text-amber-100",
+    sidebarEcosystemActiveText: "text-amber-300 dark:text-amber-300",
+    sidebarEcosystemItemInactive:
+      "text-stone-200/90 hover:bg-white/10 hover:text-white dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white",
     sidebarFooterMuted: "text-stone-400 dark:text-slate-400",
     drawerBg:
       "bg-gradient-to-b from-[#451A03] via-[#78350F] to-[#1C1917] dark:from-[#0F172A] dark:via-[#111827] dark:to-[#090F1D]",
@@ -208,8 +226,13 @@ export const SUB_APP_THEMES: Record<EcosystemAppId, SubAppVisualTheme> = {
     sidebarFooterBg: "border-t border-teal-900/60 dark:border-slate-800 bg-black/20 dark:bg-black/25",
     sidebarFooterBtn:
       "bg-white/10 hover:bg-white/20 text-slate-100 border border-white/10 dark:bg-slate-800/80 dark:hover:bg-slate-800 dark:text-slate-100 dark:border-slate-700/80",
-    sidebarBridgeBtn:
-      "bg-white/10 hover:bg-white/20 text-slate-100 border border-white/10 dark:bg-slate-800/75 dark:hover:bg-slate-800 dark:text-slate-100 dark:border-slate-700/80",
+    sidebarEcosystemContainer:
+      "bg-teal-950/55 border border-teal-800/60 dark:bg-slate-900/75 dark:border-slate-800",
+    sidebarEcosystemItemActive:
+      "bg-teal-500/20 text-teal-50 font-bold dark:bg-teal-500/20 dark:text-teal-100",
+    sidebarEcosystemActiveText: "text-teal-300 dark:text-teal-300",
+    sidebarEcosystemItemInactive:
+      "text-slate-200/90 hover:bg-white/10 hover:text-white dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white",
     sidebarFooterMuted: "text-teal-200/75 dark:text-slate-400",
     drawerBg:
       "bg-gradient-to-b from-[#134E4A] via-[#115E59] to-[#0F172A] dark:from-[#0F172A] dark:via-[#111827] dark:to-[#090F1D]",

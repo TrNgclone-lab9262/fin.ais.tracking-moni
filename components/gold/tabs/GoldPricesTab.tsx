@@ -339,15 +339,15 @@ export function GoldPricesTab({
         </div>
 
         {/* Quotes Editable Table */}
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto max-h-[460px] overflow-y-auto rounded-lg border border-slate-200/70 dark:border-slate-800">
           <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase text-slate-500">
-                <th className="py-2 pr-3">Loại vàng</th>
-                <th className="py-2 px-3 text-right">Tiệm Mua vào · Bid (đ/chỉ)</th>
-                <th className="py-2 px-3 text-right">Tiệm Bán ra · Ask (đ/chỉ)</th>
-                <th className="py-2 px-3 text-right">Biên độ Spread</th>
-                <th className="py-2 pl-3 text-right">Chênh vs Thế giới</th>
+            <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
+              <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <th className="py-2.5 px-3 text-left">Loại vàng</th>
+                <th className="py-2.5 px-3 text-right">Tiệm Mua vào · Bid (đ/chỉ)</th>
+                <th className="py-2.5 px-3 text-right">Tiệm Bán ra · Ask (đ/chỉ)</th>
+                <th className="py-2.5 px-3 text-right">Biên độ Spread</th>
+                <th className="py-2.5 px-3 text-right">Chênh vs Thế giới</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
@@ -355,12 +355,15 @@ export function GoldPricesTab({
                 const q = goldPortfolio.quotes[cat];
                 const prem = computeDomesticPremium(q, goldPortfolio.macro);
                 return (
-                  <tr key={cat}>
-                    <td className="py-2.5 pr-3">
+                  <tr
+                    key={cat}
+                    className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                  >
+                    <td className="py-2.5 px-3 align-middle">
                       <p className="font-bold text-slate-900 dark:text-white">
                         {GOLD_CATEGORY_META[cat].label}
                       </p>
-                      <p className="text-[10.5px] text-slate-500">
+                      <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
                         {q.brandLabel}
                       </p>
                     </td>
@@ -445,7 +448,7 @@ export function GoldPricesTab({
                         {formatVNDMasked(prem.spreadPerChiVnd, isPrivacyMode)} ({prem.spreadPct}%)
                       </span>
                     </td>
-                    <td className="py-2.5 pl-3 text-right whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
                       <span
                         className={`font-bold ${
                           prem.premiumOverWorldPct <= 6

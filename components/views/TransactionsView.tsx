@@ -14,7 +14,12 @@ import { formatVNDMasked, getMonthDisplayLabel } from "@/lib/formatters";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { TransactionFormModal } from "@/components/transactions/TransactionFormModal";
 import { TransactionDetailSheet } from "@/components/mobile/sheets/TransactionDetailSheet";
-import { TransactionList } from "@/components/dashboard/TransactionList";
+import {
+  SortDirection,
+  sortTransactionsList,
+  TransactionList,
+  TransactionSortField,
+} from "@/components/dashboard/TransactionList";
 import { SelectInput, TextInput } from "@/components/common/inputs";
 import { Transaction, TransactionType } from "@/types/finance";
 
@@ -43,6 +48,7 @@ export function TransactionsView({
     searchQuery,
     setSearchQuery,
     deleteTransaction,
+    getCategoryById,
     activePerspective,
     settings,
     isPrivacyMode,
@@ -51,6 +57,8 @@ export function TransactionsView({
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [selectedTxForDetail, setSelectedTxForDetail] = useState<Transaction | null>(null);
+  const [sortField, setSortField] = useState<TransactionSortField>("date");
+  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
 
@@ -78,10 +86,21 @@ export function TransactionsView({
     };
   }, [filteredTransactions]);
 
+  const sortedFilteredTransactions = useMemo(
+    () =>
+      sortTransactionsList(
+        filteredTransactions,
+        sortField,
+        sortDirection,
+        getCategoryById
+      ),
+    [filteredTransactions, sortField, sortDirection, getCategoryById]
+  );
+
   const paginatedList = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
-    return filteredTransactions.slice(start, start + pageSize);
-  }, [filteredTransactions, currentPage]);
+    return sortedFilteredTransactions.slice(start, start + pageSize);
+  }, [sortedFilteredTransactions, currentPage]);
 
   const targetTx = filteredTransactions.find((tx) => tx.id === deleteTargetId);
 
@@ -218,10 +237,20 @@ export function TransactionsView({
         </span>
       </div>
 
-      {/* 3. Bảng Giao Dịch Chi Tiết Đa Thiết Bị (TransactionList có sắp xếp) */}
+      {/* 3. Bảng Giao Dịch Chi Tiết Đa Thiết Bị (TransactionList đã fix sort toàn bộ lọc trước khi phân trang) */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs overflow-hidden">
         <TransactionList
           transactions={paginatedList}
+          sortField={sortField}
+          sortDirection={sortDirection}
+          onSortChange={(nextField, nextDirection) => {
+            setSortField(nextField);
+            setSortDirection(nextDirection);
+            setCurrentPage(1);
+          }}
+          searchQuery={searchQuery}
+          showTableControls={true}
+          summaryTotals={filterSummary}
           onEdit={(tx) => setEditingTx(tx)}
           onDelete={(tx) => setDeleteTargetId(tx.id)}
           onSelect={(tx) => setSelectedTxForDetail(tx)}

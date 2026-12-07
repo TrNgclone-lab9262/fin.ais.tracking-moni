@@ -14,6 +14,7 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  X,
 } from "lucide-react";
 import {
   GoldCategory,
@@ -32,6 +33,14 @@ import {
 } from "@/lib/goldEngine";
 import { formatDateVN, formatShortVNDMasked, formatVNDMasked } from "@/lib/formatters";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import {
+  DensitySwitcher,
+  HighlightText,
+  SortDirection,
+  SortableHeaderCell,
+  TableStickyFooter,
+  useTableDensity,
+} from "@/components/common/table";
 import { GOLD_CATEGORIES, SALE_PURPOSE_LABELS } from "./goldConstants";
 import { GoldStocktakePanel } from "./GoldStocktakePanel";
 
@@ -56,7 +65,14 @@ interface GoldLotsTabProps {
   onPrintVaultAudit: () => void;
 }
 
-type LotSortKey = "DATE_DESC" | "PNL_DESC" | "WEIGHT_DESC";
+type LotSortField = "DATE" | "PNL" | "WEIGHT" | "COST" | "BID";
+type LotSortPreset =
+  | "DATE_DESC"
+  | "DATE_ASC"
+  | "PNL_DESC"
+  | "WEIGHT_DESC"
+  | "BID_DESC"
+  | "COST_DESC";
 
 export function GoldLotsTab({
   goldPortfolio,
@@ -74,7 +90,8 @@ export function GoldLotsTab({
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<GoldCategory | "ALL">("ALL");
   const [storageFilter, setStorageFilter] = useState<GoldStorageLocation | "ALL">("ALL");
-  const [sortKey, setSortKey] = useState<LotSortKey>("DATE_DESC");
+  const [sortField, setSortField] = useState<LotSortField>("DATE");
+  const [sortDir, setSortDir] = useState<SortDirection>("desc");
   const [pendingDeleteLot, setPendingDeleteLot] = useState<GoldLot | null>(null);
   const [pendingUndoSale, setPendingUndoSale] = useState<GoldSaleEvent | null>(null);
   const [deleteLinkedTxOnUndo, setDeleteLinkedTxOnUndo] = useState(true);
@@ -83,8 +100,62 @@ export function GoldLotsTab({
   const [isStocktakeOpen, setIsStocktakeOpen] = useState(
     () => integrityReport.errorCount > 0 || integrityReport.warningCount > 0
   );
+  const { density, setDensity, config: densityConfig } = useTableDensity("gold_lots");
 
   const hasAuditIssues = integrityReport.errorCount > 0 || integrityReport.warningCount > 0;
+
+  const handleToggleSort = (field: LotSortField) => {
+    if (sortField === field) {
+      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortField(field);
+      setSortDir("desc");
+    }
+  };
+
+  const handleSortPresetChange = (preset: LotSortPreset) => {
+    switch (preset) {
+      case "DATE_ASC":
+        setSortField("DATE");
+        setSortDir("asc");
+        break;
+      case "PNL_DESC":
+        setSortField("PNL");
+        setSortDir("desc");
+        break;
+      case "WEIGHT_DESC":
+        setSortField("WEIGHT");
+        setSortDir("desc");
+        break;
+      case "BID_DESC":
+        setSortField("BID");
+        setSortDir("desc");
+        break;
+      case "COST_DESC":
+        setSortField("COST");
+        setSortDir("desc");
+        break;
+      default:
+        setSortField("DATE");
+        setSortDir("desc");
+        break;
+    }
+  };
+
+  const currentSortPreset: LotSortPreset | "CUSTOM" =
+    sortField === "DATE" && sortDir === "desc"
+      ? "DATE_DESC"
+      : sortField === "DATE" && sortDir === "asc"
+        ? "DATE_ASC"
+        : sortField === "PNL" && sortDir === "desc"
+          ? "PNL_DESC"
+          : sortField === "WEIGHT" && sortDir === "desc"
+            ? "WEIGHT_DESC"
+            : sortField === "BID" && sortDir === "desc"
+              ? "BID_DESC"
+              : sortField === "COST" && sortDir === "desc"
+                ? "COST_DESC"
+                : "CUSTOM";
 
   const handleExportCsv = () => {
     exportGoldVaultToCsv(goldPortfolio, metrics, { maskSensitive: isPrivacyMode });
@@ -110,12 +181,64 @@ export function GoldLotsTab({
       );
     });
 
+    const factor = sortDir === "asc" ? 1 : -1;
     return [...list].sort((a, b) => {
-      if (sortKey === "PNL_DESC") return b.unrealizedPnlPct - a.unrealizedPnlPct;
-      if (sortKey === "WEIGHT_DESC") return b.lot.remainingChi - a.lot.remainingChi;
+      let cmp = 0;
+      if (sortField === "PNL") {
+        cmp = a.unrealizedPnlPct - b.unrealizedPnlPct;
+      } else if (sortField === "WEIGHT") {
+        cmp = a.lot.remainingChi - b.lot.remainingChi;
+      } else if (sortField === "COST") {
+        cmp = a.lot.unitBuyPricePerChi - b.lot.unitBuyPricePerChi;
+      } else if (sortField === "BID") {
+        cmp = a.liquidationValueBid - b.liquidationValueBid;
+      } else {
+        cmp = a.lot.purchaseDate.localeCompare(b.lot.purchaseDate);
+      }
+      if (cmp !== 0) return cmp * factor;
       return b.lot.purchaseDate.localeCompare(a.lot.purchaseDate);
     });
-  }, [metrics.lotEvaluations, searchQuery, categoryFilter, storageFilter, sortKey]);
+  }, [metrics.lotEvaluations, searchQuery, categoryFilter, storageFilter, sortField, sortDir]);
+
+  const filteredLotTotals = useMemo(() => {
+    let totalRemainingChi = 0;
+    let totalBidValue = 0;
+    let totalPnl = 0;
+    let totalCostBasis = 0;
+    for (const ev of filteredEvaluations) {
+      totalRemainingChi += ev.lot.remainingChi;
+      totalBidValue += ev.liquidationValueBid;
+      totalPnl += ev.unrealizedPnl;
+      totalCostBasis += ev.liquidationValueBid - ev.unrealizedPnl;
+    }
+    const avgCostPerChi =
+      totalRemainingChi > 0 ? Math.round(totalCostBasis / totalRemainingChi) : 0;
+    const weightedPnlPct =
+      totalCostBasis > 0 ? Math.round((totalPnl / totalCostBasis) * 1000) / 10 : 0;
+    return {
+      totalRemainingChi,
+      totalBidValue,
+      totalPnl,
+      avgCostPerChi,
+      weightedPnlPct,
+    };
+  }, [filteredEvaluations]);
+
+  const realizedSalesTotals = useMemo(() => {
+    let totalSoldChi = 0;
+    let totalProceeds = 0;
+    let totalRealizedPnl = 0;
+    for (const sale of goldPortfolio.sales) {
+      totalSoldChi += sale.totalSoldChi;
+      totalProceeds += sale.totalProceeds;
+      totalRealizedPnl += sale.realizedPnl;
+    }
+    return {
+      totalSoldChi,
+      totalProceeds,
+      totalRealizedPnl,
+    };
+  }, [goldPortfolio.sales]);
 
   const documentedLotsCount = useMemo(
     () =>
@@ -149,6 +272,9 @@ export function GoldLotsTab({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <div className="hidden md:inline-flex">
+              <DensitySwitcher value={density} onChange={setDensity} />
+            </div>
             {hasAuditIssues && (
               <button
                 type="button"
@@ -234,8 +360,18 @@ export function GoldLotsTab({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm thương hiệu, số seri, hóa đơn, cửa hàng..."
-              className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+              className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="Xóa từ khóa tìm kiếm lô vàng"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           <select
@@ -265,13 +401,24 @@ export function GoldLotsTab({
           </select>
 
           <select
-            value={sortKey}
-            onChange={(e) => setSortKey(e.target.value as LotSortKey)}
+            value={currentSortPreset}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val !== "CUSTOM") {
+                handleSortPresetChange(val as LotSortPreset);
+              }
+            }}
             className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
           >
             <option value="DATE_DESC">Sắp xếp: Ngày mua mới nhất</option>
+            <option value="DATE_ASC">Sắp xếp: Ngày mua cũ nhất</option>
             <option value="PNL_DESC">Sắp xếp: Lãi % cao nhất</option>
             <option value="WEIGHT_DESC">Sắp xếp: Khối lượng lớn nhất</option>
+            <option value="BID_DESC">Sắp xếp: Giá trị Bid cao nhất</option>
+            <option value="COST_DESC">Sắp xếp: Giá vốn/chỉ cao nhất</option>
+            {currentSortPreset === "CUSTOM" && (
+              <option value="CUSTOM">Sắp xếp: Tùy chỉnh theo cột</option>
+            )}
           </select>
         </div>
       </div>
@@ -287,42 +434,104 @@ export function GoldLotsTab({
 
       {/* Active Holding Lots Table */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                <th className="py-2.5 px-3">Lô vàng & Chứng từ Seri</th>
-                <th className="py-2.5 px-3">Ngày mua</th>
-                <th className="py-2.5 px-3 text-right">Khối lượng</th>
-                <th className="py-2.5 px-3 text-right">Giá vốn / chỉ</th>
-                <th className="py-2.5 px-3 text-right">Giá trị Bid</th>
-                <th className="py-2.5 px-3 text-right">Lãi/Lỗ tạm tính</th>
-                <th className="py-2.5 px-3">Nơi cất</th>
-                <th className="py-2.5 px-3 text-right">Thao tác</th>
+        <div className="overflow-x-auto max-h-[560px] overflow-y-auto">
+          <table className={`w-full text-left border-collapse ${densityConfig.textSizeClass}`}>
+            <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
+              <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <th className={`${densityConfig.headerPaddingClass} text-left`}>
+                  Lô vàng & Chứng từ Seri
+                </th>
+                <SortableHeaderCell
+                  label="Ngày mua"
+                  align="left"
+                  active={sortField === "DATE"}
+                  direction={sortDir}
+                  onSort={() => handleToggleSort("DATE")}
+                  paddingClassName={densityConfig.headerPaddingClass}
+                />
+                <SortableHeaderCell
+                  label="Khối lượng"
+                  unitLabel="(chỉ)"
+                  align="right"
+                  active={sortField === "WEIGHT"}
+                  direction={sortDir}
+                  onSort={() => handleToggleSort("WEIGHT")}
+                  paddingClassName={densityConfig.headerPaddingClass}
+                />
+                <SortableHeaderCell
+                  label="Giá vốn / chỉ"
+                  align="right"
+                  active={sortField === "COST"}
+                  direction={sortDir}
+                  onSort={() => handleToggleSort("COST")}
+                  paddingClassName={densityConfig.headerPaddingClass}
+                />
+                <SortableHeaderCell
+                  label="Giá trị Bid"
+                  align="right"
+                  active={sortField === "BID"}
+                  direction={sortDir}
+                  onSort={() => handleToggleSort("BID")}
+                  paddingClassName={densityConfig.headerPaddingClass}
+                />
+                <SortableHeaderCell
+                  label="Lãi/Lỗ tạm tính"
+                  align="right"
+                  active={sortField === "PNL"}
+                  direction={sortDir}
+                  onSort={() => handleToggleSort("PNL")}
+                  paddingClassName={densityConfig.headerPaddingClass}
+                />
+                <th className={`${densityConfig.headerPaddingClass} text-left`}>Nơi cất</th>
+                <th className={`${densityConfig.headerPaddingClass} text-right`}>Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
               {filteredEvaluations.map((ev) => (
-                <tr key={ev.lot.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
-                  <td className="py-3 px-3">
-                    <p className="font-bold text-slate-900 dark:text-white">{ev.lot.brand}</p>
+                <tr
+                  key={ev.lot.id}
+                  className="group hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                >
+                  <td className={`${densityConfig.cellPaddingClass} align-top`}>
+                    <p className="font-bold text-slate-900 dark:text-white">
+                      <HighlightText text={ev.lot.brand} query={searchQuery} />
+                    </p>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       {GOLD_CATEGORY_META[ev.lot.category].shortLabel}
                       {ev.lot.purityLabel ? ` · ${ev.lot.purityLabel}` : ""}
-                      {ev.lot.serialNumber ? ` · Seri: ${ev.lot.serialNumber}` : ""}
-                      {ev.lot.certificateCode ? ` · HĐ: ${ev.lot.certificateCode}` : ""}
-                      {ev.lot.storeName ? ` · ${ev.lot.storeName}` : ""}
+                      {ev.lot.serialNumber && (
+                        <>
+                          {" · Seri: "}
+                          <HighlightText text={ev.lot.serialNumber} query={searchQuery} />
+                        </>
+                      )}
+                      {ev.lot.certificateCode && (
+                        <>
+                          {" · HĐ: "}
+                          <HighlightText text={ev.lot.certificateCode} query={searchQuery} />
+                        </>
+                      )}
+                      {ev.lot.storeName && (
+                        <>
+                          {" · "}
+                          <HighlightText text={ev.lot.storeName} query={searchQuery} />
+                        </>
+                      )}
                     </p>
                     {ev.lot.invoiceNote && (
                       <p className="text-[10.5px] text-slate-400 dark:text-slate-500 mt-0.5">
-                        {ev.lot.invoiceNote}
+                        <HighlightText text={ev.lot.invoiceNote} query={searchQuery} />
                       </p>
                     )}
                   </td>
-                  <td className="py-3 px-3 tabular-nums whitespace-nowrap text-slate-600 dark:text-slate-300">
+                  <td
+                    className={`${densityConfig.cellPaddingClass} align-top tabular-nums whitespace-nowrap text-slate-600 dark:text-slate-300`}
+                  >
                     {formatDateVN(ev.lot.purchaseDate)}
                   </td>
-                  <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">
+                  <td
+                    className={`${densityConfig.cellPaddingClass} align-top text-right tabular-nums whitespace-nowrap`}
+                  >
                     <span className="font-extrabold text-slate-900 dark:text-white block">
                       {formatChiWeight(ev.lot.remainingChi, isPrivacyMode)}
                     </span>
@@ -332,7 +541,9 @@ export function GoldLotsTab({
                       </span>
                     )}
                   </td>
-                  <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap text-slate-700 dark:text-slate-200">
+                  <td
+                    className={`${densityConfig.cellPaddingClass} align-top text-right tabular-nums whitespace-nowrap text-slate-700 dark:text-slate-200`}
+                  >
                     {formatShortVNDMasked(ev.lot.unitBuyPricePerChi, isPrivacyMode)}
                     {ev.lot.makingFee > 0 && (
                       <span className="block text-[10px] text-slate-400">
@@ -340,10 +551,14 @@ export function GoldLotsTab({
                       </span>
                     )}
                   </td>
-                  <td className="py-3 px-3 text-right font-extrabold text-slate-900 dark:text-white tabular-nums whitespace-nowrap">
+                  <td
+                    className={`${densityConfig.cellPaddingClass} align-top text-right font-extrabold text-slate-900 dark:text-white tabular-nums whitespace-nowrap`}
+                  >
                     {formatVNDMasked(ev.liquidationValueBid, isPrivacyMode)}
                   </td>
-                  <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">
+                  <td
+                    className={`${densityConfig.cellPaddingClass} align-top text-right tabular-nums whitespace-nowrap`}
+                  >
                     <span
                       className={`font-extrabold block ${
                         ev.unrealizedPnl >= 0
@@ -365,10 +580,14 @@ export function GoldLotsTab({
                       {ev.unrealizedPnlPct}%
                     </span>
                   </td>
-                  <td className="py-3 px-3 whitespace-nowrap text-slate-600 dark:text-slate-300">
+                  <td
+                    className={`${densityConfig.cellPaddingClass} align-top whitespace-nowrap text-slate-600 dark:text-slate-300`}
+                  >
                     {GOLD_STORAGE_LABELS[ev.lot.storageLocation]}
                   </td>
-                  <td className="py-3 px-3 text-right whitespace-nowrap">
+                  <td
+                    className={`${densityConfig.cellPaddingClass} align-top text-right whitespace-nowrap`}
+                  >
                     <div className="inline-flex items-center gap-1">
                       <button
                         type="button"
@@ -390,7 +609,7 @@ export function GoldLotsTab({
                         type="button"
                         onClick={() => setPendingDeleteLot(ev.lot)}
                         title="Xóa lô vàng"
-                        className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 cursor-pointer"
+                        className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 md:opacity-70 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -406,6 +625,39 @@ export function GoldLotsTab({
                 </tr>
               )}
             </tbody>
+            {filteredEvaluations.length > 0 && (
+              <TableStickyFooter>
+                <tr>
+                  <td colSpan={2} className="py-2.5 px-3.5 text-left">
+                    Tổng bộ lọc ({filteredEvaluations.length} lô nắm giữ)
+                  </td>
+                  <td className="py-2.5 px-3.5 text-right whitespace-nowrap text-slate-900 dark:text-white">
+                    {formatChiWeight(filteredLotTotals.totalRemainingChi, isPrivacyMode)}
+                  </td>
+                  <td className="py-2.5 px-3.5 text-right whitespace-nowrap text-slate-600 dark:text-slate-300">
+                    BQ {formatShortVNDMasked(filteredLotTotals.avgCostPerChi, isPrivacyMode)}
+                  </td>
+                  <td className="py-2.5 px-3.5 text-right whitespace-nowrap font-extrabold text-slate-900 dark:text-white">
+                    {formatVNDMasked(filteredLotTotals.totalBidValue, isPrivacyMode)}
+                  </td>
+                  <td
+                    className={`py-2.5 px-3.5 text-right whitespace-nowrap font-extrabold ${
+                      filteredLotTotals.totalPnl >= 0
+                        ? "text-emerald-700 dark:text-emerald-400"
+                        : "text-rose-600 dark:text-rose-400"
+                    }`}
+                  >
+                    {filteredLotTotals.totalPnl >= 0 ? "+" : ""}
+                    {formatShortVNDMasked(filteredLotTotals.totalPnl, isPrivacyMode)} (
+                    {filteredLotTotals.weightedPnlPct >= 0 ? "+" : ""}
+                    {filteredLotTotals.weightedPnlPct}%)
+                  </td>
+                  <td colSpan={2} className="py-2.5 px-3.5 text-right text-slate-400 dark:text-slate-500">
+                    —
+                  </td>
+                </tr>
+              </TableStickyFooter>
+            )}
           </table>
         </div>
       </div>
@@ -426,25 +678,30 @@ export function GoldLotsTab({
             Chưa có giao dịch bán vàng nào. Khi bán theo FIFO hoặc theo lô cụ thể, lãi thực nhận sẽ được hạch toán tự động tại đây.
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto max-h-[420px] overflow-y-auto rounded-lg border border-slate-200/70 dark:border-slate-800">
             <table className="w-full text-left border-collapse text-xs tabular-nums">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase text-slate-500">
-                  <th className="py-2 pr-3">Ngày bán</th>
-                  <th className="py-2 px-3">Loại vàng</th>
-                  <th className="py-2 px-3 text-right">Số chỉ</th>
-                  <th className="py-2 px-3 text-right">Giá bán / chỉ</th>
-                  <th className="py-2 px-3 text-right">Tiền thu về</th>
-                  <th className="py-2 px-3 text-right">Lãi/Lỗ thực nhận</th>
-                  <th className="py-2 px-3">Mục đích</th>
-                  <th className="py-2 pl-3 text-right">Hoàn tác</th>
+              <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
+                <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <th className="py-2.5 px-3 text-left">Ngày bán</th>
+                  <th className="py-2.5 px-3 text-left">Loại vàng</th>
+                  <th className="py-2.5 px-3 text-right">Số chỉ</th>
+                  <th className="py-2.5 px-3 text-right">Giá bán / chỉ</th>
+                  <th className="py-2.5 px-3 text-right">Tiền thu về</th>
+                  <th className="py-2.5 px-3 text-right">Lãi/Lỗ thực nhận</th>
+                  <th className="py-2.5 px-3 text-left">Mục đích</th>
+                  <th className="py-2.5 px-3 text-right">Hoàn tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {goldPortfolio.sales.map((s) => (
-                  <tr key={s.id}>
-                    <td className="py-2.5 pr-3 whitespace-nowrap">{formatDateVN(s.saleDate)}</td>
-                    <td className="py-2.5 px-3 font-bold">
+                  <tr
+                    key={s.id}
+                    className="group hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                  >
+                    <td className="py-2.5 px-3 align-top whitespace-nowrap text-slate-600 dark:text-slate-300">
+                      {formatDateVN(s.saleDate)}
+                    </td>
+                    <td className="py-2.5 px-3 align-top font-bold">
                       {GOLD_CATEGORY_META[s.category].shortLabel}
                       {s.allocationMode && (
                         <span className="ml-1 text-[10px] font-semibold text-slate-400">
@@ -452,17 +709,17 @@ export function GoldLotsTab({
                         </span>
                       )}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-bold whitespace-nowrap">
+                    <td className="py-2.5 px-3 align-top text-right font-bold whitespace-nowrap">
                       {formatChiWeight(s.totalSoldChi, isPrivacyMode)}
                     </td>
-                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                    <td className="py-2.5 px-3 align-top text-right whitespace-nowrap">
                       {formatShortVNDMasked(s.unitSellPricePerChi, isPrivacyMode)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-extrabold whitespace-nowrap">
+                    <td className="py-2.5 px-3 align-top text-right font-extrabold whitespace-nowrap">
                       {formatVNDMasked(s.totalProceeds, isPrivacyMode)}
                     </td>
                     <td
-                      className={`py-2.5 px-3 text-right font-extrabold whitespace-nowrap ${
+                      className={`py-2.5 px-3 align-top text-right font-extrabold whitespace-nowrap ${
                         s.realizedPnl >= 0
                           ? "text-emerald-700 dark:text-emerald-400"
                           : "text-rose-600 dark:text-rose-400"
@@ -471,11 +728,11 @@ export function GoldLotsTab({
                       {s.realizedPnl >= 0 ? "+" : ""}
                       {formatVNDMasked(s.realizedPnl, isPrivacyMode)}
                     </td>
-                    <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
+                    <td className="py-2.5 px-3 align-top text-slate-600 dark:text-slate-300">
                       {SALE_PURPOSE_LABELS[s.purpose]}
                       {s.note ? ` · ${s.note}` : ""}
                     </td>
-                    <td className="py-2.5 pl-3 text-right whitespace-nowrap">
+                    <td className="py-2.5 px-3 align-top text-right whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => {
@@ -483,7 +740,7 @@ export function GoldLotsTab({
                           setPendingUndoSale(s);
                         }}
                         title="Hoàn tác lần bán này và cộng trả tồn kho về các lô gốc"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-rose-300 hover:text-rose-600 cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-rose-300 hover:text-rose-600 md:opacity-80 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
                       >
                         <RotateCcw className="w-3 h-3" />
                         <span>Hoàn tác</span>
@@ -492,6 +749,35 @@ export function GoldLotsTab({
                   </tr>
                 ))}
               </tbody>
+              <TableStickyFooter>
+                <tr>
+                  <td colSpan={2} className="py-2.5 px-3 text-left">
+                    Tổng cộng ({goldPortfolio.sales.length} giao dịch bán)
+                  </td>
+                  <td className="py-2.5 px-3 text-right whitespace-nowrap text-slate-900 dark:text-white">
+                    {formatChiWeight(realizedSalesTotals.totalSoldChi, isPrivacyMode)}
+                  </td>
+                  <td className="py-2.5 px-3 text-right text-slate-400 dark:text-slate-500">
+                    —
+                  </td>
+                  <td className="py-2.5 px-3 text-right whitespace-nowrap font-extrabold text-slate-900 dark:text-white">
+                    {formatVNDMasked(realizedSalesTotals.totalProceeds, isPrivacyMode)}
+                  </td>
+                  <td
+                    className={`py-2.5 px-3 text-right whitespace-nowrap font-extrabold ${
+                      realizedSalesTotals.totalRealizedPnl >= 0
+                        ? "text-emerald-700 dark:text-emerald-400"
+                        : "text-rose-600 dark:text-rose-400"
+                    }`}
+                  >
+                    {realizedSalesTotals.totalRealizedPnl >= 0 ? "+" : ""}
+                    {formatVNDMasked(realizedSalesTotals.totalRealizedPnl, isPrivacyMode)}
+                  </td>
+                  <td colSpan={2} className="py-2.5 px-3 text-right text-slate-400 dark:text-slate-500">
+                    —
+                  </td>
+                </tr>
+              </TableStickyFooter>
             </table>
           </div>
         )}

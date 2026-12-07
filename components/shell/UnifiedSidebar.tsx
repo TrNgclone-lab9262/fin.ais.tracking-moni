@@ -5,7 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Settings,
-  ArrowUpRight,
+  LayoutGrid,
 } from "lucide-react";
 import { EcosystemAppId } from "@/lib/appRegistry";
 import { useFinance } from "@/context/FinanceContext";
@@ -13,6 +13,7 @@ import { usePWAUpdate } from "@/context/PWAUpdateContext";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { APP_VERSION } from "@/constants/appVersion";
 import { AppSwitcherWaffle } from "@/components/common/AppSwitcherWaffle";
+import { EcosystemSwitcherList } from "./EcosystemSwitcherList";
 import { SUB_APP_THEMES } from "./subAppTheme";
 
 export interface UnifiedSidebarNavItem {
@@ -33,19 +34,12 @@ export interface UnifiedSidebarGroup {
   items: UnifiedSidebarNavItem[];
 }
 
-export interface UnifiedSidebarBridge {
-  label: string;
-  dotClass: string;
-  onClick: () => void;
-}
-
 interface UnifiedSidebarProps {
   appId: EcosystemAppId;
   brandTitle?: string;
   brandSubtitle?: string;
   liveMetricCard?: React.ReactNode;
   groups: UnifiedSidebarGroup[];
-  bridges?: UnifiedSidebarBridge[];
   navAriaLabel?: string;
 }
 
@@ -57,10 +51,9 @@ export function UnifiedSidebar({
   brandSubtitle,
   liveMetricCard,
   groups,
-  bridges,
   navAriaLabel,
 }: UnifiedSidebarProps) {
-  const { openSystemHub } = useFinance();
+  const { openSystemHub, openAppLauncher } = useFinance();
   const { hasUpdate } = usePWAUpdate();
   const { isCompact } = useResponsive();
   const theme = SUB_APP_THEMES[appId];
@@ -233,42 +226,24 @@ export function UnifiedSidebar({
           ))}
         </nav>
 
-        {/* 4. Ecosystem Cross-App Bridges (3 Bridges on All 4 Sub-Apps, Expanded Only) */}
-        {!isCollapsed && bridges && bridges.length > 0 && (
-          <div className="px-3.5 pb-3.5 space-y-1.5 shrink-0">
-            <p
-              className={`text-[10px] font-bold uppercase tracking-wider px-1 ${theme.sidebarSectionLabel}`}
-            >
-              Liên thông hệ sinh thái
-            </p>
-            {bridges.map((bridge, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={bridge.onClick}
-                className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${theme.focusRing} ${theme.sidebarBridgeBtn}`}
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${bridge.dotClass}`} />
-                  <span className="truncate">{bridge.label}</span>
-                </span>
-                <ArrowUpRight className="w-3.5 h-3.5 shrink-0 opacity-75" />
-              </button>
-            ))}
-          </div>
-        )}
+        {/* 4. Unified 4-App Ecosystem Switcher (Fixed 1..4 Order, Expanded Only) */}
+        {!isCollapsed && <EcosystemSwitcherList appId={appId} variant="sidebar" />}
       </div>
 
-      {/* 5. Unified 2-Tier Footer: [9-dot App Switcher + Settings Icon] + [Brand & Version] */}
+      {/* 5. Unified 2-Tier Footer: Expanded -> [App Launcher + Settings], Collapsed -> [9-dot Waffle + Settings] */}
       {!isCollapsed ? (
         <div className={`p-3 space-y-2 shrink-0 text-[11px] ${theme.sidebarFooterBg}`}>
           <div className="flex items-center gap-2">
-            <AppSwitcherWaffle
-              variant="sidebar"
-              placement="top"
-              align="left"
-              triggerClassName={theme.sidebarFooterBtn}
-            />
+            <button
+              type="button"
+              data-testid="sidebar-open-launcher-btn"
+              onClick={() => openAppLauncher()}
+              title="Quay về màn hình trung tâm App Launcher (Alt+M)"
+              className={`flex-1 h-9 px-3 rounded-lg flex items-center justify-center gap-2 text-xs font-bold border transition-colors duration-150 cursor-pointer ${theme.focusRing} ${theme.sidebarFooterBtn}`}
+            >
+              <LayoutGrid className="w-4 h-4 shrink-0" />
+              <span className="truncate whitespace-nowrap">App Launcher</span>
+            </button>
             <button
               type="button"
               data-testid="sidebar-open-system-hub-btn"

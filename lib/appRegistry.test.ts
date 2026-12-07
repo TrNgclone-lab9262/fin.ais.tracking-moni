@@ -9,8 +9,16 @@ test("APP_ECOSYSTEM_REGISTRY exposes FINANCE, SKYONE, GOLD, and INTERIOR definit
     APP_ECOSYSTEM_REGISTRY.map((item) => item.id),
     ["FINANCE", "SKYONE", "GOLD", "INTERIOR"]
   );
+  const seenSidebarTitles = new Set<string>();
   for (const app of APP_ECOSYSTEM_REGISTRY) {
     assert.ok(app.title.length > 0);
+    assert.ok(app.sidebarTitle.length > 0);
+    assert.ok(
+      app.sidebarTitle.length <= 18,
+      `sidebarTitle "${app.sidebarTitle}" exceeds 18 chars and risks truncation in w-64 sidebar`
+    );
+    assert.equal(seenSidebarTitles.has(app.sidebarTitle), false);
+    seenSidebarTitles.add(app.sidebarTitle);
     assert.ok(app.launcherDescription.length > 0);
     assert.ok(app.ctaLabel.length > 0);
   }

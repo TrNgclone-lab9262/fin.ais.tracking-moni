@@ -404,36 +404,41 @@ export function SkyOneOverviewTab({
             </p>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 font-bold">
-                  <th className="py-2.5 pr-3">Kịch bản</th>
+          <div className="overflow-x-auto max-h-[400px] overflow-y-auto rounded-lg border border-slate-200/70 dark:border-slate-800">
+            <table className="w-full text-left border-collapse text-xs tabular-nums">
+              <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-700">
+                <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <th className="py-2.5 px-3 text-left">Kịch bản</th>
                   <th className="py-2.5 px-3 text-right">Lãi thả nổi</th>
                   <th className="py-2.5 px-3 text-right">Đỉnh trả/tháng</th>
                   <th className="py-2.5 px-3 text-right">Chênh lệch hiện tại</th>
                   <th className="py-2.5 px-3 text-right">DTI %</th>
-                  <th className="py-2.5 pl-3 text-right">Đánh giá</th>
+                  <th className="py-2.5 px-3 text-right">Đánh giá</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {stressScenarios.map((sc) => (
-                  <tr key={sc.shockPercent} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50">
-                    <td className="py-2.5 pr-3 font-bold text-slate-800 dark:text-slate-100">{sc.label}</td>
-                    <td className="py-2.5 px-3 text-right font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
+                  <tr
+                    key={sc.shockPercent}
+                    className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors"
+                  >
+                    <td className="py-2.5 px-3 font-bold text-slate-800 dark:text-slate-100">
+                      {sc.label}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                       {sc.floatingRate.toFixed(2)}%
                     </td>
-                    <td className="py-2.5 px-3 text-right font-extrabold text-[#1E3A8A] dark:text-blue-300 tabular-nums">
+                    <td className="py-2.5 px-3 text-right font-extrabold text-[#1E3A8A] dark:text-blue-300 whitespace-nowrap">
                       {formatVNDMasked(sc.peakMonthlyPayment, isPrivacyMode)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+                    <td className="py-2.5 px-3 text-right font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
                       {sc.monthlyDeltaFromCurrent >= 0 ? "+" : ""}
                       {formatVNDMasked(sc.monthlyDeltaFromCurrent, isPrivacyMode)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-bold text-slate-800 dark:text-slate-100 tabular-nums">
+                    <td className="py-2.5 px-3 text-right font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
                       {sc.dtiPct}%
                     </td>
-                    <td className="py-2.5 pl-3 text-right font-bold">
+                    <td className="py-2.5 px-3 text-right font-bold whitespace-nowrap">
                       <span
                         className={
                           sc.status === "HIGH"

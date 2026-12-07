@@ -14,7 +14,6 @@ import { generateMortgageSchedule } from "@/lib/mortgageEngine";
 import { formatShortVNDMasked } from "@/lib/formatters";
 import {
   UnifiedSidebar,
-  UnifiedSidebarBridge,
   UnifiedSidebarGroup,
 } from "@/components/shell/UnifiedSidebar";
 
@@ -24,7 +23,6 @@ export function SkyOneSidebar() {
     setSkyoneTab,
     skyoneLoan,
     isPrivacyMode,
-    switchSubApp,
   } = useFinance();
 
   const scheduleSummary = useMemo(() => generateMortgageSchedule(skyoneLoan), [skyoneLoan]);
@@ -99,24 +97,6 @@ export function SkyOneSidebar() {
     },
   ];
 
-  const bridges: UnifiedSidebarBridge[] = [
-    {
-      label: "Thu Chi & Ngân Sách",
-      dotClass: "bg-blue-400",
-      onClick: () => switchSubApp("FINANCE", { financeTab: "overview" }),
-    },
-    {
-      label: "Kho Vàng · Tất toán 08/2028",
-      dotClass: "bg-amber-400",
-      onClick: () => switchSubApp("GOLD", { goldTab: "SIMULATOR" }),
-    },
-    {
-      label: "Nội thất & Nhận nhà Q3/2027",
-      dotClass: "bg-teal-400",
-      onClick: () => switchSubApp("INTERIOR", { interiorTab: "READINESS" }),
-    },
-  ];
-
   const liveMetricCard = (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between text-[11px] text-indigo-200 dark:text-slate-400 font-semibold">
@@ -145,7 +125,6 @@ export function SkyOneSidebar() {
       brandSubtitle={skyoneLoan.unitCode}
       liveMetricCard={liveMetricCard}
       groups={groups}
-      bridges={bridges}
       navAriaLabel="Điều hướng SKYONE"
     />
   );

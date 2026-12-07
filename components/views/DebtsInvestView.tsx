@@ -6,6 +6,13 @@ import { useFinance } from "@/context/FinanceContext";
 import { DebtItem, DebtType, FamilyMember, InvestmentItem, InvestmentType } from "@/types/finance";
 import { formatVNDMasked, formatDateVN } from "@/lib/formatters";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import {
+  DensitySwitcher,
+  SortableHeaderCell,
+  SortDirection,
+  TableStickyFooter,
+  useTableDensity,
+} from "@/components/common/table";
 
 export function DebtsInvestView() {
   const {
@@ -73,6 +80,93 @@ export function DebtsInvestView() {
     const totalGain = totalMarketValue - totalInvested;
     const roiPct = totalInvested > 0 ? Math.round((totalGain / totalInvested) * 1000) / 10 : 0;
     return { totalInvested, totalMarketValue, totalGain, roiPct };
+  }, [investments]);
+
+  type DebtSortField = "name" | "totalAmount" | "remaining" | "dueDate" | "interestRate";
+  type InvestSortField = "name" | "amount" | "currentValue" | "roi" | "startDate";
+
+  const { density, setDensity, config: densityConfig } = useTableDensity("debts_invest");
+  const [debtSortField, setDebtSortField] = useState<DebtSortField>("dueDate");
+  const [debtSortDir, setDebtSortDir] = useState<SortDirection>("asc");
+  const [investSortField, setInvestSortField] = useState<InvestSortField>("startDate");
+  const [investSortDir, setInvestSortDir] = useState<SortDirection>("desc");
+
+  const handleSortDebts = (field: DebtSortField) => {
+    if (debtSortField === field) {
+      setDebtSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setDebtSortField(field);
+      setDebtSortDir(field === "name" || field === "dueDate" ? "asc" : "desc");
+    }
+  };
+
+  const handleSortInvestments = (field: InvestSortField) => {
+    if (investSortField === field) {
+      setInvestSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setInvestSortField(field);
+      setInvestSortDir(field === "name" ? "asc" : "desc");
+    }
+  };
+
+  const sortedDebts = useMemo(() => {
+    const dir = debtSortDir === "asc" ? 1 : -1;
+    return [...debts].sort((a, b) => {
+      let cmp = 0;
+      if (debtSortField === "name") {
+        cmp = a.name.localeCompare(b.name, "vi");
+      } else if (debtSortField === "totalAmount") {
+        cmp = a.totalAmount - b.totalAmount;
+      } else if (debtSortField === "remaining") {
+        cmp = Math.max(0, a.totalAmount - a.paidAmount) - Math.max(0, b.totalAmount - b.paidAmount);
+      } else if (debtSortField === "interestRate") {
+        cmp = a.interestRate - b.interestRate;
+      } else {
+        cmp = (a.dueDate || "").localeCompare(b.dueDate || "");
+      }
+      if (cmp !== 0) return cmp * dir;
+      return a.name.localeCompare(b.name, "vi");
+    });
+  }, [debts, debtSortField, debtSortDir]);
+
+  const sortedInvestments = useMemo(() => {
+    const dir = investSortDir === "asc" ? 1 : -1;
+    return [...investments].sort((a, b) => {
+      let cmp = 0;
+      const curA = a.currentValue ?? a.amount;
+      const curB = b.currentValue ?? b.amount;
+      const roiA = a.amount > 0 ? (curA - a.amount) / a.amount : 0;
+      const roiB = b.amount > 0 ? (curB - b.amount) / b.amount : 0;
+
+      if (investSortField === "name") {
+        cmp = a.name.localeCompare(b.name, "vi");
+      } else if (investSortField === "amount") {
+        cmp = a.amount - b.amount;
+      } else if (investSortField === "currentValue") {
+        cmp = curA - curB;
+      } else if (investSortField === "roi") {
+        cmp = roiA - roiB;
+      } else {
+        cmp = (a.startDate || "").localeCompare(b.startDate || "");
+      }
+      if (cmp !== 0) return cmp * dir;
+      return a.name.localeCompare(b.name, "vi");
+    });
+  }, [investments, investSortField, investSortDir]);
+
+  const allDebtSummary = useMemo(() => {
+    const totalOriginal = debts.reduce((s, d) => s + d.totalAmount, 0);
+    const totalRemaining = debts.reduce((s, d) => s + Math.max(0, d.totalAmount - d.paidAmount), 0);
+    return { totalOriginal, totalRemaining };
+  }, [debts]);
+
+  const allInvestSummary = useMemo(() => {
+    const totalPrincipal = investments.reduce((s, i) => s + i.amount, 0);
+    const totalCurrent = investments.reduce((s, i) => s + (i.currentValue ?? i.amount), 0);
+    const totalGain = totalCurrent - totalPrincipal;
+    const totalRoiPct =
+      totalPrincipal > 0 ? Math.round((totalGain / totalPrincipal) * 1000) / 10 : 0;
+    return { totalPrincipal, totalCurrent, totalGain, totalRoiPct };
   }, [investments]);
 
   const handleOpenAddDebt = () => {
@@ -275,36 +369,92 @@ export function DebtsInvestView() {
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider border-b border-slate-100 dark:border-slate-800">
+          <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-900">
+            <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
+              Danh sách khoản vay &amp; cho vay{" "}
+              <span className="text-slate-400 dark:text-slate-500 font-semibold tabular-nums">
+                ({debts.length})
+              </span>
+            </div>
+            <DensitySwitcher value={density} onChange={setDensity} />
+          </div>
+
+          <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
+            <table className={`w-full text-left border-collapse ${densityConfig.textSizeClass}`}>
+              <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
                 <tr>
-                  <th className="py-3.5 px-4">Phân loại</th>
-                  <th className="py-3.5 px-4">Tên khoản nợ</th>
-                  <th className="py-3.5 px-4">Tổng giá trị</th>
-                  <th className="py-3.5 px-4">Tiến độ</th>
-                  <th className="py-3.5 px-4">Đáo hạn</th>
-                  <th className="py-3.5 px-4 text-center">Lãi suất</th>
-                  <th className="py-3.5 px-4 text-center">Trạng thái</th>
-                  <th className="py-3.5 px-4 text-center">Thao tác</th>
+                  <th className={`${densityConfig.headerPaddingClass} text-left whitespace-nowrap`}>
+                    Phân loại
+                  </th>
+                  <SortableHeaderCell
+                    label="Tên khoản nợ"
+                    align="left"
+                    active={debtSortField === "name"}
+                    direction={debtSortDir}
+                    onSort={() => handleSortDebts("name")}
+                    paddingClassName={densityConfig.headerPaddingClass}
+                  />
+                  <SortableHeaderCell
+                    label="Tổng giá trị"
+                    unitLabel="(VNĐ)"
+                    align="right"
+                    active={debtSortField === "totalAmount"}
+                    direction={debtSortDir}
+                    onSort={() => handleSortDebts("totalAmount")}
+                    paddingClassName={densityConfig.headerPaddingClass}
+                  />
+                  <SortableHeaderCell
+                    label="Còn lại & Tiến độ"
+                    align="right"
+                    active={debtSortField === "remaining"}
+                    direction={debtSortDir}
+                    onSort={() => handleSortDebts("remaining")}
+                    paddingClassName={densityConfig.headerPaddingClass}
+                  />
+                  <SortableHeaderCell
+                    label="Đáo hạn"
+                    align="left"
+                    active={debtSortField === "dueDate"}
+                    direction={debtSortDir}
+                    onSort={() => handleSortDebts("dueDate")}
+                    paddingClassName={densityConfig.headerPaddingClass}
+                  />
+                  <SortableHeaderCell
+                    label="Lãi suất"
+                    unitLabel="(%/năm)"
+                    align="right"
+                    active={debtSortField === "interestRate"}
+                    direction={debtSortDir}
+                    onSort={() => handleSortDebts("interestRate")}
+                    paddingClassName={densityConfig.headerPaddingClass}
+                  />
+                  <th className={`${densityConfig.headerPaddingClass} text-left whitespace-nowrap`}>
+                    Trạng thái
+                  </th>
+                  <th className={`${densityConfig.headerPaddingClass} text-right whitespace-nowrap`}>
+                    Thao tác
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {debts.length === 0 ? (
+                {sortedDebts.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-10 px-4 text-center text-slate-400 dark:text-slate-500">
                       Chưa có khoản vay hoặc cho vay nào. Nhấn <strong>&ldquo;Thêm khoản nợ&rdquo;</strong> để bắt đầu theo dõi.
                     </td>
                   </tr>
                 ) : (
-                  debts.map((d) => {
+                  sortedDebts.map((d) => {
                     const remaining = Math.max(0, d.totalAmount - d.paidAmount);
                     const isPaid = d.status === "PAID" || remaining === 0;
                     const isLend = d.type === "LEND";
 
                     return (
-                      <tr key={d.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
-                        <td className="py-3.5 px-4">
+                      <tr
+                        key={d.id}
+                        className="group hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+                      >
+                        <td className={`${densityConfig.cellPaddingClass} whitespace-nowrap`}>
                           <span
                             className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold ${
                               isLend
@@ -315,14 +465,16 @@ export function DebtsInvestView() {
                             {isLend ? "Cho vay" : "Đi vay"}
                           </span>
                         </td>
-                        <td className="py-3.5 px-4 font-bold text-slate-800 dark:text-slate-100">{d.name}</td>
-                        <td className="py-3.5 px-4 font-black text-slate-800 dark:text-slate-100">
+                        <td className={`${densityConfig.cellPaddingClass} font-bold text-slate-800 dark:text-slate-100`}>
+                          {d.name}
+                        </td>
+                        <td className={`${densityConfig.cellPaddingClass} text-right font-black text-slate-800 dark:text-slate-100 tabular-nums whitespace-nowrap`}>
                           {formatVNDMasked(d.totalAmount, isPrivacyMode)}
                         </td>
-                        <td className="py-3.5 px-4 min-w-[140px]">
+                        <td className={`${densityConfig.cellPaddingClass} min-w-[160px]`}>
                           <div className="space-y-1">
-                            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium block">
-                              {isPaid ? "Còn 0 ₫" : `Còn ${formatVNDMasked(remaining, isPrivacyMode)}`}
+                            <span className="text-[11px] text-slate-600 dark:text-slate-300 font-semibold tabular-nums block text-right">
+                              {isPaid ? "0 ₫" : formatVNDMasked(remaining, isPrivacyMode)}
                             </span>
                             <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                               <div
@@ -339,13 +491,13 @@ export function DebtsInvestView() {
                             </div>
                           </div>
                         </td>
-                        <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 font-medium whitespace-nowrap">
+                        <td className={`${densityConfig.cellPaddingClass} text-slate-600 dark:text-slate-300 font-medium tabular-nums whitespace-nowrap`}>
                           {formatDateVN(d.dueDate)}
                         </td>
-                        <td className="py-3.5 px-4 text-center font-bold text-slate-700 dark:text-slate-200">
+                        <td className={`${densityConfig.cellPaddingClass} text-right font-bold text-slate-700 dark:text-slate-200 tabular-nums whitespace-nowrap`}>
                           {d.interestRate}%
                         </td>
-                        <td className="py-3.5 px-4 text-center">
+                        <td className={`${densityConfig.cellPaddingClass} text-left whitespace-nowrap`}>
                           <span
                             className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
                               isPaid
@@ -356,8 +508,8 @@ export function DebtsInvestView() {
                             {isPaid ? "Hoàn tất" : "Đang hiệu lực"}
                           </span>
                         </td>
-                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                          <div className="flex items-center justify-center gap-1.5">
+                        <td className={`${densityConfig.cellPaddingClass} text-right whitespace-nowrap`}>
+                          <div className="inline-flex items-center justify-end gap-1.5 md:opacity-75 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                             {!isPaid && (
                               <button
                                 onClick={() => {
@@ -374,6 +526,7 @@ export function DebtsInvestView() {
                             <button
                               onClick={() => handleOpenEditDebt(d)}
                               title="Chỉnh sửa khoản nợ"
+                              aria-label={`Chỉnh sửa khoản nợ ${d.name}`}
                               className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/15 rounded-md transition-colors cursor-pointer"
                             >
                               <Pencil className="w-3.5 h-3.5" />
@@ -381,7 +534,8 @@ export function DebtsInvestView() {
                             <button
                               onClick={() => setDeleteDebtId(d.id)}
                               title="Xóa khoản nợ"
-                              className="p-1.5 text-slate-300 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-md transition-colors cursor-pointer"
+                              aria-label={`Xóa khoản nợ ${d.name}`}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-md transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -392,6 +546,24 @@ export function DebtsInvestView() {
                   })
                 )}
               </tbody>
+              {sortedDebts.length > 0 && (
+                <TableStickyFooter>
+                  <tr>
+                    <td colSpan={2} className="py-2.5 px-3.5 text-left text-slate-600 dark:text-slate-300">
+                      Tổng cộng ({sortedDebts.length} khoản)
+                    </td>
+                    <td className="py-2.5 px-3.5 text-right font-black text-slate-900 dark:text-white whitespace-nowrap">
+                      {formatVNDMasked(allDebtSummary.totalOriginal, isPrivacyMode)}
+                    </td>
+                    <td className="py-2.5 px-3.5 text-right font-black text-rose-600 dark:text-rose-400 whitespace-nowrap">
+                      Còn: {formatVNDMasked(allDebtSummary.totalRemaining, isPrivacyMode)}
+                    </td>
+                    <td colSpan={4} className="py-2.5 px-3.5 text-right text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                      Đã thanh toán: {formatVNDMasked(debtTotals.totalPaid, isPrivacyMode)}
+                    </td>
+                  </tr>
+                </TableStickyFooter>
+              )}
             </table>
           </div>
         </div>
@@ -442,29 +614,82 @@ export function DebtsInvestView() {
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider border-b border-slate-100 dark:border-slate-800">
+          <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-900">
+            <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
+              Danh mục đầu tư{" "}
+              <span className="text-slate-400 dark:text-slate-500 font-semibold tabular-nums">
+                ({investments.length})
+              </span>
+            </div>
+            <DensitySwitcher value={density} onChange={setDensity} />
+          </div>
+
+          <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
+            <table className={`w-full text-left border-collapse ${densityConfig.textSizeClass}`}>
+              <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
                 <tr>
-                  <th className="py-3.5 px-4">Tên khoản đầu tư</th>
-                  <th className="py-3.5 px-4">Loại</th>
-                  <th className="py-3.5 px-4">Số vốn gốc</th>
-                  <th className="py-3.5 px-4">Giá trị hiện tại</th>
-                  <th className="py-3.5 px-4 text-center">ROI thực tế</th>
-                  <th className="py-3.5 px-4">Ngày bắt đầu</th>
-                  <th className="py-3.5 px-4 text-center">Trạng thái</th>
-                  <th className="py-3.5 px-4 text-center">Thao tác</th>
+                  <SortableHeaderCell
+                    label="Tên khoản đầu tư"
+                    align="left"
+                    active={investSortField === "name"}
+                    direction={investSortDir}
+                    onSort={() => handleSortInvestments("name")}
+                    paddingClassName={densityConfig.headerPaddingClass}
+                  />
+                  <th className={`${densityConfig.headerPaddingClass} text-left whitespace-nowrap`}>
+                    Loại
+                  </th>
+                  <SortableHeaderCell
+                    label="Số vốn gốc"
+                    unitLabel="(VNĐ)"
+                    align="right"
+                    active={investSortField === "amount"}
+                    direction={investSortDir}
+                    onSort={() => handleSortInvestments("amount")}
+                    paddingClassName={densityConfig.headerPaddingClass}
+                  />
+                  <SortableHeaderCell
+                    label="Giá trị hiện tại"
+                    unitLabel="(VNĐ)"
+                    align="right"
+                    active={investSortField === "currentValue"}
+                    direction={investSortDir}
+                    onSort={() => handleSortInvestments("currentValue")}
+                    paddingClassName={densityConfig.headerPaddingClass}
+                  />
+                  <SortableHeaderCell
+                    label="ROI thực tế"
+                    align="right"
+                    active={investSortField === "roi"}
+                    direction={investSortDir}
+                    onSort={() => handleSortInvestments("roi")}
+                    paddingClassName={densityConfig.headerPaddingClass}
+                  />
+                  <SortableHeaderCell
+                    label="Ngày bắt đầu"
+                    align="left"
+                    active={investSortField === "startDate"}
+                    direction={investSortDir}
+                    onSort={() => handleSortInvestments("startDate")}
+                    paddingClassName={densityConfig.headerPaddingClass}
+                  />
+                  <th className={`${densityConfig.headerPaddingClass} text-left whitespace-nowrap`}>
+                    Trạng thái
+                  </th>
+                  <th className={`${densityConfig.headerPaddingClass} text-right whitespace-nowrap`}>
+                    Thao tác
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {investments.length === 0 ? (
+                {sortedInvestments.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-10 px-4 text-center text-slate-400 dark:text-slate-500">
                       Chưa có khoản đầu tư nào. Nhấn <strong>&ldquo;Thêm khoản đầu tư&rdquo;</strong> để theo dõi danh mục.
                     </td>
                   </tr>
                 ) : (
-                investments.map((i) => {
+                sortedInvestments.map((i) => {
                   const isActive = i.status === "ACTIVE";
                   const curVal = i.currentValue ?? i.amount;
                   const roi = i.amount > 0 ? Math.round(((curVal - i.amount) / i.amount) * 1000) / 10 : 0;
@@ -478,27 +703,34 @@ export function DebtsInvestView() {
                       : "Khác";
 
                   return (
-                    <tr key={i.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
-                      <td className="py-3.5 px-4 font-bold text-slate-800 dark:text-slate-100">{i.name}</td>
-                      <td className="py-3.5 px-4 font-medium text-slate-600 dark:text-slate-300">{typeLabel}</td>
-                      <td className="py-3.5 px-4 font-bold text-slate-700 dark:text-slate-200">
+                    <tr
+                      key={i.id}
+                      className="group hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+                    >
+                      <td className={`${densityConfig.cellPaddingClass} font-bold text-slate-800 dark:text-slate-100`}>
+                        {i.name}
+                      </td>
+                      <td className={`${densityConfig.cellPaddingClass} font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap`}>
+                        {typeLabel}
+                      </td>
+                      <td className={`${densityConfig.cellPaddingClass} text-right font-bold text-slate-700 dark:text-slate-200 tabular-nums whitespace-nowrap`}>
                         {formatVNDMasked(i.amount, isPrivacyMode)}
                       </td>
-                      <td className="py-3.5 px-4 font-black text-blue-700 dark:text-blue-400">
+                      <td className={`${densityConfig.cellPaddingClass} text-right font-black text-blue-700 dark:text-blue-400 tabular-nums whitespace-nowrap`}>
                         {formatVNDMasked(curVal, isPrivacyMode)}
                       </td>
                       <td
-                        className={`py-3.5 px-4 text-center font-bold ${
+                        className={`${densityConfig.cellPaddingClass} text-right font-bold tabular-nums whitespace-nowrap ${
                           roi >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
                         }`}
                       >
                         {roi >= 0 ? "+" : ""}
                         {roi}%
                       </td>
-                      <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 font-medium whitespace-nowrap">
+                      <td className={`${densityConfig.cellPaddingClass} text-slate-600 dark:text-slate-300 font-medium tabular-nums whitespace-nowrap`}>
                         {formatDateVN(i.startDate)}
                       </td>
-                      <td className="py-3.5 px-4 text-center">
+                      <td className={`${densityConfig.cellPaddingClass} text-left whitespace-nowrap`}>
                         <span
                           className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
                             isActive
@@ -509,8 +741,8 @@ export function DebtsInvestView() {
                           {isActive ? "Đang đầu tư" : "Đã tất toán"}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1.5">
+                      <td className={`${densityConfig.cellPaddingClass} text-right whitespace-nowrap`}>
+                        <div className="inline-flex items-center justify-end gap-1.5 md:opacity-75 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                           {isActive ? (
                             <button
                               onClick={() => updateInvestment(i.id, { status: "CLOSED" })}
@@ -529,6 +761,7 @@ export function DebtsInvestView() {
                           <button
                             onClick={() => handleOpenEditInvest(i)}
                             title="Chỉnh sửa khoản đầu tư"
+                            aria-label={`Chỉnh sửa khoản đầu tư ${i.name}`}
                             className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/15 rounded-md transition-colors cursor-pointer"
                           >
                             <Pencil className="w-3.5 h-3.5" />
@@ -536,7 +769,8 @@ export function DebtsInvestView() {
                           <button
                             onClick={() => setDeleteInvestId(i.id)}
                             title="Xóa khoản đầu tư"
-                            className="p-1.5 text-slate-300 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-md transition-colors cursor-pointer"
+                            aria-label={`Xóa khoản đầu tư ${i.name}`}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-md transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -547,6 +781,44 @@ export function DebtsInvestView() {
                 })
                 )}
               </tbody>
+              {sortedInvestments.length > 0 && (
+                <TableStickyFooter>
+                  <tr>
+                    <td colSpan={2} className="py-2.5 px-3.5 text-left text-slate-600 dark:text-slate-300">
+                      Tổng danh mục ({sortedInvestments.length} khoản)
+                    </td>
+                    <td className="py-2.5 px-3.5 text-right font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                      {formatVNDMasked(allInvestSummary.totalPrincipal, isPrivacyMode)}
+                    </td>
+                    <td className="py-2.5 px-3.5 text-right font-black text-blue-700 dark:text-blue-400 whitespace-nowrap">
+                      {formatVNDMasked(allInvestSummary.totalCurrent, isPrivacyMode)}
+                    </td>
+                    <td
+                      className={`py-2.5 px-3.5 text-right font-black whitespace-nowrap ${
+                        allInvestSummary.totalGain >= 0
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-rose-600 dark:text-rose-400"
+                      }`}
+                    >
+                      {allInvestSummary.totalGain >= 0 ? "+" : ""}
+                      {allInvestSummary.totalRoiPct}%
+                    </td>
+                    <td colSpan={3} className="py-2.5 px-3.5 text-right text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      Lãi/Lỗ:{" "}
+                      <span
+                        className={
+                          allInvestSummary.totalGain >= 0
+                            ? "text-emerald-600 dark:text-emerald-400 font-black"
+                            : "text-rose-600 dark:text-rose-400 font-black"
+                        }
+                      >
+                        {allInvestSummary.totalGain >= 0 ? "+" : ""}
+                        {formatVNDMasked(allInvestSummary.totalGain, isPrivacyMode)}
+                      </span>
+                    </td>
+                  </tr>
+                </TableStickyFooter>
+              )}
             </table>
           </div>
         </div>

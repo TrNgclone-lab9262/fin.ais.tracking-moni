@@ -18,6 +18,7 @@ import {
   decomposeChiToVietnameseUnits,
 } from "@/lib/goldEngine";
 import { formatVNDMasked } from "@/lib/formatters";
+import { TableStickyFooter } from "@/components/common/table";
 
 interface GoldStocktakePanelProps {
   goldPortfolio: GoldPortfolioState;
@@ -256,17 +257,17 @@ export function GoldStocktakePanel({
           Chưa có lô vàng nào trong sổ cái để đối soát. Hãy thêm lô mua đầu tiên để bắt đầu theo dõi.
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto max-h-[420px] overflow-y-auto rounded-lg border border-slate-200/80 dark:border-slate-800">
           <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                <th className="py-2 pr-3">Loại vàng</th>
-                <th className="py-2 px-2.5 text-right">Mua gốc (chỉ)</th>
-                <th className="py-2 px-2.5 text-right">Đã bán (chỉ)</th>
-                <th className="py-2 px-2.5 text-right">Tồn sổ sách (chỉ)</th>
-                <th className="py-2 px-2.5 text-right">Lệch sổ (chỉ)</th>
-                <th className="py-2 px-2.5 text-right">Kiểm đếm két ({activeUnitShort})</th>
-                <th className="py-2 pl-2.5 text-right">Kết quả đối soát</th>
+            <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
+              <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <th className="py-2.5 px-3 text-left">Loại vàng</th>
+                <th className="py-2.5 px-2.5 text-right">Mua gốc (chỉ)</th>
+                <th className="py-2.5 px-2.5 text-right">Đã bán (chỉ)</th>
+                <th className="py-2.5 px-2.5 text-right">Tồn sổ sách (chỉ)</th>
+                <th className="py-2.5 px-2.5 text-right">Lệch sổ (chỉ)</th>
+                <th className="py-2.5 px-2.5 text-right">Kiểm đếm két ({activeUnitShort})</th>
+                <th className="py-2.5 px-3 text-right">Kết quả đối soát</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
@@ -279,7 +280,7 @@ export function GoldStocktakePanel({
                     key={row.category}
                     className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
                   >
-                    <td className="py-2.5 pr-3">
+                    <td className="py-2.5 px-3 align-top">
                       <span className="font-bold text-slate-900 dark:text-white block">
                         {meta.label}
                       </span>
@@ -287,17 +288,17 @@ export function GoldStocktakePanel({
                         Giá thu mua Bid: {formatVNDMasked(row.bidPricePerChi, isPrivacyMode)}/chỉ
                       </span>
                     </td>
-                    <td className="py-2.5 px-2.5 text-right text-slate-700 dark:text-slate-300">
+                    <td className="py-2.5 px-2.5 align-top text-right text-slate-700 dark:text-slate-300">
                       {formatQty(row.purchasedChi)}
                     </td>
-                    <td className="py-2.5 px-2.5 text-right text-slate-700 dark:text-slate-300">
+                    <td className="py-2.5 px-2.5 align-top text-right text-slate-700 dark:text-slate-300">
                       {formatQty(row.soldAllocatedChi)}
                     </td>
-                    <td className="py-2.5 px-2.5 text-right font-bold text-slate-900 dark:text-white">
+                    <td className="py-2.5 px-2.5 align-top text-right font-bold text-slate-900 dark:text-white">
                       {formatQty(row.recordedLotsRemainingChi)}
                     </td>
                     <td
-                      className={`py-2.5 px-2.5 text-right font-bold ${
+                      className={`py-2.5 px-2.5 align-top text-right font-bold ${
                         Math.abs(row.bookDriftChi) > 0.0001
                           ? "text-rose-600 dark:text-rose-400"
                           : "text-slate-500 dark:text-slate-400"
@@ -306,7 +307,7 @@ export function GoldStocktakePanel({
                       {row.bookDriftChi > 0 ? "+" : ""}
                       {formatQty(row.bookDriftChi)}
                     </td>
-                    <td className="py-2.5 px-2.5 text-right">
+                    <td className="py-2.5 px-2.5 align-top text-right">
                       <input
                         type="number"
                         min="0"
@@ -325,7 +326,7 @@ export function GoldStocktakePanel({
                         className="w-28 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-right font-bold text-slate-900 dark:text-white tabular-nums"
                       />
                     </td>
-                    <td className="py-2.5 pl-2.5 text-right whitespace-nowrap">
+                    <td className="py-2.5 px-3 align-top text-right whitespace-nowrap">
                       {row.status === "BOOK_DRIFT" ? (
                         <span className="font-bold text-rose-600 dark:text-rose-400">
                           Lệch sổ {row.bookDriftChi > 0 ? "+" : ""}
@@ -363,6 +364,65 @@ export function GoldStocktakePanel({
                 );
               })}
             </tbody>
+            <TableStickyFooter>
+              <tr>
+                <td className="py-2.5 px-3 text-left">
+                  Tổng cộng ({ledger.byCategory.length} loại vàng)
+                </td>
+                <td className="py-2.5 px-2.5 text-right">
+                  {formatQty(ledger.totalPurchasedChi)}
+                </td>
+                <td className="py-2.5 px-2.5 text-right">
+                  {formatQty(ledger.totalSoldAllocatedChi)}
+                </td>
+                <td className="py-2.5 px-2.5 text-right text-slate-900 dark:text-white">
+                  {formatQty(ledger.recordedLotsRemainingChi)}
+                </td>
+                <td
+                  className={`py-2.5 px-2.5 text-right ${
+                    !ledger.isBookBalanced
+                      ? "text-rose-600 dark:text-rose-400"
+                      : "text-slate-500 dark:text-slate-400"
+                  }`}
+                >
+                  {ledger.bookDriftChi > 0 ? "+" : ""}
+                  {formatQty(ledger.bookDriftChi)}
+                </td>
+                <td className="py-2.5 px-2.5 text-right text-slate-900 dark:text-white">
+                  {ledger.totalPhysicalCountChi !== null
+                    ? `${formatQty(convertGoldUnit(ledger.totalPhysicalCountChi, "CHI", inputUnit, 4))} ${activeUnitShort}`
+                    : "—"}
+                </td>
+                <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                  {!ledger.isBookBalanced ? (
+                    <span className="text-rose-600 dark:text-rose-400">
+                      Lệch sổ {ledger.bookDriftChi > 0 ? "+" : ""}
+                      {formatQty(ledger.bookDriftChi)} chỉ
+                    </span>
+                  ) : !ledger.hasPhysicalAudit ? (
+                    <span className="text-slate-500 dark:text-slate-400">
+                      Chưa kiểm đếm
+                    </span>
+                  ) : ledger.isPhysicallyBalanced ? (
+                    <span className="text-emerald-700 dark:text-emerald-400">
+                      Khớp 100%
+                    </span>
+                  ) : (
+                    <span
+                      className={
+                        (ledger.totalPhysicalVarianceChi ?? 0) > 0
+                          ? "text-amber-700 dark:text-amber-300"
+                          : "text-rose-600 dark:text-rose-400"
+                      }
+                    >
+                      {(ledger.totalPhysicalVarianceChi ?? 0) > 0 ? "Thừa +" : "Thiếu "}
+                      {formatQty(ledger.totalPhysicalVarianceChi ?? 0)} chỉ (
+                      {formatVNDMasked(ledger.totalPhysicalVarianceVnd ?? 0, isPrivacyMode)})
+                    </span>
+                  )}
+                </td>
+              </tr>
+            </TableStickyFooter>
           </table>
         </div>
       )}

@@ -36,6 +36,7 @@ import {
   HandoverReadinessResult,
 } from "@/lib/interiorBoqEngine";
 import { formatDateVN, formatShortVNDMasked, formatVNDMasked } from "@/lib/formatters";
+import { TableStickyFooter } from "@/components/common/table";
 import { GoldSellPrefill } from "./GoldSellModal";
 
 interface GoldSimulatorTabProps {
@@ -507,45 +508,52 @@ export function GoldSimulatorTab({
         {/* Optimal Lots Table */}
         {simulation.steps.length > 0 ? (
           <div className="space-y-3">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto max-h-[420px] overflow-y-auto rounded-lg border border-slate-200/70 dark:border-slate-800">
               <table className="w-full text-left border-collapse text-xs tabular-nums">
-                <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase text-slate-500">
-                    <th className="py-2 pr-3">Lô đề xuất bán</th>
-                    <th className="py-2 px-3">Ngày mua</th>
-                    <th className="py-2 px-3 text-right">Bán (chỉ)</th>
-                    <th className="py-2 px-3 text-right">Giá Bid / chỉ</th>
-                    <th className="py-2 px-3 text-right">Spread</th>
-                    <th className="py-2 px-3 text-right">Thu về</th>
-                    <th className="py-2 pl-3 text-right">Lãi thực nhận</th>
+                <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
+                  <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <th className="py-2.5 px-3 text-left">Lô đề xuất bán</th>
+                    <th className="py-2.5 px-3 text-left">Ngày mua</th>
+                    <th className="py-2.5 px-3 text-right">Bán (chỉ)</th>
+                    <th className="py-2.5 px-3 text-right">Giá Bid / chỉ</th>
+                    <th className="py-2.5 px-3 text-right">Spread</th>
+                    <th className="py-2.5 px-3 text-right">Thu về</th>
+                    <th className="py-2.5 px-3 text-right">Lãi thực nhận</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {simulation.steps.map((step) => (
-                    <tr key={step.lotId}>
-                      <td className="py-2.5 pr-3">
+                    <tr
+                      key={step.lotId}
+                      className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                    >
+                      <td className="py-2.5 px-3 align-top">
                         <p className="font-bold text-slate-900 dark:text-white">{step.brand}</p>
-                        <p className="text-[10.5px] text-slate-500">
+                        <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
                           {GOLD_CATEGORY_META[step.category].shortLabel} · Còn lại sau bán{" "}
                           {step.lotRemainingAfterChi} chỉ
                         </p>
                       </td>
-                      <td className="py-2.5 px-3">{formatDateVN(step.purchaseDate)}</td>
-                      <td className="py-2.5 px-3 text-right font-black">
+                      <td className="py-2.5 px-3 align-top whitespace-nowrap text-slate-600 dark:text-slate-300">
+                        {formatDateVN(step.purchaseDate)}
+                      </td>
+                      <td className="py-2.5 px-3 align-top text-right font-black whitespace-nowrap">
                         {formatChiWeight(step.sellChi, isPrivacyMode)}
                       </td>
-                      <td className="py-2.5 px-3 text-right">
+                      <td className="py-2.5 px-3 align-top text-right whitespace-nowrap">
                         {formatShortVNDMasked(step.bidPricePerChi, isPrivacyMode)}
                       </td>
-                      <td className="py-2.5 px-3 text-right">{step.spreadPct}%</td>
-                      <td className="py-2.5 px-3 text-right font-extrabold">
+                      <td className="py-2.5 px-3 align-top text-right whitespace-nowrap">
+                        {step.spreadPct}%
+                      </td>
+                      <td className="py-2.5 px-3 align-top text-right font-extrabold whitespace-nowrap">
                         {formatVNDMasked(step.proceedsVnd, isPrivacyMode)}
                       </td>
                       <td
-                        className={`py-2.5 pl-3 text-right font-extrabold ${
+                        className={`py-2.5 px-3 align-top text-right font-extrabold whitespace-nowrap ${
                           step.realizedPnlVnd >= 0
                             ? "text-emerald-700 dark:text-emerald-400"
-                            : "text-rose-600"
+                            : "text-rose-600 dark:text-rose-400"
                         }`}
                       >
                         {step.realizedPnlVnd >= 0 ? "+" : ""}
@@ -554,6 +562,35 @@ export function GoldSimulatorTab({
                     </tr>
                   ))}
                 </tbody>
+                <TableStickyFooter>
+                  <tr>
+                    <td colSpan={2} className="py-2.5 px-3 text-left">
+                      Tổng phương án bán ({simulation.steps.length} lô)
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-black whitespace-nowrap">
+                      {formatChiWeight(simulation.totalSellChi, isPrivacyMode)}
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-slate-400 dark:text-slate-500">
+                      —
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-slate-400 dark:text-slate-500">
+                      —
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-extrabold text-slate-900 dark:text-white whitespace-nowrap">
+                      {formatVNDMasked(simulation.totalProceedsVnd, isPrivacyMode)}
+                    </td>
+                    <td
+                      className={`py-2.5 px-3 text-right font-extrabold whitespace-nowrap ${
+                        simulation.totalRealizedPnlVnd >= 0
+                          ? "text-emerald-700 dark:text-emerald-400"
+                          : "text-rose-600 dark:text-rose-400"
+                      }`}
+                    >
+                      {simulation.totalRealizedPnlVnd >= 0 ? "+" : ""}
+                      {formatVNDMasked(simulation.totalRealizedPnlVnd, isPrivacyMode)}
+                    </td>
+                  </tr>
+                </TableStickyFooter>
               </table>
             </div>
 
@@ -618,11 +655,11 @@ export function GoldSimulatorTab({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto max-h-[460px] overflow-y-auto rounded-lg border border-slate-200/70 dark:border-slate-800">
           <table className="w-full text-left border-collapse text-xs tabular-nums">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 text-[11px] font-bold uppercase text-slate-500">
-                <th className="py-2.5 px-3">Kịch bản Stress-Test</th>
+            <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
+              <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <th className="py-2.5 px-3 text-left">Kịch bản Stress-Test</th>
                 <th className="py-2.5 px-3 text-right">XAU/USD</th>
                 <th className="py-2.5 px-3 text-right">USD/VND</th>
                 <th className="py-2.5 px-3 text-right">Spread</th>
@@ -637,8 +674,8 @@ export function GoldSimulatorTab({
                   key={row.id}
                   className={
                     row.id === "stress_base"
-                      ? "bg-amber-50/50 dark:bg-amber-950/20 font-semibold"
-                      : "hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
+                      ? "bg-amber-50/70 dark:bg-amber-950/30 font-semibold transition-colors"
+                      : "hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
                   }
                 >
                   <td className="py-2.5 px-3 font-bold text-slate-900 dark:text-white">

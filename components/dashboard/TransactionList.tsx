@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   ArrowDownLeft,
@@ -15,10 +15,107 @@ import {
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { formatDateVN, formatVNDMasked } from "@/lib/formatters";
-import { Transaction } from "@/types/finance";
+import { getScopedStorageKey } from "@/lib/storage";
+import { Category, Transaction } from "@/types/finance";
+import {
+  ColumnVisibilityMenu,
+  DensitySwitcher,
+  HighlightText,
+  SortableHeaderCell,
+  TableColumnToggleItem,
+  TableStickyFooter,
+  useTableDensity,
+} from "@/components/common/table";
 
 export type TransactionSortField = "date" | "note" | "category" | "amount";
 export type SortDirection = "asc" | "desc";
+export type TransactionColumnId =
+  | "date"
+  | "note"
+  | "category"
+  | "memberAccount"
+  | "amount";
+
+export interface TransactionSummaryTotals {
+  count: number;
+  income: number;
+  expense: number;
+  diff: number;
+}
+
+const TX_COLS_STORAGE_KEY = "HOME_MONI_TABLE_COLS_V1::transactions";
+
+const DEFAULT_TX_COLUMNS: TableColumnToggleItem[] = [
+  { id: "date", label: "Ngày", visible: true, hideable: true },
+  { id: "note", label: "Mô tả", visible: true, hideable: false },
+  { id: "category", label: "Danh mục", visible: true, hideable: true },
+  { id: "memberAccount", label: "Thành viên · Ví", visible: true, hideable: true },
+  { id: "amount", label: "Số tiền (VNĐ)", visible: true, hideable: true },
+];
+
+function readStoredTxColumns(): Record<TransactionColumnId, boolean> {
+  const fallback: Record<TransactionColumnId, boolean> = {
+    date: true,
+    note: true,
+    category: true,
+    memberAccount: true,
+    amount: true,
+  };
+  if (typeof window === "undefined") return fallback;
+  try {
+    const key = getScopedStorageKey(TX_COLS_STORAGE_KEY) || TX_COLS_STORAGE_KEY;
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<Record<TransactionColumnId, boolean>>;
+    return {
+      date: typeof parsed.date === "boolean" ? parsed.date : true,
+      note: true,
+      category: typeof parsed.category === "boolean" ? parsed.category : true,
+      memberAccount:
+        typeof parsed.memberAccount === "boolean" ? parsed.memberAccount : true,
+      amount: typeof parsed.amount === "boolean" ? parsed.amount : true,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+export function sortTransactionsList(
+  transactions: Transaction[],
+  sortField: TransactionSortField,
+  sortDirection: SortDirection,
+  getCategoryById: (id: string) => Category | undefined
+): Transaction[] {
+  const dir = sortDirection === "asc" ? 1 : -1;
+
+  const getCategoryLabel = (tx: Transaction): string => {
+    if (tx.type === "TRANSFER") return "Chuyển khoản ví";
+    return getCategoryById(tx.categoryId)?.name || "Khác";
+  };
+
+  const getDescriptionLabel = (tx: Transaction): string => {
+    if (tx.note?.trim()) return tx.note.trim();
+    return getCategoryLabel(tx);
+  };
+
+  return [...transactions].sort((a, b) => {
+    let cmp = 0;
+    if (sortField === "date") {
+      cmp = a.date.localeCompare(b.date);
+    } else if (sortField === "amount") {
+      cmp = a.amount - b.amount;
+    } else if (sortField === "category") {
+      cmp = getCategoryLabel(a).localeCompare(getCategoryLabel(b), "vi");
+    } else {
+      cmp = getDescriptionLabel(a).localeCompare(getDescriptionLabel(b), "vi");
+    }
+
+    if (cmp !== 0) return cmp * dir;
+    const dateFallback = b.date.localeCompare(a.date);
+    if (dateFallback !== 0) return dateFallback;
+    return (b.createdAt || "").localeCompare(a.createdAt || "");
+  });
+}
 
 export interface TransactionListProps {
   transactions: Transaction[];
@@ -29,6 +126,12 @@ export interface TransactionListProps {
   maxItems?: number;
   defaultSortField?: TransactionSortField;
   defaultSortDirection?: SortDirection;
+  sortField?: TransactionSortField;
+  sortDirection?: SortDirection;
+  onSortChange?: (field: TransactionSortField, direction: SortDirection) => void;
+  searchQuery?: string;
+  showTableControls?: boolean;
+  summaryTotals?: TransactionSummaryTotals;
   emptyMessage?: string;
   className?: string;
 }
@@ -42,6 +145,12 @@ export function TransactionList({
   maxItems,
   defaultSortField = "date",
   defaultSortDirection = "desc",
+  sortField: controlledSortField,
+  sortDirection: controlledSortDirection,
+  onSortChange,
+  searchQuery = "",
+  showTableControls = false,
+  summaryTotals,
   emptyMessage = "Chưa có giao dịch nào phù hợp",
   className = "",
 }: TransactionListProps) {
@@ -54,51 +163,110 @@ export function TransactionList({
     switchSubApp,
   } = useFinance();
 
-  const [sortField, setSortField] = useState<TransactionSortField>(defaultSortField);
-  const [sortDirection, setSortDirection] = useState<SortDirection>(defaultSortDirection);
+  const [internalSortField, setInternalSortField] =
+    useState<TransactionSortField>(defaultSortField);
+  const [internalSortDirection, setInternalSortDirection] =
+    useState<SortDirection>(defaultSortDirection);
+
+  const isControlledSort =
+    controlledSortField !== undefined &&
+    controlledSortDirection !== undefined &&
+    onSortChange !== undefined;
+
+  const sortField = isControlledSort ? controlledSortField : internalSortField;
+  const sortDirection = isControlledSort
+    ? controlledSortDirection
+    : internalSortDirection;
+
+  const {
+    density,
+    setDensity,
+    config: densityConfig,
+  } = useTableDensity("transactions");
+
+  const [colVisibility, setColVisibility] = useState<
+    Record<TransactionColumnId, boolean>
+  >(() => readStoredTxColumns());
+
+  useEffect(() => {
+    if (!showTableControls || typeof window === "undefined") return;
+    try {
+      const key = getScopedStorageKey(TX_COLS_STORAGE_KEY) || TX_COLS_STORAGE_KEY;
+      window.localStorage.setItem(key, JSON.stringify(colVisibility));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [colVisibility, showTableControls]);
+
+  const handleToggleColumn = (colId: string) => {
+    const id = colId as TransactionColumnId;
+    if (id === "note") return;
+    setColVisibility((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleResetColumns = () => {
+    setColVisibility({
+      date: true,
+      note: true,
+      category: true,
+      memberAccount: true,
+      amount: true,
+    });
+  };
+
+  const columnToggleItems = useMemo<TableColumnToggleItem[]>(
+    () =>
+      DEFAULT_TX_COLUMNS.map((c) => ({
+        ...c,
+        visible: colVisibility[c.id as TransactionColumnId] ?? true,
+      })),
+    [colVisibility]
+  );
+
+  const isColVisible = (id: TransactionColumnId): boolean => {
+    if (compact) {
+      return id !== "memberAccount";
+    }
+    if (!showTableControls) return true;
+    return colVisibility[id] ?? true;
+  };
 
   const handleSort = (field: TransactionSortField) => {
-    if (sortField === field) {
-      setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
+    const nextDirection: SortDirection =
+      sortField === field
+        ? sortDirection === "asc"
+          ? "desc"
+          : "asc"
+        : field === "date" || field === "amount"
+        ? "desc"
+        : "asc";
+
+    if (isControlledSort) {
+      onSortChange(field, nextDirection);
     } else {
-      setSortField(field);
-      setSortDirection(field === "date" || field === "amount" ? "desc" : "asc");
+      setInternalSortField(field);
+      setInternalSortDirection(nextDirection);
     }
   };
 
   const sortedTransactions = useMemo(() => {
-    const dir = sortDirection === "asc" ? 1 : -1;
-
-    const getCategoryLabel = (tx: Transaction): string => {
-      if (tx.type === "TRANSFER") return "Chuyển khoản ví";
-      return getCategoryById(tx.categoryId)?.name || "Khác";
-    };
-
-    const getDescriptionLabel = (tx: Transaction): string => {
-      if (tx.note?.trim()) return tx.note.trim();
-      return getCategoryLabel(tx);
-    };
-
-    const copy = [...transactions].sort((a, b) => {
-      let cmp = 0;
-      if (sortField === "date") {
-        cmp = a.date.localeCompare(b.date);
-      } else if (sortField === "amount") {
-        cmp = a.amount - b.amount;
-      } else if (sortField === "category") {
-        cmp = getCategoryLabel(a).localeCompare(getCategoryLabel(b), "vi");
-      } else {
-        cmp = getDescriptionLabel(a).localeCompare(getDescriptionLabel(b), "vi");
-      }
-
-      if (cmp !== 0) return cmp * dir;
-      const dateFallback = b.date.localeCompare(a.date);
-      if (dateFallback !== 0) return dateFallback;
-      return (b.createdAt || "").localeCompare(a.createdAt || "");
-    });
-
-    return typeof maxItems === "number" ? copy.slice(0, maxItems) : copy;
-  }, [transactions, sortField, sortDirection, maxItems, getCategoryById]);
+    const sorted = isControlledSort
+      ? transactions
+      : sortTransactionsList(
+          transactions,
+          sortField,
+          sortDirection,
+          getCategoryById
+        );
+    return typeof maxItems === "number" ? sorted.slice(0, maxItems) : sorted;
+  }, [
+    transactions,
+    isControlledSort,
+    sortField,
+    sortDirection,
+    maxItems,
+    getCategoryById,
+  ]);
 
   const renderSortIcon = (field: TransactionSortField) => {
     if (sortField !== field) {
@@ -111,86 +279,145 @@ export function TransactionList({
     );
   };
 
-  const getAriaSort = (
-    field: TransactionSortField
-  ): "ascending" | "descending" | "none" => {
-    if (sortField !== field) return "none";
-    return sortDirection === "asc" ? "ascending" : "descending";
-  };
-
   const showActions = Boolean(onEdit || onDelete);
+
+  const visibleDataColumnOrder: TransactionColumnId[] = (
+    ["date", "note", "category", "memberAccount", "amount"] as TransactionColumnId[]
+  ).filter((id) => isColVisible(id));
+
+  const amountColIndex = visibleDataColumnOrder.indexOf("amount");
+  const totalDesktopCols =
+    visibleDataColumnOrder.length + (showActions ? 1 : 0);
 
   if (transactions.length === 0) {
     return (
       <div className={`p-10 text-center ${className}`}>
         <AlertCircle className="w-9 h-9 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
-        <p className="text-xs font-bold text-slate-600 dark:text-slate-400">{emptyMessage}</p>
+        <p className="text-xs font-bold text-slate-600 dark:text-slate-400">
+          {emptyMessage}
+        </p>
       </div>
     );
   }
 
   return (
     <div className={`w-full ${className}`} data-testid="transaction-list">
+      {/* Desktop Controls Bar (Density + Column Visibility) */}
+      {showTableControls && !compact && (
+        <div className="hidden md:flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-slate-50/60 dark:bg-slate-900 border-b border-[#E9EEF5] dark:border-slate-800">
+          <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            <span>
+              Đang xem{" "}
+              <strong className="text-slate-700 dark:text-slate-200 tabular-nums">
+                {sortedTransactions.length}
+              </strong>
+              {summaryTotals && summaryTotals.count > sortedTransactions.length
+                ? ` / ${summaryTotals.count}`
+                : ""}{" "}
+              giao dịch
+            </span>
+            {searchQuery.trim() && (
+              <span className="text-blue-700 dark:text-blue-300 font-bold">
+                · Khớp từ khóa &ldquo;{searchQuery.trim()}&rdquo;
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <ColumnVisibilityMenu
+              columns={columnToggleItems}
+              onToggleColumn={handleToggleColumn}
+              onResetColumns={handleResetColumns}
+            />
+            <DensitySwitcher value={density} onChange={setDensity} />
+          </div>
+        </div>
+      )}
+
       {/* Desktop Table */}
-      <div className="hidden md:block overflow-x-auto">
-        <table className="w-full text-left text-xs border-collapse">
-          <thead className="bg-slate-50/90 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 font-bold border-b border-[#E9EEF5] dark:border-slate-800">
+      <div
+        className={`hidden md:block ${
+          compact ? "overflow-x-auto" : "overflow-auto max-h-[600px]"
+        }`}
+      >
+        <table
+          className={`w-full text-left border-collapse ${
+            compact ? "text-xs" : densityConfig.textSizeClass
+          }`}
+        >
+          <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold border-b border-[#E9EEF5] dark:border-slate-700">
             <tr>
-              <th aria-sort={getAriaSort("date")} className="py-3 px-3.5 whitespace-nowrap">
-                <button
-                  type="button"
-                  onClick={() => handleSort("date")}
-                  className="inline-flex items-center gap-1 hover:text-[#172B4D] dark:hover:text-slate-100 cursor-pointer whitespace-nowrap"
-                >
-                  <span>Ngày</span>
-                  {renderSortIcon("date")}
-                </button>
-              </th>
+              {isColVisible("date") && (
+                <SortableHeaderCell
+                  label="Ngày"
+                  align="left"
+                  active={sortField === "date"}
+                  direction={sortDirection}
+                  onSort={() => handleSort("date")}
+                  paddingClassName={
+                    compact ? "py-3 px-3.5" : densityConfig.headerPaddingClass
+                  }
+                />
+              )}
 
-              <th aria-sort={getAriaSort("note")} className="py-3 px-3.5">
-                <button
-                  type="button"
-                  onClick={() => handleSort("note")}
-                  className="inline-flex items-center gap-1 hover:text-[#172B4D] dark:hover:text-slate-100 cursor-pointer whitespace-nowrap"
-                >
-                  <span>Mô tả</span>
-                  {renderSortIcon("note")}
-                </button>
-              </th>
+              {isColVisible("note") && (
+                <SortableHeaderCell
+                  label="Mô tả"
+                  align="left"
+                  active={sortField === "note"}
+                  direction={sortDirection}
+                  onSort={() => handleSort("note")}
+                  paddingClassName={
+                    compact ? "py-3 px-3.5" : densityConfig.headerPaddingClass
+                  }
+                />
+              )}
 
-              <th aria-sort={getAriaSort("category")} className="py-3 px-3.5 whitespace-nowrap">
-                <button
-                  type="button"
-                  onClick={() => handleSort("category")}
-                  className="inline-flex items-center gap-1 hover:text-[#172B4D] dark:hover:text-slate-100 cursor-pointer whitespace-nowrap"
-                >
-                  <span>Danh mục</span>
-                  {renderSortIcon("category")}
-                </button>
-              </th>
+              {isColVisible("category") && (
+                <SortableHeaderCell
+                  label="Danh mục"
+                  align="left"
+                  active={sortField === "category"}
+                  direction={sortDirection}
+                  onSort={() => handleSort("category")}
+                  paddingClassName={
+                    compact ? "py-3 px-3.5" : densityConfig.headerPaddingClass
+                  }
+                />
+              )}
 
-              {!compact && (
-                <th className="py-3 px-3.5 whitespace-nowrap hidden lg:table-cell">
+              {isColVisible("memberAccount") && (
+                <th
+                  className={`${
+                    compact ? "py-3 px-3.5" : densityConfig.headerPaddingClass
+                  } text-left whitespace-nowrap hidden lg:table-cell`}
+                >
                   Thành viên · Ví
                 </th>
               )}
 
-              <th
-                aria-sort={getAriaSort("amount")}
-                className="py-3 px-3.5 text-right whitespace-nowrap"
-              >
-                <button
-                  type="button"
-                  onClick={() => handleSort("amount")}
-                  className="inline-flex items-center justify-end gap-1 ml-auto hover:text-[#172B4D] dark:hover:text-slate-100 cursor-pointer whitespace-nowrap"
-                >
-                  <span>Số tiền</span>
-                  {renderSortIcon("amount")}
-                </button>
-              </th>
+              {isColVisible("amount") && (
+                <SortableHeaderCell
+                  label="Số tiền"
+                  unitLabel="(VNĐ)"
+                  align="right"
+                  active={sortField === "amount"}
+                  direction={sortDirection}
+                  onSort={() => handleSort("amount")}
+                  paddingClassName={
+                    compact ? "py-3 px-3.5" : densityConfig.headerPaddingClass
+                  }
+                />
+              )}
 
               {showActions && (
-                <th className="py-3 px-3 text-center whitespace-nowrap">Thao tác</th>
+                <th
+                  className={`${
+                    compact ? "py-3 px-3" : densityConfig.headerPaddingClass
+                  } text-right whitespace-nowrap`}
+                >
+                  Thao tác
+                </th>
               )}
             </tr>
           </thead>
@@ -199,7 +426,9 @@ export function TransactionList({
             {sortedTransactions.map((tx) => {
               const cat = getCategoryById(tx.categoryId);
               const acc = getAccountById(tx.accountId);
-              const toAcc = tx.toAccountId ? getAccountById(tx.toAccountId) : undefined;
+              const toAcc = tx.toAccountId
+                ? getAccountById(tx.toAccountId)
+                : undefined;
               const isExpense = tx.type === "EXPENSE";
               const isTransfer = tx.type === "TRANSFER";
               const memberLabel =
@@ -212,96 +441,117 @@ export function TransactionList({
                 ? `${acc?.name || "Ví nguồn"} → ${toAcc?.name || "Ví đích"}`
                 : acc?.name || "Ví tiền";
               const skyoneLink = getSkyOneLinkForTransaction(tx.id);
+              const cellPad = compact
+                ? "py-3 px-3.5"
+                : densityConfig.cellPaddingClass;
+              const rowDesc =
+                tx.note?.trim() ||
+                (isTransfer ? "Chuyển khoản nội bộ" : cat?.name || "Giao dịch");
+              const categoryLabel = isTransfer ? "Chuyển khoản" : cat?.name || "Khác";
 
               return (
                 <tr
                   key={tx.id}
                   onClick={onSelect ? () => onSelect(tx) : undefined}
-                  className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/60 transition-colors ${
-                    onSelect ? "cursor-pointer" : ""
-                  }`}
+                  className={`group hover:bg-slate-50/90 dark:hover:bg-slate-800/60 transition-colors ${
+                    !compact ? densityConfig.rowClassName : ""
+                  } ${onSelect ? "cursor-pointer" : ""}`}
                 >
-                  <td className="py-3 px-3.5 font-medium text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
-                    {formatDateVN(tx.date)}
-                  </td>
+                  {isColVisible("date") && (
+                    <td
+                      className={`${cellPad} font-medium text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap`}
+                    >
+                      <HighlightText text={formatDateVN(tx.date)} query={searchQuery} />
+                    </td>
+                  )}
 
-                  <td className="py-3 px-3.5 max-w-[260px]">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        aria-hidden="true"
-                        className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 text-white ${
-                          isTransfer
-                            ? "bg-blue-500"
-                            : isExpense
-                            ? "bg-rose-500"
-                            : "bg-emerald-500"
-                        }`}
-                      >
-                        {isTransfer ? (
-                          <ArrowLeftRight className="w-3.5 h-3.5" />
-                        ) : isExpense ? (
-                          <ArrowUpRight className="w-3.5 h-3.5" />
-                        ) : (
-                          <ArrowDownLeft className="w-3.5 h-3.5" />
-                        )}
-                      </span>
-                      <div className="min-w-0">
-                        <p
-                          title={tx.note || ""}
-                          className="font-semibold text-[#172B4D] dark:text-slate-100 truncate"
+                  {isColVisible("note") && (
+                    <td className={`${cellPad} max-w-[280px]`}>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          aria-hidden="true"
+                          className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 text-white ${
+                            isTransfer
+                              ? "bg-blue-500"
+                              : isExpense
+                              ? "bg-rose-500"
+                              : "bg-emerald-500"
+                          }`}
                         >
-                          {tx.note?.trim() ||
-                            (isTransfer ? "Chuyển khoản nội bộ" : cat?.name || "Giao dịch")}
-                        </p>
-                        {compact && (
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                            {memberLabel} · {accountLabel}
-                          </p>
-                        )}
-                        {skyoneLink && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              switchSubApp("SKYONE", {
-                                skyoneTab:
-                                  skyoneLink.kind === "PREPAYMENT" ? "PREPAYMENT" : "SCHEDULE",
-                                highlightPeriod: skyoneLink.period ?? null,
-                              });
-                            }}
-                            className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                          {isTransfer ? (
+                            <ArrowLeftRight className="w-3.5 h-3.5" />
+                          ) : isExpense ? (
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          ) : (
+                            <ArrowDownLeft className="w-3.5 h-3.5" />
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <p
+                            title={tx.note || ""}
+                            className="font-semibold text-[#172B4D] dark:text-slate-100 truncate"
                           >
-                            <Building2 className="w-3 h-3 shrink-0" />
-                            <span>{skyoneLink.label} →</span>
-                          </button>
-                        )}
+                            <HighlightText text={rowDesc} query={searchQuery} />
+                          </p>
+                          {compact && (
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              {memberLabel} · {accountLabel}
+                            </p>
+                          )}
+                          {skyoneLink && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                switchSubApp("SKYONE", {
+                                  skyoneTab:
+                                    skyoneLink.kind === "PREPAYMENT"
+                                      ? "PREPAYMENT"
+                                      : "SCHEDULE",
+                                  highlightPeriod: skyoneLink.period ?? null,
+                                });
+                              }}
+                              className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                            >
+                              <Building2 className="w-3 h-3 shrink-0" />
+                              <span>{skyoneLink.label} →</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  </td>
+                    </td>
+                  )}
 
-                  <td className="py-3 px-3.5 whitespace-nowrap">
-                    <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-semibold">
-                      <span
-                        aria-hidden="true"
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: cat?.color || "#94A3B8" }}
-                      />
-                      <span className="truncate max-w-[140px]">
-                        {isTransfer ? "Chuyển khoản" : cat?.name || "Khác"}
-                      </span>
-                    </div>
-                  </td>
+                  {isColVisible("category") && (
+                    <td className={`${cellPad} whitespace-nowrap`}>
+                      <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-semibold">
+                        <span
+                          aria-hidden="true"
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: cat?.color || "#94A3B8" }}
+                        />
+                        <span className="truncate max-w-[140px]">
+                          <HighlightText text={categoryLabel} query={searchQuery} />
+                        </span>
+                      </div>
+                    </td>
+                  )}
 
-                  {!compact && (
-                    <td className="py-3 px-3.5 text-slate-600 dark:text-slate-300 whitespace-nowrap hidden lg:table-cell">
+                  {isColVisible("memberAccount") && (
+                    <td
+                      className={`${cellPad} text-slate-600 dark:text-slate-300 whitespace-nowrap hidden lg:table-cell`}
+                    >
                       <span className="font-semibold text-slate-800 dark:text-slate-200">
-                        {memberLabel}
+                        <HighlightText text={memberLabel} query={searchQuery} />
                       </span>
-                      <span className="mx-1.5 text-slate-300 dark:text-slate-600" aria-hidden="true">
+                      <span
+                        className="mx-1.5 text-slate-300 dark:text-slate-600"
+                        aria-hidden="true"
+                      >
                         ·
                       </span>
                       <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {accountLabel}
+                        <HighlightText text={accountLabel} query={searchQuery} />
                       </span>
                       {tx.scope === "PERSONAL" && (
                         <>
@@ -319,22 +569,24 @@ export function TransactionList({
                     </td>
                   )}
 
-                  <td
-                    className={`py-3 px-3.5 text-right font-black tabular-nums whitespace-nowrap ${
-                      isTransfer
-                        ? "text-blue-600 dark:text-blue-400"
-                        : isExpense
-                        ? "text-rose-600 dark:text-rose-400"
-                        : "text-emerald-600 dark:text-emerald-400"
-                    }`}
-                  >
-                    {isExpense ? "-" : isTransfer ? "" : "+"}{" "}
-                    {formatVNDMasked(tx.amount, isPrivacyMode)}
-                  </td>
+                  {isColVisible("amount") && (
+                    <td
+                      className={`${cellPad} text-right font-black tabular-nums whitespace-nowrap ${
+                        isTransfer
+                          ? "text-blue-600 dark:text-blue-400"
+                          : isExpense
+                          ? "text-rose-600 dark:text-rose-400"
+                          : "text-emerald-600 dark:text-emerald-400"
+                      }`}
+                    >
+                      {isExpense ? "-" : isTransfer ? "" : "+"}{" "}
+                      {formatVNDMasked(tx.amount, isPrivacyMode)}
+                    </td>
+                  )}
 
                   {showActions && (
-                    <td className="py-3 px-3 text-center whitespace-nowrap">
-                      <div className="inline-flex items-center justify-center gap-1">
+                    <td className={`${cellPad} text-right whitespace-nowrap`}>
+                      <div className="inline-flex items-center justify-end gap-1 md:opacity-75 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                         {onEdit && (
                           <button
                             type="button"
@@ -370,6 +622,71 @@ export function TransactionList({
               );
             })}
           </tbody>
+
+          {!compact && summaryTotals && (
+            <TableStickyFooter>
+              <tr>
+                {amountColIndex > 0 ? (
+                  <>
+                    <td
+                      colSpan={amountColIndex}
+                      className="py-2.5 px-3.5 text-left"
+                    >
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                        <span className="text-slate-700 dark:text-slate-200">
+                          Tổng bộ lọc ({summaryTotals.count} giao dịch)
+                        </span>
+                        <span className="text-emerald-700 dark:text-emerald-400">
+                          Thu: +{formatVNDMasked(summaryTotals.income, isPrivacyMode)}
+                        </span>
+                        <span className="text-rose-600 dark:text-rose-400">
+                          Chi: -{formatVNDMasked(summaryTotals.expense, isPrivacyMode)}
+                        </span>
+                      </div>
+                    </td>
+                    <td
+                      className={`py-2.5 px-3.5 text-right whitespace-nowrap ${
+                        summaryTotals.diff >= 0
+                          ? "text-emerald-700 dark:text-emerald-400"
+                          : "text-rose-600 dark:text-rose-400"
+                      }`}
+                    >
+                      <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 mr-1.5">
+                        Chênh lệch:
+                      </span>
+                      {summaryTotals.diff >= 0 ? "+" : "-"}
+                      {formatVNDMasked(Math.abs(summaryTotals.diff), isPrivacyMode)}
+                    </td>
+                    {showActions && <td />}
+                  </>
+                ) : (
+                  <td colSpan={totalDesktopCols} className="py-2.5 px-3.5 text-left">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <span>Tổng bộ lọc ({summaryTotals.count} giao dịch)</span>
+                      <div className="flex flex-wrap items-center gap-4">
+                        <span className="text-emerald-700 dark:text-emerald-400">
+                          Thu: +{formatVNDMasked(summaryTotals.income, isPrivacyMode)}
+                        </span>
+                        <span className="text-rose-600 dark:text-rose-400">
+                          Chi: -{formatVNDMasked(summaryTotals.expense, isPrivacyMode)}
+                        </span>
+                        <span
+                          className={
+                            summaryTotals.diff >= 0
+                              ? "text-emerald-700 dark:text-emerald-400"
+                              : "text-rose-600 dark:text-rose-400"
+                          }
+                        >
+                          Ròng: {summaryTotals.diff >= 0 ? "+" : "-"}
+                          {formatVNDMasked(Math.abs(summaryTotals.diff), isPrivacyMode)}
+                        </span>
+                      </div>
+                    </div>
+                  </td>
+                )}
+              </tr>
+            </TableStickyFooter>
+          )}
         </table>
       </div>
 
@@ -410,7 +727,9 @@ export function TransactionList({
           {sortedTransactions.map((tx) => {
             const cat = getCategoryById(tx.categoryId);
             const acc = getAccountById(tx.accountId);
-            const toAcc = tx.toAccountId ? getAccountById(tx.toAccountId) : undefined;
+            const toAcc = tx.toAccountId
+              ? getAccountById(tx.toAccountId)
+              : undefined;
             const isExpense = tx.type === "EXPENSE";
             const isTransfer = tx.type === "TRANSFER";
             const memberLabel =
@@ -422,6 +741,12 @@ export function TransactionList({
             const accountLabel = isTransfer
               ? `${acc?.name || "Ví nguồn"} → ${toAcc?.name || "Ví đích"}`
               : acc?.name || "Ví tiền";
+            const rowDesc =
+              tx.note?.trim() ||
+              (isTransfer ? "Chuyển khoản ví" : cat?.name || "Giao dịch");
+            const categoryLabel = isTransfer
+              ? "Chuyển khoản"
+              : cat?.name || "Khác";
 
             return (
               <div
@@ -440,11 +765,11 @@ export function TransactionList({
                     />
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-[#172B4D] dark:text-slate-100 truncate">
-                        {tx.note?.trim() ||
-                          (isTransfer ? "Chuyển khoản ví" : cat?.name || "Giao dịch")}
+                        <HighlightText text={rowDesc} query={searchQuery} />
                       </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                        {isTransfer ? "Chuyển khoản" : cat?.name || "Khác"} · {formatDateVN(tx.date)}
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5 tabular-nums">
+                        <HighlightText text={categoryLabel} query={searchQuery} /> ·{" "}
+                        <HighlightText text={formatDateVN(tx.date)} query={searchQuery} />
                       </p>
                     </div>
                   </div>
@@ -465,7 +790,8 @@ export function TransactionList({
 
                 <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-slate-500 dark:text-slate-400">
                   <span className="truncate">
-                    {memberLabel} · {accountLabel}
+                    <HighlightText text={memberLabel} query={searchQuery} /> ·{" "}
+                    <HighlightText text={accountLabel} query={searchQuery} />
                     {tx.scope === "PERSONAL" ? " · Riêng" : ""}
                   </span>
 

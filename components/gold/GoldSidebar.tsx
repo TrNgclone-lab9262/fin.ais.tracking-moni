@@ -7,7 +7,6 @@ import { computeGoldPortfolioMetrics, formatChiWeight, formatLuongWeight } from 
 import { formatShortVNDMasked } from "@/lib/formatters";
 import {
   UnifiedSidebar,
-  UnifiedSidebarBridge,
   UnifiedSidebarGroup,
 } from "@/components/shell/UnifiedSidebar";
 
@@ -17,7 +16,6 @@ export function GoldSidebar() {
     setGoldTab,
     goldPortfolio,
     isPrivacyMode,
-    switchSubApp,
   } = useFinance();
 
   const metrics = useMemo(
@@ -79,24 +77,6 @@ export function GoldSidebar() {
     },
   ];
 
-  const bridges: UnifiedSidebarBridge[] = [
-    {
-      label: "Thu Chi & Ngân Sách",
-      dotClass: "bg-blue-400",
-      onClick: () => switchSubApp("FINANCE", { financeTab: "overview" }),
-    },
-    {
-      label: "Cố vấn Vay SKYONE 08/2028",
-      dotClass: "bg-indigo-400",
-      onClick: () => switchSubApp("SKYONE", { skyoneTab: "ADVISOR" }),
-    },
-    {
-      label: "Dự toán Nội thất Q3/2027",
-      dotClass: "bg-teal-400",
-      onClick: () => switchSubApp("INTERIOR", { interiorTab: "READINESS" }),
-    },
-  ];
-
   const liveMetricCard = (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between text-[11px] text-stone-400 font-semibold">
@@ -131,7 +111,6 @@ export function GoldSidebar() {
       brandSubtitle="Kho Tích Sản · Nhẫn 9999"
       liveMetricCard={liveMetricCard}
       groups={groups}
-      bridges={bridges}
       navAriaLabel="Điều hướng GOLD VAULT"
     />
   );

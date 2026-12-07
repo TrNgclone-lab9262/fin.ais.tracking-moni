@@ -159,6 +159,7 @@ export default function HomePage() {
     isAppLocked,
     hasPasscodeProtection,
     switchSubApp,
+    openAppLauncher,
   } = useFinance();
 
   const {
@@ -194,6 +195,15 @@ export default function HomePage() {
       ) {
         return;
       }
+      if (
+        event.key.toLowerCase() === "m" &&
+        !document.querySelector('[data-testid="waffle-menu-trigger"]') &&
+        activeApp !== "LAUNCHER"
+      ) {
+        event.preventDefault();
+        openAppLauncher();
+        return;
+      }
       const targetApp = getEcosystemAppByShortcutDigit(event.key);
       if (targetApp && targetApp !== activeApp) {
         event.preventDefault();
@@ -202,7 +212,7 @@ export default function HomePage() {
     };
     window.addEventListener("keydown", handleGlobalSubAppShortcut);
     return () => window.removeEventListener("keydown", handleGlobalSubAppShortcut);
-  }, [isLoaded, authGateStage, isAppLocked, activeApp, switchSubApp]);
+  }, [isLoaded, authGateStage, isAppLocked, activeApp, switchSubApp, openAppLauncher]);
 
   if (!isLoaded || authGateStage === "LOADING") {
     return (

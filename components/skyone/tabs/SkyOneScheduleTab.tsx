@@ -71,6 +71,10 @@ import { ScheduleCompactHud } from "../schedule/ScheduleCompactHud";
 import { ScheduleSidePeek } from "../schedule/ScheduleSidePeek";
 import { ScheduleViewToolbar } from "../schedule/ScheduleViewToolbar";
 import { ScheduleBulkActionBar } from "../schedule/ScheduleBulkActionBar";
+import {
+  HighlightText,
+  TABLE_DENSITY_META,
+} from "@/components/common/table";
 
 type ScheduleViewMode = "MONTHLY" | "YEARLY";
 type EditableCellField = "dueDate" | "appliedRate" | "principal" | "interest";
@@ -1303,7 +1307,7 @@ export function SkyOneScheduleTab({
         return (
           <div className="flex items-center justify-between gap-1">
             <div className="font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">
-              <span>#{row.period}</span>
+              <HighlightText text={`#${row.period}`} query={searchQuery} />
               {row.period <= 3 && (
                 <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400">
                   3 kỳ đầu Đ1
@@ -1381,7 +1385,10 @@ export function SkyOneScheduleTab({
             }
           >
             <span className="text-slate-700 dark:text-slate-300 tabular-nums whitespace-nowrap">
-              {formatDateVN(ov?.paidAt || row.dueDate)}
+              <HighlightText
+                text={formatDateVN(ov?.paidAt || row.dueDate)}
+                query={searchQuery}
+              />
             </span>
             {row.isDateOrderInvalid && (
               <span className="block text-[10px] font-bold text-rose-600 dark:text-rose-400">
@@ -1400,7 +1407,10 @@ export function SkyOneScheduleTab({
                 : "text-amber-700 dark:text-amber-300"
             }`}
           >
-            {row.stage === "FIXED" ? "Cố định" : "Thả nổi"}
+            <HighlightText
+              text={row.stage === "FIXED" ? "Cố định" : "Thả nổi"}
+              query={searchQuery}
+            />
           </span>
         );
 
@@ -1638,6 +1648,15 @@ export function SkyOneScheduleTab({
     }
   };
 
+  const scheduleRowPyClass =
+    prefs.density === "CONDENSED"
+      ? "py-1.5"
+      : prefs.density === "RELAXED"
+      ? "py-3.5"
+      : "py-2.5";
+
+  const scheduleDensityMeta = TABLE_DENSITY_META[prefs.density];
+
   const renderScheduleRow = (row: MortgageScheduleRow) => {
     const isChecked = selectedPeriods.includes(row.period);
     const isHighlighted = highlightedPeriod === row.period;
@@ -1652,7 +1671,7 @@ export function SkyOneScheduleTab({
           rowRefs.current[row.period] = el;
         }}
         onClick={(e) => handleRowClickForPeek(e, row.period)}
-        className={`group/row transition-colors cursor-pointer ${rowBgClass} ${
+        className={`group/row transition-colors cursor-pointer ${scheduleDensityMeta.rowClassName} ${rowBgClass} ${
           isHighlighted ? "ring-1 ring-inset ring-blue-400" : ""
         }`}
       >
@@ -1662,7 +1681,7 @@ export function SkyOneScheduleTab({
             minWidth: `${CHECKBOX_COL_WIDTH}px`,
             ...(hasLeftPinned ? { position: "sticky", left: 0 } : {}),
           }}
-          className={`py-2.5 pl-4 pr-2 ${rowBgClass} ${hasLeftPinned ? "z-[5]" : ""}`}
+          className={`${scheduleRowPyClass} pl-4 pr-2 ${rowBgClass} ${hasLeftPinned ? "z-[5]" : ""}`}
         >
           {row.status !== "PAID" && (
             <input
@@ -1688,7 +1707,7 @@ export function SkyOneScheduleTab({
             <td
               key={col.id}
               style={style}
-              className={`py-2.5 px-2 ${isLast ? "pr-4" : ""} ${
+              className={`${scheduleRowPyClass} px-2 ${isLast ? "pr-4" : ""} ${
                 meta.align === "right" ? "text-right" : "text-left"
               } ${rowBgClass} ${pinClass}`}
             >
@@ -2215,11 +2234,18 @@ export function SkyOneScheduleTab({
                     className="cursor-pointer"
                   >
                     <span className="text-sm font-black text-slate-900 dark:text-slate-100 tabular-nums">
-                      Kỳ #{row.period} · Ngày trả {formatDateVN(ov?.paidAt || row.dueDate)}
+                      Kỳ <HighlightText text={`#${row.period}`} query={searchQuery} /> · Ngày trả{" "}
+                      <HighlightText
+                        text={formatDateVN(ov?.paidAt || row.dueDate)}
+                        query={searchQuery}
+                      />
                     </span>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                      {row.stage === "FIXED" ? "Lãi cố định" : "Lãi thả nổi"} ·{" "}
-                      {row.appliedRate.toFixed(2)}%/năm
+                      <HighlightText
+                        text={row.stage === "FIXED" ? "Lãi cố định" : "Lãi thả nổi"}
+                        query={searchQuery}
+                      />{" "}
+                      · {row.appliedRate.toFixed(2)}%/năm
                       {row.isCashflowOverridden && (
                         <span className="ml-1.5 font-bold text-indigo-700 dark:text-indigo-300">
                           · Đã chỉnh tay
@@ -2600,6 +2626,8 @@ export function SkyOneScheduleTab({
       onReorderCol={handleReorderCol}
       onToggleColPin={handleToggleColPin}
       onResetColumns={handleResetColumns}
+      density={prefs.density}
+      onChangeDensity={(d) => setPrefs((prev) => ({ ...prev, density: d }))}
       isExpanded={prefs.isExpanded}
       onToggleExpand={() =>
         setPrefs((prev) => ({ ...prev, isExpanded: !prev.isExpanded }))

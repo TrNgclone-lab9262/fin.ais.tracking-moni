@@ -1,5 +1,10 @@
 import { MortgageScheduleRow } from "@/lib/mortgageEngine";
 import { formatDateVN, formatVNDMasked } from "@/lib/formatters";
+import {
+  DEFAULT_TABLE_DENSITY,
+  isValidTableDensity,
+  TableDensity,
+} from "@/components/common/table/tableDensity";
 
 export type ScheduleColumnId =
   | "period"
@@ -74,6 +79,7 @@ export interface ColumnPreference {
 export interface ScheduleTablePreferences {
   version: number;
   isExpanded: boolean;
+  density: TableDensity;
   groupBy: ScheduleGroupBy;
   columns: ColumnPreference[];
   calculateModes: Record<ScheduleColumnId, CalculateMode>;
@@ -305,6 +311,7 @@ export function createDefaultSchedulePreferences(): ScheduleTablePreferences {
   return {
     version: SCHEDULE_PREFS_VERSION,
     isExpanded: false,
+    density: DEFAULT_TABLE_DENSITY,
     groupBy: "NONE",
     columns: createDefaultColumns(),
     calculateModes: createDefaultCalculateModes(),
@@ -469,6 +476,9 @@ export function loadSchedulePreferences(contractId: string): ScheduleTablePrefer
     return {
       version: SCHEDULE_PREFS_VERSION,
       isExpanded: Boolean(parsed.isExpanded),
+      density: isValidTableDensity(parsed.density)
+        ? parsed.density
+        : DEFAULT_TABLE_DENSITY,
       groupBy,
       columns: sanitizeColumns(parsed.columns),
       calculateModes: sanitizeCalculateModes(parsed.calculateModes),
