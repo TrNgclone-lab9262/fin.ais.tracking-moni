@@ -2,7 +2,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Plus Jakarta Sans", "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @layer base {
@@ -15,6 +17,10 @@
     --border-subtle: #dce4ee;
     --chart-grid: #e2e8f0;
     --chart-tick: #64748b;
+    --accent-finance: #1e3a8a;
+    --accent-skyone: #312e81;
+    --accent-gold: #b45309;
+    --accent-interior: #0f766e;
   }
 
   .dark {

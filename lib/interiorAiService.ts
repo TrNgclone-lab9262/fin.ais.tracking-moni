@@ -5,11 +5,7 @@
  */
 
 import { InteriorBoqGroup } from '@/types/finance';
-import {
-  assertAiUploadFileSize,
-  postAiJson,
-  resolveSupportedAiMimeType,
-} from './aiFetch';
+import { postAiJson, readAiFileAsBase64 } from './aiFetch';
 
 export interface ScannedBoqQuoteItem {
   name: string;
@@ -32,19 +28,6 @@ export interface ScannedBoqQuoteResult {
   items: ScannedBoqQuoteItem[];
 }
 
-function fileToBase64(file: File | Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      const base64 = result.includes(',') ? result.split(',')[1] || '' : result;
-      resolve(base64);
-    };
-    reader.onerror = () => reject(new Error('Không thể đọc tệp báo giá.'));
-    reader.readAsDataURL(file);
-  });
-}
-
 export async function scanBoqQuoteWithGemini(
   file: File,
   context: {
@@ -52,9 +35,11 @@ export async function scanBoqQuoteWithGemini(
     existingItems: { name: string; roomId: string; estimatedVnd: number }[];
   }
 ): Promise<ScannedBoqQuoteResult> {
-  assertAiUploadFileSize(file);
-  const mimeType = resolveSupportedAiMimeType(file, true);
-  const imageBase64 = await fileToBase64(file);
+  const { base64: imageBase64, mimeType } = await readAiFileAsBase64(file, {
+    allowPdf: true,
+    maxDimensionPx: 1800,
+    jpegQuality: 0.86,
+  });
   const res = await postAiJson('/api/ai/scan-boq-quote', {
     imageBase64,
     mimeType,

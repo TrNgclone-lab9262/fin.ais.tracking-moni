@@ -619,6 +619,7 @@ export function LoginGateView() {
                 ) : (
                   <CloudAuthForm
                     defaultMode="SIGNUP"
+                    surface="auto"
                     onSignupPendingConfirm={(registeredEmail) => {
                       setSignupPendingEmail(registeredEmail);
                     }}

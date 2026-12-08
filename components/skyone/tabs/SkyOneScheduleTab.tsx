@@ -8,6 +8,7 @@ import {
   ArrowRight,
   ArrowUp,
   BadgeCheck,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -68,12 +69,21 @@ import {
   sortScheduleRows,
 } from "../schedule/scheduleTableConfig";
 import { ScheduleCompactHud } from "../schedule/ScheduleCompactHud";
-import { ScheduleSidePeek } from "../schedule/ScheduleSidePeek";
+import {
+  ScheduleOverrideFormPatch,
+  ScheduleSidePeek,
+} from "../schedule/ScheduleSidePeek";
 import { ScheduleViewToolbar } from "../schedule/ScheduleViewToolbar";
 import { ScheduleBulkActionBar } from "../schedule/ScheduleBulkActionBar";
 import {
+  computeRangeSelection,
+  createSavedFlashKey,
   HighlightText,
+  InlineConfirmButtons,
+  SelectionHeaderCell,
+  SelectionRowCell,
   TABLE_DENSITY_META,
+  useSavedCellFlash,
 } from "@/components/common/table";
 
 type ScheduleViewMode = "MONTHLY" | "YEARLY";
@@ -170,16 +180,31 @@ export function SkyOneScheduleTab({
   const [redoStack, setRedoStack] = useState<MortgagePeriodCashflowOverride[][]>([]);
   const [activeEditCell, setActiveEditCell] = useState<ActiveEditCell | null>(null);
   const [editDraftValue, setEditDraftValue] = useState<string>("");
+  const [lastSavedFeedback, setLastSavedFeedback] = useState<{
+    period: number;
+    label: string;
+  } | null>(null);
+  const { triggerFlash: triggerScheduleFlash, isFlashed: isScheduleFlashed } =
+    useSavedCellFlash();
 
   const rowRefs = useRef<Record<number, HTMLElement | null>>({});
   const calcMenuAnchorRef = useRef<HTMLTableRowElement | null>(null);
-  const headerCheckboxRef = useRef<HTMLInputElement | null>(null);
+  const lastPeriodAnchorRef = useRef<number | null>(null);
   const skipNextBlurCommitRef = useRef(false);
+  const savedFeedbackTimerRef = useRef<number | null>(null);
   const resizeStateRef = useRef<{
     colId: ScheduleColumnId;
     startX: number;
     startWidth: number;
   } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedFeedbackTimerRef.current !== null) {
+        window.clearTimeout(savedFeedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   // Reload per-contract state if contract.id changes
   useEffect(() => {
@@ -384,12 +409,6 @@ export function SkyOneScheduleTab({
   const someVisibleUnpaidSelected =
     visibleUnpaidPeriods.some((p) => selectedPeriods.includes(p)) &&
     !allVisibleUnpaidSelected;
-
-  useEffect(() => {
-    if (headerCheckboxRef.current) {
-      headerCheckboxRef.current.indeterminate = someVisibleUnpaidSelected;
-    }
-  }, [someVisibleUnpaidSelected]);
 
   const toggleSelectAllVisibleUnpaid = () => {
     if (visibleUnpaidPeriods.length === 0) return;
@@ -709,6 +728,30 @@ export function SkyOneScheduleTab({
     Boolean(ov.paidAt) ||
     Boolean(ov.note);
 
+  const markCellSaved = useCallback(
+    (period: number, field: EditableCellField) => {
+      triggerScheduleFlash(createSavedFlashKey(period, field));
+      const fieldLabelMap: Record<EditableCellField, string> = {
+        dueDate: "Ngày trả",
+        appliedRate: "Lãi suất",
+        principal: "Trả gốc",
+        interest: "Trả lãi",
+      };
+      setLastSavedFeedback({
+        period,
+        label: `Đã lưu ${fieldLabelMap[field]} kỳ #${period}`,
+      });
+      if (savedFeedbackTimerRef.current !== null) {
+        window.clearTimeout(savedFeedbackTimerRef.current);
+      }
+      savedFeedbackTimerRef.current = window.setTimeout(() => {
+        setLastSavedFeedback(null);
+        savedFeedbackTimerRef.current = null;
+      }, 2400);
+    },
+    [triggerScheduleFlash]
+  );
+
   const commitCellEdit = useCallback(
     (period: number, field: EditableCellField, rawValue: string) => {
       const row = schedule.rows.find((r) => r.period === period);
@@ -751,6 +794,7 @@ export function SkyOneScheduleTab({
           }
           return Array.from(map.values()).sort((a, b) => a.period - b.period);
         });
+        markCellSaved(period, "dueDate");
         return;
       }
 
@@ -775,6 +819,7 @@ export function SkyOneScheduleTab({
           next[idx] = { ...next[idx], appliedRate: clamped };
           return next;
         });
+        markCellSaved(period, "appliedRate");
         return;
       }
 
@@ -795,9 +840,10 @@ export function SkyOneScheduleTab({
           next[idx] = { ...next[idx], [field]: parsed };
           return next;
         });
+        markCellSaved(period, field);
       }
     },
-    [schedule.rows, overrideMap, commitDraftMutation]
+    [schedule.rows, overrideMap, commitDraftMutation, markCellSaved]
   );
 
   const openInlineEditCell = useCallback(
@@ -1143,10 +1189,21 @@ export function SkyOneScheduleTab({
     return baseText;
   };
 
-  const togglePeriodSelection = (period: number) => {
-    setSelectedPeriods((prev) =>
-      prev.includes(period) ? prev.filter((p) => p !== period) : [...prev, period]
-    );
+  const togglePeriodSelection = (period: number, shiftKey = false) => {
+    setSelectedPeriods((prev) => {
+      const result = computeRangeSelection({
+        currentSelectedIds: prev.map(String),
+        orderedVisibleIds: visibleUnpaidPeriods.map(String),
+        targetId: String(period),
+        anchorId:
+          lastPeriodAnchorRef.current !== null
+            ? String(lastPeriodAnchorRef.current)
+            : null,
+        shiftKey,
+      });
+      lastPeriodAnchorRef.current = Number(result.nextAnchorId);
+      return result.nextSelectedIds.map(Number);
+    });
   };
 
   const selectUpToCurrentPeriods = () => {
@@ -1301,6 +1358,8 @@ export function SkyOneScheduleTab({
       !isCashflowLocked &&
       activeEditCell?.period === row.period &&
       activeEditCell?.field === field;
+    const isCellFlashed = (field: EditableCellField) =>
+      isScheduleFlashed(createSavedFlashKey(row.period, field));
 
     switch (colId) {
       case "period":
@@ -1343,7 +1402,7 @@ export function SkyOneScheduleTab({
       case "dueDate":
         if (isEditingThis("dueDate")) {
           return (
-            <div data-no-row-peek="true">
+            <div data-no-row-peek="true" className="inline-flex items-center gap-1">
               <input
                 autoFocus
                 type="date"
@@ -1351,13 +1410,7 @@ export function SkyOneScheduleTab({
                 aria-invalid={row.isDateOrderInvalid}
                 data-testid={`schedule-paid-date-input-${row.period}`}
                 value={editDraftValue}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setEditDraftValue(val);
-                  if (isValidIsoDate(val)) {
-                    commitCellEdit(row.period, "dueDate", val);
-                  }
-                }}
+                onChange={(e) => setEditDraftValue(e.target.value)}
                 onBlur={() => {
                   if (!skipNextBlurCommitRef.current) {
                     commitCellEdit(row.period, "dueDate", editDraftValue);
@@ -1366,7 +1419,18 @@ export function SkyOneScheduleTab({
                   setActiveEditCell(null);
                 }}
                 onKeyDown={(e) => handleInlineEditKeyDown(e, row, "dueDate")}
-                className="w-full max-w-[128px] h-7 px-1.5 rounded border border-blue-500 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 outline-none ring-2 ring-blue-500/20"
+                className="w-full max-w-[122px] h-7 px-1.5 rounded border border-blue-500 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 outline-none ring-2 ring-blue-500/20"
+              />
+              <InlineConfirmButtons
+                onConfirm={() => {
+                  skipNextBlurCommitRef.current = true;
+                  commitCellEdit(row.period, "dueDate", editDraftValue);
+                  setActiveEditCell(null);
+                }}
+                onCancel={() => {
+                  skipNextBlurCommitRef.current = true;
+                  setActiveEditCell(null);
+                }}
               />
             </div>
           );
@@ -1380,10 +1444,20 @@ export function SkyOneScheduleTab({
             title={!isCashflowLocked ? "Bấm để sửa ngày trả tại chỗ" : undefined}
             className={
               !isCashflowLocked
-                ? "cursor-text rounded px-1 -mx-1 py-0.5 hover:bg-indigo-50/80 dark:hover:bg-indigo-950/50 border-b border-dashed border-indigo-300/80 dark:border-indigo-700/80 inline-block"
+                ? `cursor-text rounded px-1 -mx-1 py-0.5 inline-flex items-center gap-1 transition-all duration-200 ${
+                    isCellFlashed("dueDate")
+                      ? "bg-emerald-50 dark:bg-emerald-950/60 ring-1 ring-emerald-400/70 border-b border-dashed border-emerald-500"
+                      : "hover:bg-indigo-50/80 dark:hover:bg-indigo-950/50 border-b border-dashed border-indigo-300/80 dark:border-indigo-700/80"
+                  }`
                 : ""
             }
           >
+            {isCellFlashed("dueDate") && (
+              <Check
+                className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0 animate-in zoom-in-75 duration-150"
+                aria-label="Đã lưu"
+              />
+            )}
             <span className="text-slate-700 dark:text-slate-300 tabular-nums whitespace-nowrap">
               <HighlightText
                 text={formatDateVN(ov?.paidAt || row.dueDate)}
@@ -1417,7 +1491,7 @@ export function SkyOneScheduleTab({
       case "appliedRate":
         if (isEditingThis("appliedRate")) {
           return (
-            <div data-no-row-peek="true" className="flex justify-end">
+            <div data-no-row-peek="true" className="inline-flex items-center justify-end gap-1">
               <input
                 autoFocus
                 type="number"
@@ -1436,7 +1510,18 @@ export function SkyOneScheduleTab({
                   setActiveEditCell(null);
                 }}
                 onKeyDown={(e) => handleInlineEditKeyDown(e, row, "appliedRate")}
-                className="w-18 h-7 px-1.5 rounded border border-blue-500 bg-white dark:bg-slate-900 text-right font-bold tabular-nums text-slate-900 dark:text-slate-100 outline-none ring-2 ring-blue-500/20"
+                className="w-16 h-7 px-1.5 rounded border border-blue-500 bg-white dark:bg-slate-900 text-right font-bold tabular-nums text-slate-900 dark:text-slate-100 outline-none ring-2 ring-blue-500/20"
+              />
+              <InlineConfirmButtons
+                onConfirm={() => {
+                  skipNextBlurCommitRef.current = true;
+                  commitCellEdit(row.period, "appliedRate", editDraftValue);
+                  setActiveEditCell(null);
+                }}
+                onCancel={() => {
+                  skipNextBlurCommitRef.current = true;
+                  setActiveEditCell(null);
+                }}
               />
             </div>
           );
@@ -1450,10 +1535,20 @@ export function SkyOneScheduleTab({
             title={!isCashflowLocked ? "Bấm để sửa lãi suất tại chỗ" : undefined}
             className={
               !isCashflowLocked
-                ? "cursor-text rounded px-1 -mx-1 py-0.5 hover:bg-indigo-50/80 dark:hover:bg-indigo-950/50 border-b border-dashed border-indigo-300/80 dark:border-indigo-700/80 inline-block"
+                ? `cursor-text rounded px-1 -mx-1 py-0.5 inline-flex items-center gap-1 transition-all duration-200 ${
+                    isCellFlashed("appliedRate")
+                      ? "bg-emerald-50 dark:bg-emerald-950/60 ring-1 ring-emerald-400/70 border-b border-dashed border-emerald-500"
+                      : "hover:bg-indigo-50/80 dark:hover:bg-indigo-950/50 border-b border-dashed border-indigo-300/80 dark:border-indigo-700/80"
+                  }`
                 : ""
             }
           >
+            {isCellFlashed("appliedRate") && (
+              <Check
+                className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0 animate-in zoom-in-75 duration-150"
+                aria-label="Đã lưu"
+              />
+            )}
             <span className="font-semibold text-slate-700 dark:text-slate-200 tabular-nums whitespace-nowrap">
               {row.appliedRate.toFixed(2)}%
               {row.isCustomRateAdjusted && (
@@ -1478,7 +1573,7 @@ export function SkyOneScheduleTab({
       case "principal":
         if (isEditingThis("principal")) {
           return (
-            <div data-no-row-peek="true" className="flex justify-end">
+            <div data-no-row-peek="true" className="inline-flex items-center justify-end gap-1">
               <input
                 autoFocus
                 type="number"
@@ -1496,7 +1591,18 @@ export function SkyOneScheduleTab({
                   setActiveEditCell(null);
                 }}
                 onKeyDown={(e) => handleInlineEditKeyDown(e, row, "principal")}
-                className="w-full max-w-[112px] h-7 px-2 rounded border border-blue-500 bg-white dark:bg-slate-900 text-right font-bold text-blue-700 dark:text-blue-300 tabular-nums outline-none ring-2 ring-blue-500/20"
+                className="w-24 h-7 px-2 rounded border border-blue-500 bg-white dark:bg-slate-900 text-right font-bold text-blue-700 dark:text-blue-300 tabular-nums outline-none ring-2 ring-blue-500/20"
+              />
+              <InlineConfirmButtons
+                onConfirm={() => {
+                  skipNextBlurCommitRef.current = true;
+                  commitCellEdit(row.period, "principal", editDraftValue);
+                  setActiveEditCell(null);
+                }}
+                onCancel={() => {
+                  skipNextBlurCommitRef.current = true;
+                  setActiveEditCell(null);
+                }}
               />
             </div>
           );
@@ -1511,11 +1617,21 @@ export function SkyOneScheduleTab({
               title={!isCashflowLocked ? "Bấm để sửa trả gốc tại chỗ" : undefined}
               className={`font-semibold text-blue-700 dark:text-blue-400 ${
                 !isCashflowLocked
-                  ? "cursor-text rounded px-1 -mx-1 py-0.5 hover:bg-blue-50 dark:hover:bg-blue-950/60 border-b border-dashed border-blue-400/70 inline-block"
+                  ? `cursor-text rounded px-1 -mx-1 py-0.5 inline-flex items-center gap-1 transition-all duration-200 ${
+                      isCellFlashed("principal")
+                        ? "bg-emerald-50 dark:bg-emerald-950/60 ring-1 ring-emerald-400/70 border-b border-dashed border-emerald-500"
+                        : "hover:bg-blue-50 dark:hover:bg-blue-950/60 border-b border-dashed border-blue-400/70"
+                    }`
                   : ""
               }`}
             >
-              {formatVNDMasked(row.principal, isPrivacyMode, false)}
+              {isCellFlashed("principal") && (
+                <Check
+                  className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0 animate-in zoom-in-75 duration-150"
+                  aria-label="Đã lưu"
+                />
+              )}
+              <span>{formatVNDMasked(row.principal, isPrivacyMode, false)}</span>
             </span>
             {row.prepaidInPeriod > 0 && (
               <span className="block text-[10px] text-emerald-700 dark:text-emerald-300 font-bold">
@@ -1528,7 +1644,7 @@ export function SkyOneScheduleTab({
       case "interest":
         if (isEditingThis("interest")) {
           return (
-            <div data-no-row-peek="true" className="flex justify-end">
+            <div data-no-row-peek="true" className="inline-flex items-center justify-end gap-1">
               <input
                 autoFocus
                 type="number"
@@ -1546,7 +1662,18 @@ export function SkyOneScheduleTab({
                   setActiveEditCell(null);
                 }}
                 onKeyDown={(e) => handleInlineEditKeyDown(e, row, "interest")}
-                className="w-full max-w-[112px] h-7 px-2 rounded border border-amber-500 bg-white dark:bg-slate-900 text-right font-bold text-amber-700 dark:text-amber-300 tabular-nums outline-none ring-2 ring-amber-500/20"
+                className="w-24 h-7 px-2 rounded border border-amber-500 bg-white dark:bg-slate-900 text-right font-bold text-amber-700 dark:text-amber-300 tabular-nums outline-none ring-2 ring-amber-500/20"
+              />
+              <InlineConfirmButtons
+                onConfirm={() => {
+                  skipNextBlurCommitRef.current = true;
+                  commitCellEdit(row.period, "interest", editDraftValue);
+                  setActiveEditCell(null);
+                }}
+                onCancel={() => {
+                  skipNextBlurCommitRef.current = true;
+                  setActiveEditCell(null);
+                }}
               />
             </div>
           );
@@ -1567,11 +1694,21 @@ export function SkyOneScheduleTab({
               }}
               className={`font-semibold text-amber-700 dark:text-amber-300 ${
                 !isCashflowLocked
-                  ? "cursor-text rounded px-1 -mx-1 py-0.5 hover:bg-amber-50 dark:hover:bg-amber-950/60 border-b border-dashed border-amber-400/70 inline-block"
+                  ? `cursor-text rounded px-1 -mx-1 py-0.5 inline-flex items-center gap-1 transition-all duration-200 ${
+                      isCellFlashed("interest")
+                        ? "bg-emerald-50 dark:bg-emerald-950/60 ring-1 ring-emerald-400/70 border-b border-dashed border-emerald-500"
+                        : "hover:bg-amber-50 dark:hover:bg-amber-950/60 border-b border-dashed border-amber-400/70"
+                    }`
                   : ""
               }`}
             >
-              {formatVNDMasked(row.interest, isPrivacyMode, false)}
+              {isCellFlashed("interest") && (
+                <Check
+                  className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0 animate-in zoom-in-75 duration-150"
+                  aria-label="Đã lưu"
+                />
+              )}
+              <span>{formatVNDMasked(row.interest, isPrivacyMode, false)}</span>
             </span>
             <span
               className={`block text-[10px] font-medium mt-0.5 tabular-nums ${
@@ -1675,24 +1812,19 @@ export function SkyOneScheduleTab({
           isHighlighted ? "ring-1 ring-inset ring-blue-400" : ""
         }`}
       >
-        <td
+        <SelectionRowCell
+          checked={isChecked}
+          disabled={row.status === "PAID"}
+          onToggle={(shiftKey) => togglePeriodSelection(row.period, shiftKey)}
+          ariaLabel={`Chọn kỳ ${row.period}`}
           style={{
             width: `${CHECKBOX_COL_WIDTH}px`,
             minWidth: `${CHECKBOX_COL_WIDTH}px`,
             ...(hasLeftPinned ? { position: "sticky", left: 0 } : {}),
           }}
-          className={`${scheduleRowPyClass} pl-4 pr-2 ${rowBgClass} ${hasLeftPinned ? "z-[5]" : ""}`}
-        >
-          {row.status !== "PAID" && (
-            <input
-              type="checkbox"
-              checked={isChecked}
-              onChange={() => togglePeriodSelection(row.period)}
-              aria-label={`Chọn kỳ ${row.period}`}
-              className="w-4 h-4 accent-blue-600 cursor-pointer"
-            />
-          )}
-        </td>
+          paddingClassName={`${scheduleRowPyClass} pl-4 pr-2`}
+          className={`${rowBgClass} ${hasLeftPinned ? "z-[5]" : ""}`}
+        />
 
         {visibleColumns.map((col, colIdx) => {
           const meta = SCHEDULE_COLUMN_METAS[col.id];
@@ -1732,6 +1864,12 @@ export function SkyOneScheduleTab({
               <strong>Tab / Enter / Esc</strong>).
             </span>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {lastSavedFeedback && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100/90 dark:bg-emerald-950/80 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-[11px] font-bold animate-in fade-in duration-150">
+                  <Check className="w-3 h-3 shrink-0" />
+                  <span>{lastSavedFeedback.label}</span>
+                </span>
+              )}
               {!compactMode && (
                 <>
                   <button
@@ -1840,28 +1978,23 @@ export function SkyOneScheduleTab({
         >
           <thead className="bg-slate-50 dark:bg-slate-800 sticky top-0 z-15 border-b border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold">
             <tr>
-              <th
+              <SelectionHeaderCell
+                checked={allVisibleUnpaidSelected}
+                indeterminate={someVisibleUnpaidSelected}
+                disabled={visibleUnpaidPeriods.length === 0}
+                onToggleAll={toggleSelectAllVisibleUnpaid}
+                title="Chọn / bỏ chọn tất cả kỳ chưa đóng đang hiển thị (Shift+Click chọn dải kỳ)"
+                ariaLabel="Chọn tất cả kỳ chưa đóng"
                 style={{
                   width: `${CHECKBOX_COL_WIDTH}px`,
                   minWidth: `${CHECKBOX_COL_WIDTH}px`,
                   ...(hasLeftPinned ? { position: "sticky", left: 0 } : {}),
                 }}
-                className={`py-3 pl-4 pr-2 bg-slate-50 dark:bg-slate-800 ${
+                paddingClassName="py-3 pl-4 pr-2"
+                className={`bg-slate-50 dark:bg-slate-800 ${
                   hasLeftPinned ? "z-20" : ""
                 }`}
-              >
-                {visibleUnpaidPeriods.length > 0 && (
-                  <input
-                    ref={headerCheckboxRef}
-                    type="checkbox"
-                    checked={allVisibleUnpaidSelected}
-                    onChange={toggleSelectAllVisibleUnpaid}
-                    title="Chọn / bỏ chọn tất cả kỳ chưa đóng đang hiển thị"
-                    aria-label="Chọn tất cả kỳ chưa đóng"
-                    className="w-4 h-4 accent-blue-600 cursor-pointer"
-                  />
-                )}
-              </th>
+              />
 
               {visibleColumns.map((col, colIdx) => {
                 const meta = SCHEDULE_COLUMN_METAS[col.id];
@@ -2262,9 +2395,15 @@ export function SkyOneScheduleTab({
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor={`mobile-paid-date-${row.period}`}
-                      className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 shrink-0"
+                      className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 shrink-0 inline-flex items-center gap-1"
                     >
-                      Ngày trả
+                      <span>Ngày trả</span>
+                      {isScheduleFlashed(createSavedFlashKey(row.period, "dueDate")) && (
+                        <Check
+                          className="w-3 h-3 text-emerald-600 dark:text-emerald-400"
+                          aria-label="Đã lưu"
+                        />
+                      )}
                     </label>
                     <input
                       id={`mobile-paid-date-${row.period}`}
@@ -2273,9 +2412,11 @@ export function SkyOneScheduleTab({
                       aria-invalid={row.isDateOrderInvalid}
                       value={ov?.paidAt || row.dueDate}
                       onChange={(e) => commitCellEdit(row.period, "dueDate", e.target.value)}
-                      className={`min-h-[38px] px-2 rounded border bg-white dark:bg-slate-900 text-xs font-semibold tabular-nums ${
+                      className={`min-h-[38px] px-2 rounded border bg-white dark:bg-slate-900 text-xs font-semibold tabular-nums transition-all ${
                         row.isDateOrderInvalid
                           ? "border-rose-500 text-rose-700 dark:text-rose-300"
+                          : isScheduleFlashed(createSavedFlashKey(row.period, "dueDate"))
+                          ? "border-emerald-500 ring-2 ring-emerald-500/20 text-slate-800 dark:text-slate-100"
                           : "border-indigo-300 dark:border-indigo-700 text-slate-800 dark:text-slate-100"
                       }`}
                     />
@@ -2291,7 +2432,15 @@ export function SkyOneScheduleTab({
 
               <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
                 <div>
-                  <span className="text-[10px] text-slate-400 block">Trả Gốc</span>
+                  <span className="text-[10px] text-slate-400 inline-flex items-center gap-1">
+                    <span>Trả Gốc</span>
+                    {isScheduleFlashed(createSavedFlashKey(row.period, "principal")) && (
+                      <Check
+                        className="w-3 h-3 text-emerald-600 dark:text-emerald-400"
+                        aria-label="Đã lưu"
+                      />
+                    )}
+                  </span>
                   {!isCashflowLocked ? (
                     <input
                       type="number"
@@ -2300,16 +2449,28 @@ export function SkyOneScheduleTab({
                       aria-label={`Trả gốc kỳ ${row.period}`}
                       defaultValue={ov?.principal !== undefined ? ov.principal : row.principal}
                       onBlur={(e) => commitCellEdit(row.period, "principal", e.target.value)}
-                      className="mt-0.5 w-full h-8 px-1.5 rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 font-bold text-blue-700 dark:text-blue-400 tabular-nums"
+                      className={`mt-0.5 w-full h-8 px-1.5 rounded border bg-white dark:bg-slate-900 font-bold text-blue-700 dark:text-blue-400 tabular-nums transition-all ${
+                        isScheduleFlashed(createSavedFlashKey(row.period, "principal"))
+                          ? "border-emerald-500 ring-2 ring-emerald-500/20"
+                          : "border-blue-300 dark:border-blue-700"
+                      }`}
                     />
                   ) : (
-                    <span className="font-bold text-blue-700 dark:text-blue-400 tabular-nums">
+                    <span className="font-bold text-blue-700 dark:text-blue-400 tabular-nums block">
                       {formatVNDMasked(row.principal, isPrivacyMode)}
                     </span>
                   )}
                 </div>
                 <div title={buildInterestFormulaTooltip(row)}>
-                  <span className="text-[10px] text-slate-400 block">Trả Lãi</span>
+                  <span className="text-[10px] text-slate-400 inline-flex items-center gap-1">
+                    <span>Trả Lãi</span>
+                    {isScheduleFlashed(createSavedFlashKey(row.period, "interest")) && (
+                      <Check
+                        className="w-3 h-3 text-emerald-600 dark:text-emerald-400"
+                        aria-label="Đã lưu"
+                      />
+                    )}
+                  </span>
                   {!isCashflowLocked ? (
                     <input
                       type="number"
@@ -2318,10 +2479,14 @@ export function SkyOneScheduleTab({
                       aria-label={`Lãi trả nợ kỳ ${row.period}`}
                       defaultValue={ov?.interest !== undefined ? ov.interest : row.interest}
                       onBlur={(e) => commitCellEdit(row.period, "interest", e.target.value)}
-                      className="mt-0.5 w-full h-8 px-1.5 rounded border border-amber-400 dark:border-amber-700 bg-white dark:bg-slate-900 font-bold text-amber-700 dark:text-amber-300 tabular-nums"
+                      className={`mt-0.5 w-full h-8 px-1.5 rounded border bg-white dark:bg-slate-900 font-bold text-amber-700 dark:text-amber-300 tabular-nums transition-all ${
+                        isScheduleFlashed(createSavedFlashKey(row.period, "interest"))
+                          ? "border-emerald-500 ring-2 ring-emerald-500/20"
+                          : "border-amber-400 dark:border-amber-700"
+                      }`}
                     />
                   ) : (
-                    <span className="font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+                    <span className="font-bold text-amber-700 dark:text-amber-300 tabular-nums block">
                       {formatVNDMasked(row.interest, isPrivacyMode)}
                     </span>
                   )}
@@ -2543,18 +2708,70 @@ export function SkyOneScheduleTab({
     </div>
   );
 
+  const handleSavePeriodOverrideFromPeek = useCallback(
+    (period: number, patch: ScheduleOverrideFormPatch) => {
+      const existingOv = overrideMap.get(period);
+      const paidAtChanged =
+        Boolean(patch.paidAt) && patch.paidAt !== (existingOv?.paidAt || "");
+
+      commitDraftMutation((prev) => {
+        const map = new Map<number, MortgagePeriodCashflowOverride>(
+          prev.map((ov) => [ov.period, { ...ov }])
+        );
+        const current = map.get(period) || { period };
+        const updatedCurrent: MortgagePeriodCashflowOverride = {
+          ...current,
+          ...(patch.paidAt !== undefined ? { paidAt: patch.paidAt } : {}),
+          ...(patch.appliedRate !== undefined
+            ? { appliedRate: patch.appliedRate }
+            : {}),
+          ...(patch.principal !== undefined ? { principal: patch.principal } : {}),
+          ...(patch.interest !== undefined ? { interest: patch.interest } : {}),
+          note: patch.note,
+        };
+        if (hasAnyOverrideField(updatedCurrent)) {
+          map.set(period, updatedCurrent);
+        } else {
+          map.delete(period);
+        }
+
+        if (paidAtChanged) {
+          const nextPeriod = period + 1;
+          const nextOv = map.get(nextPeriod);
+          if (nextOv && nextOv.interest !== undefined) {
+            const cleanedNext: MortgagePeriodCashflowOverride = {
+              ...nextOv,
+              interest: undefined,
+            };
+            if (hasAnyOverrideField(cleanedNext)) {
+              map.set(nextPeriod, cleanedNext);
+            } else {
+              map.delete(nextPeriod);
+            }
+          }
+        }
+        return Array.from(map.values()).sort((a, b) => a.period - b.period);
+      });
+      markCellSaved(period, "principal");
+    },
+    [overrideMap, commitDraftMutation, markCellSaved]
+  );
+
   const renderSidePeek = (splitEmbedded: boolean) => {
-    if (!activePeekRow) return null;
+    if (splitEmbedded && !activePeekRow) return null;
     return (
       <ScheduleSidePeek
         row={activePeekRow}
+        override={activePeekRow ? overrideMap.get(activePeekRow.period) : undefined}
         isPrivacyMode={isPrivacyMode}
         isCashflowLocked={isCashflowLocked}
         isSplitEmbedded={splitEmbedded}
         canGoPrev={activePeekIndex > 0}
         canGoNext={activePeekIndex >= 0 && activePeekIndex < allOrderedFilteredRows.length - 1}
-        personalNote={periodNotes[activePeekRow.period] || ""}
+        personalNote={activePeekRow ? periodNotes[activePeekRow.period] || "" : ""}
         onSavePersonalNote={handleSavePersonalNote}
+        onSavePeriodOverride={handleSavePeriodOverrideFromPeek}
+        onClearPeriodOverride={clearOverride}
         onGoPrev={() => {
           if (activePeekIndex > 0) {
             setActivePeekPeriod(allOrderedFilteredRows[activePeekIndex - 1].period);
@@ -2733,11 +2950,7 @@ export function SkyOneScheduleTab({
           </div>
         )}
 
-        <AnimatePresence>
-          {activePeekRow && (
-            <div className="lg:hidden">{renderSidePeek(false)}</div>
-          )}
-        </AnimatePresence>
+        <div className="lg:hidden">{renderSidePeek(false)}</div>
 
         {renderBulkBar()}
       </div>
@@ -2854,7 +3067,7 @@ export function SkyOneScheduleTab({
         </>
       )}
 
-      <AnimatePresence>{renderSidePeek(false)}</AnimatePresence>
+      {renderSidePeek(false)}
       {renderBulkBar()}
     </div>
   );

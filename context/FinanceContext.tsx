@@ -61,6 +61,7 @@ import {
   GoldSaleAllocationMode,
   GoldSaleEvent,
   GoldSalePurpose,
+  GoldStorageLocation,
   HandoverChecklistItem,
   HandoverChecklistStatus,
   InteriorBoqPaymentRecord,
@@ -68,6 +69,7 @@ import {
   InteriorCameraBookmark,
   InteriorDesignScenario,
   InteriorDoorMode,
+  InteriorExecutionPhase,
   InteriorExtraBoqItem,
   InteriorFloorPattern,
   InteriorFurnitureItem,
@@ -105,6 +107,7 @@ import {
   calculateCreditCardCycleInfo,
   calculateCoupleSettlement,
   computeUnifiedHouseholdNetWorth,
+  getDaysInMonth,
   matchesPerspectiveMember,
   shiftMonthKey,
   CoupleSettlementResult,
@@ -194,8 +197,15 @@ import {
   saveOutboxQueue,
   clearOutboxQueue,
 } from "@/lib/offlineOutbox";
-import { configureSnagPhotoCloudHousehold } from "@/lib/snagPhotoVault";
-import { configureGlbCloudHousehold } from "@/lib/interiorGlbVault";
+import {
+  clearAllSnagPhotos,
+  configureSnagPhotoCloudHousehold,
+} from "@/lib/snagPhotoVault";
+import {
+  clearAllCustomGlbBuffers,
+  configureGlbCloudHousehold,
+  deleteCustomGlbBuffer,
+} from "@/lib/interiorGlbVault";
 import {
   buildUnifiedEcosystemAlerts,
   buildUnifiedNotificationInbox,
@@ -379,6 +389,10 @@ interface FinanceContextType {
     memberSlot?: AuthMemberId;
   }) => Promise<boolean>;
   sendMagicLinkCloud: (email: string) => Promise<boolean>;
+  isPasswordRecoveryMode: boolean;
+  requestPasswordResetCloud: (email: string) => Promise<boolean>;
+  completePasswordRecoveryCloud: (newPassword: string) => Promise<boolean>;
+  cancelPasswordRecoveryCloud: () => Promise<void>;
   signOutCloud: (options?: { purgeLocalDeviceCache?: boolean }) => Promise<void>;
   createCloudHousehold: (name: string, memberSlot: AuthMemberId) => Promise<boolean>;
   joinCloudHousehold: (inviteCode: string, memberSlot: AuthMemberId) => Promise<boolean>;
@@ -465,7 +479,7 @@ interface FinanceContextType {
   // CRUD Danh mục
   addCategory: (cat: Omit<Category, "id">) => Category;
   updateCategory: (id: string, cat: Partial<Category>) => void;
-  deleteCategory: (id: string) => void;
+  deleteCategory: (id: string) => { ok: boolean; error?: string };
   toggleCategoryVisibility: (id: string) => void;
   restoreDefaultCategories: () => number;
 
@@ -473,6 +487,10 @@ interface FinanceContextType {
   addTransaction: (data: TransactionInput) => Transaction;
   addTransactionsBatch: (items: TransactionInput[]) => Transaction[];
   updateTransaction: (id: string, data: Partial<TransactionInput>) => void;
+  updateTransactionsBatch: (
+    ids: string[],
+    patch: Partial<Pick<Transaction, "categoryId" | "memberId" | "scope">>
+  ) => number;
   deleteTransaction: (id: string) => void;
   deleteTransactionsBatch: (ids: string[]) => void;
 
@@ -559,6 +577,11 @@ interface FinanceContextType {
   ) => GoldLot;
   updateGoldLot: (id: string, patch: Partial<GoldLot>) => void;
   deleteGoldLot: (id: string) => void;
+  bulkUpdateGoldLots: (
+    ids: string[],
+    patch: Partial<Pick<GoldLot, "storageLocation">>
+  ) => number;
+  bulkDeleteGoldLots: (ids: string[]) => number;
   recordGoldSale: (input: {
     saleDate: string;
     category: GoldCategory;
@@ -655,6 +678,14 @@ interface FinanceContextType {
     id: string,
     status: InteriorProcurementStatus
   ) => void;
+  bulkUpdateBoqItems: (
+    items: Array<{ origin: "3D_ITEM" | "EXTRA_LINE"; id: string }>,
+    patch: {
+      procurementStatus?: InteriorProcurementStatus;
+      executionPhase?: InteriorExecutionPhase;
+    }
+  ) => number;
+  bulkDeleteExtraBoqItems: (ids: string[]) => number;
   recordBoqPaymentToFinance: (input: {
     origin: "3D_ITEM" | "EXTRA_LINE";
     itemId: string;
@@ -761,6 +792,14 @@ function createTxId(): string {
   return `TX${datePart}${randPart}`;
 }
 
+function createEntityId(prefix: string): string {
+  const rand =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 8);
+  return `${prefix}_${Date.now()}_${rand}`;
+}
+
 function getDefaultDataAdminCollectionForApp(app: SubAppId): DataAdminCollectionKey {
   if (app === "SKYONE") return "skyone";
   if (app === "GOLD") return "gold";
@@ -800,6 +839,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const [pendingOutboxCount, setPendingOutboxCount] = useState<number>(0);
   const [lastConflictNotice, setLastConflictNotice] = useState<string | null>(null);
   const [cloudError, setCloudError] = useState<string | null>(null);
+  const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState<boolean>(false);
   const [hasCompletedInitialCloudSync, setHasCompletedInitialCloudSync] = useState<boolean>(
     () => !isSupabaseConfigured
   );
@@ -907,9 +947,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, [activeUserKey, loginSessionId]);
 
   const householdRef = useRef<HouseholdInfo | null>(null);
-  const ignoreRealtimeUntilRef = useRef<number>(0);
+  const ignoreRealtimeTableUntilRef = useRef<Map<string, number>>(new Map());
   const syncDebounceRef = useRef<number | null>(null);
   const pendingRealtimeTablesRef = useRef<Set<string>>(new Set());
+  const localSaveTimerRef = useRef<number | null>(null);
+  const interiorCloudDebounceRef = useRef<number | null>(null);
+  const pendingInteriorCloudStateRef = useRef<InteriorStudioState | null>(null);
   const stateSnapshotRef = useRef<StoredAppStateV3>(createEmptyAppState());
 
   useEffect(() => {
@@ -1061,6 +1104,82 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     setPendingOutboxCount(entries.length);
   }, []);
 
+  const ALL_DATA_REALTIME_TABLES = useMemo(
+    () => [
+      "categories",
+      "accounts",
+      "transactions",
+      "category_budgets",
+      "savings_goals",
+      "debts",
+      "investments",
+      "recurring_rules",
+      "savings_challenges",
+      "skyone_loans",
+      "gold_portfolios",
+      "interior_studios",
+      "household_settings",
+    ],
+    []
+  );
+
+  const getTablesForCloudMutation = useCallback((mutation: CloudMutation): string[] => {
+    switch (mutation.type) {
+      case "UPSERT_CATEGORY":
+      case "UPSERT_CATEGORIES_BATCH":
+      case "DELETE_CATEGORY":
+        return ["categories"];
+      case "UPSERT_ACCOUNT":
+      case "UPSERT_ACCOUNTS_BATCH":
+      case "DELETE_ACCOUNT":
+        return ["accounts"];
+      case "UPSERT_TRANSACTION":
+      case "UPSERT_TRANSACTIONS_BATCH":
+      case "DELETE_TRANSACTION":
+      case "DELETE_TRANSACTIONS_BATCH":
+        return ["transactions"];
+      case "UPSERT_BUDGET":
+      case "UPSERT_BUDGETS_BATCH":
+      case "DELETE_BUDGET":
+        return ["category_budgets"];
+      case "UPSERT_GOAL":
+      case "DELETE_GOAL":
+        return ["savings_goals"];
+      case "UPSERT_DEBT":
+      case "DELETE_DEBT":
+        return ["debts"];
+      case "UPSERT_INVESTMENT":
+      case "DELETE_INVESTMENT":
+        return ["investments"];
+      case "UPSERT_RECURRING_RULE":
+      case "UPSERT_RECURRING_RULES_BATCH":
+      case "DELETE_RECURRING_RULE":
+        return ["recurring_rules"];
+      case "UPSERT_SAVINGS_CHALLENGE":
+      case "UPSERT_SAVINGS_CHALLENGES_BATCH":
+      case "DELETE_SAVINGS_CHALLENGE":
+        return ["savings_challenges"];
+      case "UPSERT_SKYONE_LOAN":
+        return ["skyone_loans"];
+      case "UPSERT_GOLD_PORTFOLIO":
+        return ["gold_portfolios"];
+      case "UPSERT_INTERIOR_STUDIO":
+        return ["interior_studios"];
+      case "UPSERT_SETTINGS":
+        return ["household_settings"];
+    }
+  }, []);
+
+  const suppressRealtimeTables = useCallback((tables: string[], durationMs = 2500) => {
+    const until = Date.now() + durationMs;
+    for (const tbl of tables) {
+      const prev = ignoreRealtimeTableUntilRef.current.get(tbl) ?? 0;
+      if (until > prev) {
+        ignoreRealtimeTableUntilRef.current.set(tbl, until);
+      }
+    }
+  }, []);
+
   const dismissConflictNotice = useCallback(() => {
     setLastConflictNotice(null);
   }, []);
@@ -1103,9 +1222,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     const prevSnap = stateSnapshotRef.current;
     const nextSnap: StoredAppStateV3 = { ...prevSnap };
 
-    if (patch.categories && patch.categories.length > 0) {
-      nextSnap.categories = patch.categories;
-      setCategories(patch.categories);
+    if (patch.categories !== undefined) {
+      const nextCats = patch.categories.length > 0 ? patch.categories : prevSnap.categories;
+      nextSnap.categories = nextCats;
+      setCategories(nextCats);
     }
     if (patch.budgets !== undefined) {
       nextSnap.budgets = patch.budgets;
@@ -1194,7 +1314,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const queueCloudMutation = useCallback(
     (mutation: CloudMutation) => {
-      ignoreRealtimeUntilRef.current = Date.now() + 2500;
       const hh = householdRef.current;
       if (!isSupabaseConfigured || !hh) return;
 
@@ -1204,6 +1323,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         syncOutboxState(next);
         return;
       }
+
+      suppressRealtimeTables(getTablesForCloudMutation(mutation), 2500);
 
       void supabaseService
         .executeMutation(hh.id, mutation)
@@ -1216,14 +1337,17 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           if (err instanceof JsonbCasConflictError) {
             if (mutation.type === "UPSERT_SKYONE_LOAN") {
               const merged = err.mergedPayload as MortgageContract;
+              stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: merged };
               setSkyoneLoan(merged);
               mutationToQueue = { type: "UPSERT_SKYONE_LOAN", payload: merged };
             } else if (mutation.type === "UPSERT_GOLD_PORTFOLIO") {
               const merged = err.mergedPayload as GoldPortfolioState;
+              stateSnapshotRef.current = { ...stateSnapshotRef.current, goldPortfolio: merged };
               setGoldPortfolio(merged);
               mutationToQueue = { type: "UPSERT_GOLD_PORTFOLIO", payload: merged };
             } else if (mutation.type === "UPSERT_INTERIOR_STUDIO") {
               const merged = err.mergedPayload as InteriorStudioState;
+              stateSnapshotRef.current = { ...stateSnapshotRef.current, interiorStudio: merged };
               setInteriorStudio(merged);
               mutationToQueue = { type: "UPSERT_INTERIOR_STUDIO", payload: merged };
             }
@@ -1233,7 +1357,53 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           syncOutboxState(next);
         });
     },
-    [syncOutboxState, applyMutationConflictResult]
+    [
+      syncOutboxState,
+      applyMutationConflictResult,
+      getTablesForCloudMutation,
+      suppressRealtimeTables,
+    ]
+  );
+
+  const flushPendingInteriorCloudMutation = useCallback(() => {
+    if (interiorCloudDebounceRef.current !== null && typeof window !== "undefined") {
+      window.clearTimeout(interiorCloudDebounceRef.current);
+      interiorCloudDebounceRef.current = null;
+    }
+    const pendingInterior = pendingInteriorCloudStateRef.current;
+    if (pendingInterior) {
+      pendingInteriorCloudStateRef.current = null;
+      queueCloudMutation({ type: "UPSERT_INTERIOR_STUDIO", payload: pendingInterior });
+    }
+  }, [queueCloudMutation]);
+
+  const queueAffectedAccountsMutation = useCallback(
+    (
+      prevAccounts: Account[],
+      nextAccounts: Account[],
+      touchedAccountIds?: Iterable<string | undefined>
+    ) => {
+      const prevById = new Map(prevAccounts.map((a) => [a.id, a]));
+      const touchedSet = new Set<string>();
+      if (touchedAccountIds) {
+        for (const id of touchedAccountIds) {
+          if (id) touchedSet.add(id);
+        }
+      }
+      const changed = nextAccounts.filter((acc) => {
+        const prev = prevById.get(acc.id);
+        if (!prev) return true;
+        if (prev.currentBalance !== acc.currentBalance) return true;
+        return touchedSet.has(acc.id) && prev !== acc;
+      });
+      if (changed.length === 0) return;
+      if (changed.length === 1) {
+        queueCloudMutation({ type: "UPSERT_ACCOUNT", payload: changed[0] });
+      } else {
+        queueCloudMutation({ type: "UPSERT_ACCOUNTS_BATCH", payload: changed });
+      }
+    },
+    [queueCloudMutation]
   );
 
   const retryOutboxEntry = useCallback(
@@ -1286,11 +1456,14 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       if (cloudData) {
         applyCloudDataToState(cloudData);
         setLastSyncedAt(new Date());
-        setHasCompletedInitialCloudSync(true);
       }
+      setHasCompletedInitialCloudSync(true);
     } catch (err) {
       console.warn("Cloud sync warning:", err);
       setCloudError(err instanceof Error ? err.message : "Lỗi đồng bộ với Supabase.");
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setHasCompletedInitialCloudSync(true);
+      }
     } finally {
       setIsSyncing(false);
     }
@@ -1371,6 +1544,38 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     }
     return true;
   }, []);
+
+  const requestPasswordResetCloud = useCallback(async (email: string): Promise<boolean> => {
+    setCloudError(null);
+    const res = await supabaseService.requestPasswordReset(email);
+    if (!res.success) {
+      setCloudError(res.error || "Không gửi được email đặt lại mật khẩu.");
+      return false;
+    }
+    return true;
+  }, []);
+
+  const completePasswordRecoveryCloud = useCallback(
+    async (newPassword: string): Promise<boolean> => {
+      setCloudError(null);
+      const res = await supabaseService.updateUserPassword(newPassword);
+      if (!res.success) {
+        setCloudError(res.error || "Không thể cập nhật mật khẩu mới.");
+        return false;
+      }
+      setIsPasswordRecoveryMode(false);
+      if (typeof window !== "undefined") {
+        try {
+          const cleanUrl = window.location.pathname || "/";
+          window.history.replaceState({}, document.title, cleanUrl);
+        } catch {
+          // ignore history replace errors
+        }
+      }
+      return true;
+    },
+    []
+  );
 
   const refreshAccessProfile = useCallback(async () => {
     if (!isSupabaseConfigured || !cloudUser) return;
@@ -1543,7 +1748,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       setInteriorRedoStack([]);
       saveStoredDataV3(nextState);
 
-      ignoreRealtimeUntilRef.current = Date.now() + 3000;
+      suppressRealtimeTables(ALL_DATA_REALTIME_TABLES, 3000);
       await supabaseService.pushFullState(hh.id, nextState);
       clearOutboxQueue();
       setOutboxEntries([]);
@@ -1556,7 +1761,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsSyncing(false);
     }
-  }, [cloudUser]);
+  }, [cloudUser, ALL_DATA_REALTIME_TABLES, suppressRealtimeTables]);
 
   const restoreSkyOneFromServerSeed = useCallback(async (): Promise<{
     ok: boolean;
@@ -1591,11 +1796,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         ...seed.skyoneLoan,
         updatedAt: new Date().toISOString(),
       };
-      setSkyoneLoan(nextContract);
       const nextState: StoredAppStateV3 = {
         ...stateSnapshotRef.current,
         skyoneLoan: nextContract,
       };
+      stateSnapshotRef.current = nextState;
+      setSkyoneLoan(nextContract);
       if (cloudUser?.id) {
         setActiveStorageScope({
           userId: cloudUser.id,
@@ -1606,7 +1812,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
       const hh = householdRef.current;
       if (isSupabaseConfigured && hh) {
-        ignoreRealtimeUntilRef.current = Date.now() + 3000;
+        suppressRealtimeTables(["skyone_loans"], 3000);
         queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: nextContract });
         await flushOutboxQueue(hh.id);
         setLastSyncedAt(new Date());
@@ -1620,17 +1826,20 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsSyncing(false);
     }
-  }, [cloudUser?.id, flushOutboxQueue, queueCloudMutation]);
+  }, [cloudUser?.id, flushOutboxQueue, queueCloudMutation, suppressRealtimeTables]);
 
   const signOutCloud = useCallback(
     async (options?: { purgeLocalDeviceCache?: boolean }) => {
       const currentUserId = cloudUser?.id;
       const currentHouseholdId = householdRef.current?.id;
+      flushPendingInteriorCloudMutation();
       if (currentHouseholdId) {
         await flushOutboxQueue(currentHouseholdId).catch(() => false);
       }
       if (options?.purgeLocalDeviceCache) {
         purgeUserScopedStorage(currentUserId);
+        void clearAllSnagPhotos();
+        void clearAllCustomGlbBuffers();
       }
       clearLoginSessionSnooze(currentUserId);
       setSnoozedToastIds([]);
@@ -1642,10 +1851,29 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       setAccessProfileLoaded(false);
       setAccessRequests([]);
       setCloudError(null);
+      setIsPasswordRecoveryMode(false);
       await supabaseService.signOut();
     },
-    [cloudUser?.id, clearLocalFinanceMemory, flushOutboxQueue]
+    [
+      cloudUser?.id,
+      clearLocalFinanceMemory,
+      flushOutboxQueue,
+      flushPendingInteriorCloudMutation,
+    ]
   );
+
+  const cancelPasswordRecoveryCloud = useCallback(async () => {
+    setIsPasswordRecoveryMode(false);
+    if (typeof window !== "undefined") {
+      try {
+        const cleanUrl = window.location.pathname || "/";
+        window.history.replaceState({}, document.title, cleanUrl);
+      } catch {
+        // ignore history replace errors
+      }
+    }
+    await signOutCloud({ purgeLocalDeviceCache: false });
+  }, [signOutCloud]);
 
   const pushLocalStateToCloud = useCallback(async (): Promise<boolean> => {
     const hh = householdRef.current;
@@ -1653,7 +1881,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
     setIsSyncing(true);
     setCloudError(null);
-    ignoreRealtimeUntilRef.current = Date.now() + 3000;
+    suppressRealtimeTables(ALL_DATA_REALTIME_TABLES, 3000);
     try {
       await supabaseService.pushFullState(hh.id, stateSnapshotRef.current);
       clearOutboxQueue();
@@ -1667,7 +1895,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsSyncing(false);
     }
-  }, []);
+  }, [ALL_DATA_REALTIME_TABLES, suppressRealtimeTables]);
 
   const createCloudHousehold = useCallback(
     async (name: string, memberSlot: AuthMemberId): Promise<boolean> => {
@@ -1685,7 +1913,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           return false;
         }
         setActiveStorageScope({ userId: cloudUser.id, householdId: created.household.id });
-        ignoreRealtimeUntilRef.current = Date.now() + 3000;
+        suppressRealtimeTables(ALL_DATA_REALTIME_TABLES, 3000);
         await supabaseService.pushFullState(created.household.id, stateSnapshotRef.current);
         clearOutboxQueue();
         setOutboxEntries([]);
@@ -1706,7 +1934,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setIsSyncing(false);
       }
     },
-    [cloudUser]
+    [cloudUser, ALL_DATA_REALTIME_TABLES, suppressRealtimeTables]
   );
 
   const joinCloudHousehold = useCallback(
@@ -1801,10 +2029,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             setInteriorStudio(merged.interiorStudio);
             saveStoredDataV3(merged);
 
-            ignoreRealtimeUntilRef.current = Date.now() + 3000;
+            suppressRealtimeTables(ALL_DATA_REALTIME_TABLES, 3000);
             await supabaseService.pushFullState(joined.household.id, merged);
           } else {
-            ignoreRealtimeUntilRef.current = Date.now() + 3000;
+            suppressRealtimeTables(ALL_DATA_REALTIME_TABLES, 3000);
             await supabaseService.pushFullState(joined.household.id, stateSnapshotRef.current);
           }
         }
@@ -1821,7 +2049,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setIsSyncing(false);
       }
     },
-    [cloudUser]
+    [cloudUser, ALL_DATA_REALTIME_TABLES, suppressRealtimeTables]
   );
 
   const rotateHouseholdInviteCode = useCallback(async (): Promise<string | null> => {
@@ -1916,15 +2144,28 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    if (typeof window !== "undefined") {
+      const hasRecoveryHint =
+        /(?:^|[&#?])type=recovery(?:&|$)/i.test(window.location.hash) ||
+        new URLSearchParams(window.location.search).get("type") === "recovery";
+      if (hasRecoveryHint) {
+        setIsPasswordRecoveryMode(true);
+      }
+    }
+
     void supabaseService.getCurrentSessionUser().then((user) => {
       setCloudUser(user);
       setAuthInitialized(true);
     });
 
-    const unsubscribeAuth = supabaseService.onAuthChange((user) => {
+    const unsubscribeAuth = supabaseService.onAuthChange((user, event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setIsPasswordRecoveryMode(true);
+      }
       setCloudUser(user);
       setAuthInitialized(true);
       if (!user) {
+        setIsPasswordRecoveryMode(false);
         setActiveStorageScope(null);
         setCloudProfile(null);
         setHousehold(null);
@@ -1953,11 +2194,16 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     setAccessProfileLoaded(false);
 
     const bootstrapAccess = async () => {
-      await fetchWithCloudAuth("/api/admin/claim-status", { method: "POST" }).catch(() => null);
-      await supabaseService.claimInitialAdminIfEligible().catch(() => null);
-
-      const profile = await supabaseService.fetchMyProfile(cloudUser.id);
+      let profile = await supabaseService.fetchMyProfile(cloudUser.id);
       if (cancelled) return;
+
+      // Chỉ gọi claim admin khởi tạo khi chưa có hồ sơ hoặc tài khoản chưa được phê duyệt/admin
+      if (!profile || (profile.accessStatus !== "APPROVED" && !profile.isSystemAdmin)) {
+        await fetchWithCloudAuth("/api/admin/claim-status", { method: "POST" }).catch(() => null);
+        await supabaseService.claimInitialAdminIfEligible().catch(() => null);
+        profile = await supabaseService.fetchMyProfile(cloudUser.id);
+        if (cancelled) return;
+      }
 
       setCloudProfile(profile);
       setAccessProfileLoaded(true);
@@ -2048,22 +2294,29 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
     void bootstrapAccess();
 
+    const handleProfileSnapshot = (latestProfile: CloudProfile | null) => {
+      if (cancelled) return;
+      setCloudProfile(latestProfile);
+      if (!latestProfile || latestProfile.accessStatus !== "APPROVED") {
+        setHousehold(null);
+        setActiveStorageScope(null);
+        clearLocalFinanceMemory();
+      } else {
+        void supabaseService.fetchMyHousehold(cloudUser.id).then((hh) => {
+          if (cancelled) return;
+          setHousehold(hh);
+          setActiveStorageScope({ userId: cloudUser.id, householdId: hh?.id ?? null });
+        });
+      }
+    };
+
     const unsubscribeProfile = supabaseService.subscribeMyProfileChanges(
       cloudUser.id,
-      (latestProfile) => {
-        if (cancelled) return;
-        setCloudProfile(latestProfile);
-        if (!latestProfile || latestProfile.accessStatus !== "APPROVED") {
-          setHousehold(null);
-          setActiveStorageScope(null);
-          clearLocalFinanceMemory();
-        } else {
-          void supabaseService.fetchMyHousehold(cloudUser.id).then((hh) => {
-            if (cancelled) return;
-            setHousehold(hh);
-            setActiveStorageScope({ userId: cloudUser.id, householdId: hh?.id ?? null });
-          });
-        }
+      handleProfileSnapshot,
+      {
+        onReconnectRecover: () => {
+          void supabaseService.fetchMyProfile(cloudUser.id).then(handleProfileSnapshot);
+        },
       }
     );
 
@@ -2092,11 +2345,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     const unsubscribeRealtime = supabaseService.subscribeHouseholdRealtime(
       household.id,
       (changedTable) => {
-        if (
-          changedTable === "household_members" ||
-          changedTable === "households" ||
-          changedTable === "profiles"
-        ) {
+        if (changedTable === "household_members" || changedTable === "households") {
           void Promise.all([
             supabaseService.fetchMyHousehold(cloudUser.id),
             supabaseService.fetchMyProfile(cloudUser.id),
@@ -2113,7 +2362,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        if (Date.now() < ignoreRealtimeUntilRef.current) {
+        const ignoreUntil = ignoreRealtimeTableUntilRef.current.get(changedTable) ?? 0;
+        if (Date.now() < ignoreUntil) {
           return;
         }
 
@@ -2154,6 +2404,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             }
           })();
         }, 450);
+      },
+      {
+        onReconnectRecover: () => {
+          void syncWithCloud();
+        },
       }
     );
 
@@ -2432,24 +2687,42 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     setSkyoneAutoSyncedNotice(null);
   }, []);
 
-  // Tự động lưu vào LocalStorage phân vùng (CHỈ KHI authGateStage === "READY")
+  // Tự động lưu vào LocalStorage phân vùng (debounce 350ms + flush khi đóng/ẩn tab)
   useEffect(() => {
     if (!isLoaded || authGateStage !== "READY") return;
-    saveStoredDataV3({
-      categories,
-      accounts,
-      transactions,
-      budgets,
-      goals,
-      debts,
-      investments,
-      recurringRules,
-      savingsChallenges,
-      settings,
-      skyoneLoan,
-      goldPortfolio,
-      interiorStudio,
-    });
+    if (localSaveTimerRef.current !== null) {
+      window.clearTimeout(localSaveTimerRef.current);
+    }
+    localSaveTimerRef.current = window.setTimeout(() => {
+      localSaveTimerRef.current = null;
+      const ok = saveStoredDataV3({
+        categories,
+        accounts,
+        transactions,
+        budgets,
+        goals,
+        debts,
+        investments,
+        recurringRules,
+        savingsChallenges,
+        settings,
+        skyoneLoan,
+        goldPortfolio,
+        interiorStudio,
+      });
+      if (!ok) {
+        setCloudError(
+          "Bộ nhớ trình duyệt (localStorage) sắp đầy — không thể lưu đệm cục bộ mới nhất. Hãy xuất sao lưu hoặc dọn bớt dữ liệu cũ."
+        );
+      }
+    }, 350);
+
+    return () => {
+      if (localSaveTimerRef.current !== null) {
+        window.clearTimeout(localSaveTimerRef.current);
+        localSaveTimerRef.current = null;
+      }
+    };
   }, [
     authGateStage,
     categories,
@@ -2467,6 +2740,32 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     interiorStudio,
     isLoaded,
   ]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const flushOnLeave = () => {
+      if (isLoaded && authGateStage === "READY" && localSaveTimerRef.current !== null) {
+        window.clearTimeout(localSaveTimerRef.current);
+        localSaveTimerRef.current = null;
+        saveStoredDataV3(stateSnapshotRef.current);
+      }
+      flushPendingInteriorCloudMutation();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        flushOnLeave();
+      }
+    };
+    window.addEventListener("pagehide", flushOnLeave);
+    window.addEventListener("beforeunload", flushOnLeave);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flushOnLeave);
+      window.removeEventListener("beforeunload", flushOnLeave);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      flushOnLeave();
+    };
+  }, [isLoaded, authGateStage, flushPendingInteriorCloudMutation]);
 
   const availableMonths = useMemo(() => {
     const set = new Set<string>();
@@ -2849,10 +3148,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     (cat: Omit<Category, "id">): Category => {
       const newCat: Category = {
         ...cat,
-        id: `cat_${cat.type.toLowerCase()}_${Date.now()}`,
+        id: createEntityId(`cat_${cat.type.toLowerCase()}`),
         isDefault: false,
       };
-      setCategories((prev) => [...prev, newCat]);
+      const next = [...stateSnapshotRef.current.categories, newCat];
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, categories: next };
+      setCategories(next);
       queueCloudMutation({ type: "UPSERT_CATEGORY", payload: newCat });
       return newCat;
     },
@@ -2876,11 +3177,28 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   );
 
   const deleteCategory = useCallback(
-    (id: string) => {
-      const next = stateSnapshotRef.current.categories.filter((c) => c.id !== id);
-      stateSnapshotRef.current = { ...stateSnapshotRef.current, categories: next };
+    (id: string): { ok: boolean; error?: string } => {
+      const snap = stateSnapshotRef.current;
+      const linkedTxCount = snap.transactions.filter((tx) => tx.categoryId === id).length;
+      const linkedBudgetCount = snap.budgets.filter((b) => b.categoryId === id).length;
+      const linkedRuleCount = snap.recurringRules.filter((r) => r.categoryId === id).length;
+
+      if (linkedTxCount > 0 || linkedBudgetCount > 0 || linkedRuleCount > 0) {
+        const reasons: string[] = [];
+        if (linkedTxCount > 0) reasons.push(`${linkedTxCount} giao dịch`);
+        if (linkedBudgetCount > 0) reasons.push(`${linkedBudgetCount} ngân sách`);
+        if (linkedRuleCount > 0) reasons.push(`${linkedRuleCount} quy tắc định kỳ`);
+        return {
+          ok: false,
+          error: `Không thể xóa danh mục vì còn ${reasons.join(", ")} đang liên kết. Vui lòng ẩn danh mục thay vì xóa để bảo toàn lịch sử báo cáo.`,
+        };
+      }
+
+      const next = snap.categories.filter((c) => c.id !== id);
+      stateSnapshotRef.current = { ...snap, categories: next };
       setCategories(next);
       queueCloudMutation({ type: "DELETE_CATEGORY", id });
+      return { ok: true };
     },
     [queueCloudMutation]
   );
@@ -2936,9 +3254,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         updatedAt: now,
       };
 
+      const prevAccounts = stateSnapshotRef.current.accounts;
       const nextTransactions = [newTx, ...stateSnapshotRef.current.transactions];
       const recalcAccounts = recalculateAccountBalances(
-        stateSnapshotRef.current.accounts,
+        prevAccounts,
         nextTransactions
       );
       stateSnapshotRef.current = {
@@ -2950,11 +3269,14 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       setAccounts(recalcAccounts);
 
       queueCloudMutation({ type: "UPSERT_TRANSACTION", payload: newTx });
-      queueCloudMutation({ type: "UPSERT_ACCOUNTS_BATCH", payload: recalcAccounts });
+      queueAffectedAccountsMutation(prevAccounts, recalcAccounts, [
+        newTx.accountId,
+        newTx.toAccountId,
+      ]);
 
       return newTx;
     },
-    [queueCloudMutation]
+    [queueCloudMutation, queueAffectedAccountsMutation]
   );
 
   const addTransactionsBatch = useCallback(
@@ -2977,9 +3299,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         updatedAt: now,
       }));
 
+      const prevAccounts = stateSnapshotRef.current.accounts;
       const nextTransactions = [...created, ...stateSnapshotRef.current.transactions];
       const recalcAccounts = recalculateAccountBalances(
-        stateSnapshotRef.current.accounts,
+        prevAccounts,
         nextTransactions
       );
       stateSnapshotRef.current = {
@@ -2991,18 +3314,24 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       setAccounts(recalcAccounts);
 
       queueCloudMutation({ type: "UPSERT_TRANSACTIONS_BATCH", payload: created });
-      queueCloudMutation({ type: "UPSERT_ACCOUNTS_BATCH", payload: recalcAccounts });
+      queueAffectedAccountsMutation(
+        prevAccounts,
+        recalcAccounts,
+        created.flatMap((t) => [t.accountId, t.toAccountId])
+      );
 
       return created;
     },
-    [queueCloudMutation]
+    [queueCloudMutation, queueAffectedAccountsMutation]
   );
 
   const updateTransaction = useCallback(
     (id: string, input: Partial<TransactionInput>) => {
+      let oldTx: Transaction | undefined;
       let updatedTx: Transaction | undefined;
       const nextTransactions = stateSnapshotRef.current.transactions.map((tx) => {
         if (tx.id !== id) return tx;
+        oldTx = tx;
         updatedTx = {
           ...tx,
           amount: input.amount !== undefined ? Math.abs(input.amount) : tx.amount,
@@ -3021,8 +3350,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       });
       if (!updatedTx) return;
 
+      const prevAccounts = stateSnapshotRef.current.accounts;
       const recalcAccounts = recalculateAccountBalances(
-        stateSnapshotRef.current.accounts,
+        prevAccounts,
         nextTransactions
       );
       stateSnapshotRef.current = {
@@ -3034,16 +3364,23 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       setAccounts(recalcAccounts);
 
       queueCloudMutation({ type: "UPSERT_TRANSACTION", payload: updatedTx });
-      queueCloudMutation({ type: "UPSERT_ACCOUNTS_BATCH", payload: recalcAccounts });
+      queueAffectedAccountsMutation(prevAccounts, recalcAccounts, [
+        oldTx?.accountId,
+        oldTx?.toAccountId,
+        updatedTx.accountId,
+        updatedTx.toAccountId,
+      ]);
     },
-    [queueCloudMutation]
+    [queueCloudMutation, queueAffectedAccountsMutation]
   );
 
   const deleteTransaction = useCallback(
     (id: string) => {
+      const targetTx = stateSnapshotRef.current.transactions.find((tx) => tx.id === id);
+      const prevAccounts = stateSnapshotRef.current.accounts;
       const nextTransactions = stateSnapshotRef.current.transactions.filter((tx) => tx.id !== id);
       const recalcAccounts = recalculateAccountBalances(
-        stateSnapshotRef.current.accounts,
+        prevAccounts,
         nextTransactions
       );
       stateSnapshotRef.current = {
@@ -3055,20 +3392,25 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       setAccounts(recalcAccounts);
 
       queueCloudMutation({ type: "DELETE_TRANSACTION", id });
-      queueCloudMutation({ type: "UPSERT_ACCOUNTS_BATCH", payload: recalcAccounts });
+      queueAffectedAccountsMutation(prevAccounts, recalcAccounts, [
+        targetTx?.accountId,
+        targetTx?.toAccountId,
+      ]);
     },
-    [queueCloudMutation]
+    [queueCloudMutation, queueAffectedAccountsMutation]
   );
 
   const deleteTransactionsBatch = useCallback(
     (ids: string[]) => {
       if (ids.length === 0) return;
       const idSet = new Set(ids);
+      const prevAccounts = stateSnapshotRef.current.accounts;
+      const deletedTxs = stateSnapshotRef.current.transactions.filter((tx) => idSet.has(tx.id));
       const nextTransactions = stateSnapshotRef.current.transactions.filter(
         (tx) => !idSet.has(tx.id)
       );
       const recalcAccounts = recalculateAccountBalances(
-        stateSnapshotRef.current.accounts,
+        prevAccounts,
         nextTransactions
       );
       stateSnapshotRef.current = {
@@ -3080,7 +3422,49 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       setAccounts(recalcAccounts);
 
       queueCloudMutation({ type: "DELETE_TRANSACTIONS_BATCH", ids });
-      queueCloudMutation({ type: "UPSERT_ACCOUNTS_BATCH", payload: recalcAccounts });
+      queueAffectedAccountsMutation(
+        prevAccounts,
+        recalcAccounts,
+        deletedTxs.flatMap((t) => [t.accountId, t.toAccountId])
+      );
+    },
+    [queueCloudMutation, queueAffectedAccountsMutation]
+  );
+
+  const updateTransactionsBatch = useCallback(
+    (
+      ids: string[],
+      patch: Partial<Pick<Transaction, "categoryId" | "memberId" | "scope">>
+    ): number => {
+      if (ids.length === 0) return 0;
+      const idSet = new Set(ids);
+      const nowIso = new Date().toISOString();
+      const updatedTxs: Transaction[] = [];
+
+      const nextTransactions = stateSnapshotRef.current.transactions.map((tx) => {
+        if (!idSet.has(tx.id)) return tx;
+        const nextTx: Transaction = {
+          ...tx,
+          ...(patch.memberId !== undefined ? { memberId: patch.memberId } : {}),
+          ...(patch.scope !== undefined ? { scope: patch.scope } : {}),
+          ...(patch.categoryId !== undefined && tx.type !== "TRANSFER"
+            ? { categoryId: patch.categoryId }
+            : {}),
+          updatedAt: nowIso,
+        };
+        updatedTxs.push(nextTx);
+        return nextTx;
+      });
+
+      if (updatedTxs.length === 0) return 0;
+
+      stateSnapshotRef.current = {
+        ...stateSnapshotRef.current,
+        transactions: nextTransactions,
+      };
+      setTransactions(nextTransactions);
+      queueCloudMutation({ type: "UPSERT_TRANSACTIONS_BATCH", payload: updatedTxs });
+      return updatedTxs.length;
     },
     [queueCloudMutation]
   );
@@ -3088,7 +3472,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   // Quản lý Tài khoản (Ví)
   const addAccount = useCallback(
     (acc: Omit<Account, "id" | "currentBalance">) => {
-      const newId = `acc_${Date.now()}`;
+      const newId = createEntityId("acc");
       const newAccount: Account = {
         ...acc,
         id: newId,
@@ -3372,7 +3756,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   // Nợ & Đầu tư
   const addDebt = useCallback(
     (debt: Omit<DebtItem, "id">) => {
-      const newDebt: DebtItem = { ...debt, id: `debt_${Date.now()}` };
+      const newDebt: DebtItem = { ...debt, id: createEntityId("debt") };
       const nextDebts = [...stateSnapshotRef.current.debts, newDebt];
       stateSnapshotRef.current = { ...stateSnapshotRef.current, debts: nextDebts };
       setDebts(nextDebts);
@@ -3450,7 +3834,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const addInvestment = useCallback(
     (inv: Omit<InvestmentItem, "id">) => {
-      const newInv: InvestmentItem = { ...inv, id: `inv_${Date.now()}` };
+      const newInv: InvestmentItem = { ...inv, id: createEntityId("inv") };
       const nextInvestments = [...stateSnapshotRef.current.investments, newInv];
       stateSnapshotRef.current = { ...stateSnapshotRef.current, investments: nextInvestments };
       setInvestments(nextInvestments);
@@ -3488,7 +3872,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   // Giao dịch Định kỳ (Recurring Rules)
   const addRecurringRule = useCallback(
     (rule: Omit<RecurringRule, "id">) => {
-      const newRule: RecurringRule = { ...rule, id: `rec_${Date.now()}` };
+      const newRule: RecurringRule = { ...rule, id: createEntityId("rec") };
       const nextRules = [...stateSnapshotRef.current.recurringRules, newRule];
       stateSnapshotRef.current = { ...stateSnapshotRef.current, recurringRules: nextRules };
       setRecurringRules(nextRules);
@@ -3534,7 +3918,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       const month =
         targetMonth ||
         (selectedMonth !== "ALL" ? selectedMonth : getCurrentMonthKey());
-      const safeDay = Math.min(28, Math.max(1, rule.dayOfMonth));
+      const safeDay = Math.min(getDaysInMonth(month), Math.max(1, rule.dayOfMonth));
       const txDate = `${month}-${String(safeDay).padStart(2, "0")}`;
 
       const created = addTransaction({
@@ -3578,7 +3962,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       if (pending.length === 0) return 0;
 
       const batchInputs: TransactionInput[] = pending.map((rule) => {
-        const safeDay = Math.min(28, Math.max(1, rule.dayOfMonth));
+        const safeDay = Math.min(getDaysInMonth(month), Math.max(1, rule.dayOfMonth));
         return {
           amount: rule.amount,
           date: `${month}-${String(safeDay).padStart(2, "0")}`,
@@ -3960,7 +4344,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         prepayments: [
           ...prev.prepayments,
           {
-            id: `prepay_${Date.now()}`,
+            id: createEntityId("prepay"),
             date: input.date,
             afterPeriod: sim.appliedAfterPeriod,
             amount: appliedAmount,
@@ -4038,7 +4422,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           ...prev.rateAdjustments,
           {
             ...adj,
-            id: `rate_adj_${Date.now()}`,
+            id: createEntityId("rate_adj"),
           },
         ].sort((a, b) => a.effectiveFromPeriod - b.effectiveFromPeriod),
         updatedAt: new Date().toISOString(),
@@ -4246,7 +4630,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     ): RecurringRule => {
       const currentMonth = getCurrentMonthKey();
       const newRule: RecurringRule = {
-        id: `rec_${Date.now()}`,
+        id: createEntityId("rec"),
         name: suggestion.suggestedName,
         amount: suggestion.amount,
         type: suggestion.type,
@@ -4262,7 +4646,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           : undefined,
         note: `Tạo từ lịch sử (${suggestion.confidenceLabel})`,
       };
-      setRecurringRules((prev) => [...prev, newRule]);
+      const nextRules = [...stateSnapshotRef.current.recurringRules, newRule];
+      stateSnapshotRef.current = { ...stateSnapshotRef.current, recurringRules: nextRules };
+      setRecurringRules(nextRules);
       queueCloudMutation({ type: "UPSERT_RECURRING_RULE", payload: newRule });
       return newRule;
     },
@@ -4378,6 +4764,51 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [updateGoldPortfolioState]
   );
 
+  const bulkUpdateGoldLots = useCallback(
+    (
+      ids: string[],
+      patch: Partial<Pick<GoldLot, "storageLocation">>
+    ): number => {
+      if (ids.length === 0) return 0;
+      const idSet = new Set(ids);
+      const nowIso = new Date().toISOString();
+      let updatedCount = 0;
+      updateGoldPortfolioState((prev) => ({
+        ...prev,
+        lots: prev.lots.map((l) => {
+          if (!idSet.has(l.id)) return l;
+          updatedCount += 1;
+          return { ...l, ...patch, updatedAt: nowIso };
+        }),
+      }));
+      return updatedCount;
+    },
+    [updateGoldPortfolioState]
+  );
+
+  const bulkDeleteGoldLots = useCallback(
+    (ids: string[]): number => {
+      if (ids.length === 0) return 0;
+      const idSet = new Set(ids);
+      let deletedCount = 0;
+      updateGoldPortfolioState((prev) => {
+        const nextLots = prev.lots.filter((l) => {
+          if (idSet.has(l.id)) {
+            deletedCount += 1;
+            return false;
+          }
+          return true;
+        });
+        return {
+          ...prev,
+          lots: nextLots,
+        };
+      });
+      return deletedCount;
+    },
+    [updateGoldPortfolioState]
+  );
+
   const recordGoldSale = useCallback(
     (input: {
       saleDate: string;
@@ -4428,7 +4859,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       }
 
       const saleEvent: GoldSaleEvent = {
-        id: `gold_sale_${Date.now()}`,
+        id: createEntityId("gold_sale"),
         saleDate: input.saleDate,
         category: input.category,
         allocationMode: input.mode,
@@ -4839,6 +5270,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const resetGoldPortfolio = useCallback(() => {
     const fresh = createDefaultGoldPortfolio();
+    stateSnapshotRef.current = { ...stateSnapshotRef.current, goldPortfolio: fresh };
     setGoldPortfolio(fresh);
     queueCloudMutation({ type: "UPSERT_GOLD_PORTFOLIO", payload: fresh });
   }, [queueCloudMutation]);
@@ -4846,11 +5278,32 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   // =========================================================================
   // SKYONE 3D INTERIOR STUDIO ACTIONS (WITH UNDO / REDO)
   // =========================================================================
+  const cleanupUnusedGlbIds = useCallback(
+    (candidateIds: Array<string | undefined>, remainingScenarios: InteriorDesignScenario[]) => {
+      const uniqueCandidates = Array.from(
+        new Set(candidateIds.filter((id): id is string => Boolean(id)))
+      );
+      if (uniqueCandidates.length === 0) return;
+      const stillReferenced = new Set<string>();
+      for (const sc of remainingScenarios) {
+        for (const item of sc.items) {
+          if (item.customGlbId) stillReferenced.add(item.customGlbId);
+        }
+      }
+      for (const glbId of uniqueCandidates) {
+        if (!stillReferenced.has(glbId)) {
+          void deleteCustomGlbBuffer(glbId);
+        }
+      }
+    },
+    []
+  );
+
   const updateInteriorState = useCallback(
     (
       updater: (prev: InteriorStudioState) => InteriorStudioState,
-      options?: { skipUndoHistory?: boolean }
-    ) => {
+      options?: { skipUndoHistory?: boolean; debounceCloudMs?: number }
+    ): InteriorStudioState => {
       const prev = stateSnapshotRef.current.interiorStudio;
       if (!options?.skipUndoHistory) {
         const nextUndo = [...interiorUndoStackRef.current.slice(-24), prev];
@@ -4865,7 +5318,30 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       };
       stateSnapshotRef.current = { ...stateSnapshotRef.current, interiorStudio: next };
       setInteriorStudio(next);
-      queueCloudMutation({ type: "UPSERT_INTERIOR_STUDIO", payload: next });
+
+      const debounceMs = options?.debounceCloudMs ?? 0;
+      if (debounceMs > 0 && typeof window !== "undefined") {
+        pendingInteriorCloudStateRef.current = next;
+        if (interiorCloudDebounceRef.current !== null) {
+          window.clearTimeout(interiorCloudDebounceRef.current);
+        }
+        interiorCloudDebounceRef.current = window.setTimeout(() => {
+          interiorCloudDebounceRef.current = null;
+          const latestPending = pendingInteriorCloudStateRef.current;
+          pendingInteriorCloudStateRef.current = null;
+          if (latestPending) {
+            queueCloudMutation({ type: "UPSERT_INTERIOR_STUDIO", payload: latestPending });
+          }
+        }, debounceMs);
+      } else {
+        if (interiorCloudDebounceRef.current !== null && typeof window !== "undefined") {
+          window.clearTimeout(interiorCloudDebounceRef.current);
+          interiorCloudDebounceRef.current = null;
+        }
+        pendingInteriorCloudStateRef.current = null;
+        queueCloudMutation({ type: "UPSERT_INTERIOR_STUDIO", payload: next });
+      }
+      return next;
     },
     [queueCloudMutation]
   );
@@ -4919,7 +5395,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       const nextCode = String.fromCharCode(65 + interiorStudio.scenarios.length);
       const clone: InteriorDesignScenario = {
         ...source,
-        id: `scenario_${Date.now()}`,
+        id: createEntityId("scenario"),
         code: nextCode,
         name: newName?.trim() || `${source.name} (Bản sao)`,
         shortLabel: `Phương án ${nextCode}`,
@@ -4962,7 +5438,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       if (interiorStudio.scenarios.length <= 1) return false;
       const target = interiorStudio.scenarios.find((s) => s.id === scenarioId);
       if (!target || target.isLockedBaseline) return false;
-      updateInteriorState((prev) => {
+      const candidateGlbIds = target.items.map((it) => it.customGlbId);
+      const nextState = updateInteriorState((prev) => {
         if (prev.scenarios.length <= 1) return prev;
         const remaining = prev.scenarios.filter((s) => s.id !== scenarioId);
         const nextActiveId =
@@ -4973,9 +5450,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           scenarios: remaining,
         };
       });
+      cleanupUnusedGlbIds(candidateGlbIds, nextState.scenarios);
       return true;
     },
-    [interiorStudio.scenarios, updateInteriorState]
+    [interiorStudio.scenarios, updateInteriorState, cleanupUnusedGlbIds]
   );
 
   const toggleInteriorScenarioBaselineLock = useCallback(
@@ -5090,7 +5568,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
               : sc
           ),
         }),
-        options
+        {
+          ...options,
+          debounceCloudMs: options?.skipUndoHistory ? 800 : 0,
+        }
       );
     },
     [updateInteriorState]
@@ -5120,7 +5601,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const deleteInteriorFurnitureItem = useCallback(
     (id: string) => {
-      updateInteriorState((prev) => ({
+      const activeScenario = stateSnapshotRef.current.interiorStudio.scenarios.find(
+        (sc) => sc.id === stateSnapshotRef.current.interiorStudio.activeScenarioId
+      );
+      const removedItem = activeScenario?.items.find((it) => it.id === id);
+      const nextState = updateInteriorState((prev) => ({
         ...prev,
         scenarios: prev.scenarios.map((sc) =>
           sc.id === prev.activeScenarioId
@@ -5132,8 +5617,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             : sc
         ),
       }));
+      if (removedItem?.customGlbId) {
+        cleanupUnusedGlbIds([removedItem.customGlbId], nextState.scenarios);
+      }
     },
-    [updateInteriorState]
+    [updateInteriorState, cleanupUnusedGlbIds]
   );
 
   const addInteriorExtraBoqItem = useCallback(
@@ -5246,6 +5734,83 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       }
     },
     [updateInteriorFurnitureItem, updateInteriorExtraBoqItem]
+  );
+
+  const bulkUpdateBoqItems = useCallback(
+    (
+      items: Array<{ origin: "3D_ITEM" | "EXTRA_LINE"; id: string }>,
+      patch: {
+        procurementStatus?: InteriorProcurementStatus;
+        executionPhase?: InteriorExecutionPhase;
+      }
+    ): number => {
+      if (items.length === 0) return 0;
+      const furnitureIds = new Set(
+        items.filter((i) => i.origin === "3D_ITEM").map((i) => i.id)
+      );
+      const extraIds = new Set(
+        items.filter((i) => i.origin === "EXTRA_LINE").map((i) => i.id)
+      );
+      let updatedCount = 0;
+
+      updateInteriorState((prev) => ({
+        ...prev,
+        scenarios: prev.scenarios.map((sc) => {
+          if (sc.id !== prev.activeScenarioId) return sc;
+          const nextItems = sc.items.map((it) => {
+            if (!furnitureIds.has(it.id) || it.source === "DEVELOPER_INCLUDED") {
+              return it;
+            }
+            updatedCount += 1;
+            return { ...it, ...patch };
+          });
+          const nextExtras = sc.extraBoqItems.map((ex) => {
+            if (!extraIds.has(ex.id) || ex.source === "DEVELOPER_INCLUDED") {
+              return ex;
+            }
+            updatedCount += 1;
+            return { ...ex, ...patch };
+          });
+          return {
+            ...sc,
+            items: nextItems,
+            extraBoqItems: nextExtras,
+            updatedAt: new Date().toISOString(),
+          };
+        }),
+      }));
+
+      return updatedCount;
+    },
+    [updateInteriorState]
+  );
+
+  const bulkDeleteExtraBoqItems = useCallback(
+    (ids: string[]): number => {
+      if (ids.length === 0) return 0;
+      const idSet = new Set(ids);
+      let deletedCount = 0;
+      updateInteriorState((prev) => ({
+        ...prev,
+        scenarios: prev.scenarios.map((sc) => {
+          if (sc.id !== prev.activeScenarioId || sc.isLockedBaseline) return sc;
+          const nextExtras = sc.extraBoqItems.filter((ex) => {
+            if (idSet.has(ex.id)) {
+              deletedCount += 1;
+              return false;
+            }
+            return true;
+          });
+          return {
+            ...sc,
+            extraBoqItems: nextExtras,
+            updatedAt: new Date().toISOString(),
+          };
+        }),
+      }));
+      return deletedCount;
+    },
+    [updateInteriorState]
   );
 
   const recordBoqPaymentToFinance = useCallback(
@@ -5498,7 +6063,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             };
           }),
         }),
-        options
+        {
+          ...options,
+          debounceCloudMs: options?.skipUndoHistory ? 800 : 0,
+        }
       );
     },
     [updateInteriorState]
@@ -5629,7 +6197,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             };
           }),
         }),
-        { skipUndoHistory: true }
+        { skipUndoHistory: true, debounceCloudMs: 900 }
       );
     },
     [updateInteriorState]
@@ -5647,7 +6215,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
               : sc
           ),
         }),
-        { skipUndoHistory: true }
+        { skipUndoHistory: true, debounceCloudMs: 900 }
       );
     },
     [updateInteriorState]
@@ -5717,7 +6285,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             it.id === id ? { ...it, note, updatedAt: nowIso } : it
           ),
         }),
-        { skipUndoHistory: true }
+        { skipUndoHistory: true, debounceCloudMs: 900 }
       );
     },
     [updateInteriorState]
@@ -5836,7 +6404,16 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   );
 
   const resetInteriorStudio = useCallback(() => {
+    const previousScenarios = stateSnapshotRef.current.interiorStudio.scenarios;
+    const candidateGlbIds = previousScenarios.flatMap((sc) =>
+      sc.items.map((it) => it.customGlbId)
+    );
     const fresh = createDefaultInteriorStudio();
+    if (interiorCloudDebounceRef.current !== null && typeof window !== "undefined") {
+      window.clearTimeout(interiorCloudDebounceRef.current);
+      interiorCloudDebounceRef.current = null;
+    }
+    pendingInteriorCloudStateRef.current = null;
     interiorUndoStackRef.current = [];
     interiorRedoStackRef.current = [];
     stateSnapshotRef.current = { ...stateSnapshotRef.current, interiorStudio: fresh };
@@ -5844,7 +6421,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     setInteriorRedoStack([]);
     setInteriorStudio(fresh);
     queueCloudMutation({ type: "UPSERT_INTERIOR_STUDIO", payload: fresh });
-  }, [queueCloudMutation]);
+    cleanupUnusedGlbIds(candidateGlbIds, fresh.scenarios);
+  }, [queueCloudMutation, cleanupUnusedGlbIds]);
 
   const resetToMockData = useCallback(() => {
     const empty = createEmptyAppState();
@@ -5871,12 +6449,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     setIsAppLocked(false);
 
     if (isSupabaseConfigured && householdRef.current) {
-      ignoreRealtimeUntilRef.current = Date.now() + 3000;
+      suppressRealtimeTables(ALL_DATA_REALTIME_TABLES, 3000);
       void supabaseService.pushFullState(householdRef.current.id, empty).catch((err) => {
         setCloudError(err instanceof Error ? err.message : "Không thể đồng bộ dữ liệu lên Cloud.");
       });
     }
-  }, []);
+  }, [ALL_DATA_REALTIME_TABLES, suppressRealtimeTables]);
 
   const exportBackup = useCallback(() => {
     exportDataToJsonV3({
@@ -5948,7 +6526,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         saveStoredDataV3(res.data);
 
         if (isSupabaseConfigured && householdRef.current) {
-          ignoreRealtimeUntilRef.current = Date.now() + 3000;
+          suppressRealtimeTables(ALL_DATA_REALTIME_TABLES, 3000);
           void supabaseService.pushFullState(householdRef.current.id, res.data).catch((err) => {
             setCloudError(err instanceof Error ? err.message : "Không thể đồng bộ bản sao lưu lên Cloud.");
           });
@@ -5958,7 +6536,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       }
       return { success: false, error: res.error || "Nhập file thất bại" };
     },
-    []
+    [ALL_DATA_REALTIME_TABLES, suppressRealtimeTables]
   );
 
   const getSyncBundleJson = useCallback(() => {
@@ -6073,7 +6651,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       saveStoredDataV3(nextState);
 
       if (isSupabaseConfigured && householdRef.current) {
-        ignoreRealtimeUntilRef.current = Date.now() + 3000;
+        suppressRealtimeTables(ALL_DATA_REALTIME_TABLES, 3000);
         void supabaseService.pushFullState(householdRef.current.id, nextState).catch((err) => {
           setCloudError(err instanceof Error ? err.message : "Không thể đồng bộ gói dữ liệu lên Cloud.");
         });
@@ -6146,7 +6724,15 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     const goldMetrics = goldPortfolio.includeInNetWorth
       ? computeGoldPortfolioMetrics(goldPortfolio)
       : null;
-    const goldBidValuation = goldMetrics ? goldMetrics.totalLiquidationValueBid : 0;
+    const goldBidValuation = !goldMetrics
+      ? 0
+      : activePerspective === "HUSBAND"
+        ? goldMetrics.byMember.HUSBAND.liquidationValue +
+          goldMetrics.byMember.SHARED.liquidationValue
+        : activePerspective === "WIFE"
+          ? goldMetrics.byMember.WIFE.liquidationValue +
+            goldMetrics.byMember.SHARED.liquidationValue
+          : goldMetrics.totalLiquidationValueBid;
     const hasGoldVaultHoldings = Boolean(goldMetrics && goldMetrics.totalRemainingChi > 0.0001);
 
     const totalInvested =
@@ -6159,7 +6745,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           return true;
         })
         .reduce((sum, i) => sum + (i.currentValue ?? i.amount), 0) +
-      (activePerspective === "ALL" ? goldBidValuation : 0);
+      goldBidValuation;
 
     const netWorth = currentBalance + totalInvested - totalDebt - totalCreditDebt;
 
@@ -6929,6 +7515,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     resendSignupConfirmationCloud,
     updateCloudProfile,
     sendMagicLinkCloud,
+    isPasswordRecoveryMode,
+    requestPasswordResetCloud,
+    completePasswordRecoveryCloud,
+    cancelPasswordRecoveryCloud,
     signOutCloud,
     createCloudHousehold,
     joinCloudHousehold,
@@ -6987,6 +7577,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     addTransaction,
     addTransactionsBatch,
     updateTransaction,
+    updateTransactionsBatch,
     deleteTransaction,
     deleteTransactionsBatch,
     addAccount,
@@ -7039,6 +7630,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     addGoldLot,
     updateGoldLot,
     deleteGoldLot,
+    bulkUpdateGoldLots,
+    bulkDeleteGoldLots,
     recordGoldSale,
     recordBatchGoldSale,
     undoGoldSale,
@@ -7072,6 +7665,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     deleteInteriorExtraBoqItem,
     showAllHiddenInteriorItems,
     updateBoqItemStatus,
+    bulkUpdateBoqItems,
+    bulkDeleteExtraBoqItems,
     recordBoqPaymentToFinance,
     deleteBoqPaymentRecord,
     applyInteriorStylePaletteToAllFurniture,

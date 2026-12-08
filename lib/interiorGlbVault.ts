@@ -23,8 +23,21 @@ export interface StoredGlbRecord {
   createdAt: string;
 }
 
+const MAX_MEMORY_GLB_ENTRIES = 8;
 const memoryCache = new Map<string, ArrayBuffer>();
 let activeCloudHouseholdId: string | null = null;
+
+function setMemoryGlbCache(id: string, buffer: ArrayBuffer): void {
+  if (memoryCache.has(id)) {
+    memoryCache.delete(id);
+  }
+  memoryCache.set(id, buffer);
+  while (memoryCache.size > MAX_MEMORY_GLB_ENTRIES) {
+    const oldest = memoryCache.keys().next().value;
+    if (oldest === undefined) break;
+    memoryCache.delete(oldest);
+  }
+}
 
 export function configureGlbCloudHousehold(householdId: string | null): void {
   activeCloudHouseholdId = householdId && /^[0-9a-fA-F-]{36}$/.test(householdId) ? householdId : null;
@@ -78,7 +91,7 @@ function openVaultDb(): Promise<IDBDatabase | null> {
 }
 
 async function persistGlbLocally(record: StoredGlbRecord): Promise<void> {
-  memoryCache.set(record.id, record.buffer.slice(0));
+  setMemoryGlbCache(record.id, record.buffer.slice(0));
   const db = await openVaultDb();
   if (!db) return;
 
@@ -244,7 +257,10 @@ export async function saveCustomGlbFile(file: File): Promise<{
 export async function loadCustomGlbBuffer(id: string): Promise<ArrayBuffer | null> {
   if (!id) return null;
   const cached = memoryCache.get(id);
-  if (cached) return cached.slice(0);
+  if (cached && cached.byteLength > 0) {
+    setMemoryGlbCache(id, cached);
+    return cached;
+  }
 
   const db = await openVaultDb();
   if (db) {
@@ -257,8 +273,8 @@ export async function loadCustomGlbBuffer(id: string): Promise<ArrayBuffer | nul
           req.onsuccess = () => {
             const rec = req.result as StoredGlbRecord | undefined;
             if (rec?.buffer) {
-              memoryCache.set(id, rec.buffer.slice(0));
-              resolve(rec.buffer.slice(0));
+              setMemoryGlbCache(id, rec.buffer);
+              resolve(rec.buffer);
             } else {
               resolve(null);
             }
@@ -325,6 +341,31 @@ export async function deleteCustomGlbBuffer(id: string): Promise<void> {
         () => client.storage.from(MEDIA_BUCKET).remove(paths),
         { extractError: (r) => r.error }
       ).catch(() => undefined);
+    }
+  }
+}
+
+export async function clearAllCustomGlbBuffers(): Promise<void> {
+  memoryCache.clear();
+  const db = await openVaultDb();
+  if (!db) return;
+  try {
+    await new Promise<void>((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  } finally {
+    try {
+      db.close();
+    } catch {
+      // ignore close errors
     }
   }
 }

@@ -221,7 +221,16 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 ### 4.3. Shared, Auth, Shell & Common Components (`components/`)
 | Tệp mã nguồn | Trách nhiệm chính | Trạng thái |
 | :--- | :--- | :--- |
-| `components/auth/CloudGateScreen.tsx` | Cổng đăng nhập Cloud-First Zero-Exposure kèm Multi-Email Quick Chooser & cảnh báo phê duyệt | **STABLE** |
+| `components/auth/CloudGateScreen.tsx` | Cổng đăng nhập Cloud-First Zero-Exposure kèm 10 artwork kiến trúc luân phiên, 20 trích dẫn & đồng bộ tiêu đề di động | **STABLE** |
+| `src/assets/images/homemoni_login_sanctuary_1796691569926.jpg` | Artwork 3:4 phòng khách tổ ấm tông tối ánh đèn vàng ấm cho màn hình đăng nhập | **STABLE** |
+| `src/assets/images/homemoni_login_atrium_1796691570193.jpg` | Artwork 3:4 kiến trúc nhà ở hiện đại lúc chạng vạng cho màn hình đăng nhập | **STABLE** |
+| `src/assets/images/homemoni_login_pavilion_1796691569971.jpg` | Artwork 3:4 vòm đá tối giản và ngưỡng đồng ánh vàng cho màn hình đăng nhập | **STABLE** |
+| `src/assets/images/homemoni_login_courtyard_1796717331810.jpg` | Artwork 3:4 sân vườn biệt thự đá trầm ánh đèn lồng vàng ấm lúc chạng vạng | **STABLE** |
+| `src/assets/images/homemoni_login_library_1796717333966.jpg` | Artwork 3:4 phòng làm việc gỗ óc chó ánh đèn đồng ấm áp | **STABLE** |
+| `src/assets/images/homemoni_login_balcony_1796717332390.jpg` | Artwork 3:4 hiên ban công căn hộ về đêm với đèn lồng gỗ và rèm sáng ấm | **STABLE** |
+| `src/assets/images/homemoni_login_staircase_1796717332362.jpg` | Artwork 3:4 cầu thang xoắn đá trầm với dải đèn tay vịn hổ phách | **STABLE** |
+| `src/assets/images/homemoni_login_hearth_1796717334149.jpg` | Artwork 3:4 góc phòng khách với lò sưởi ánh lửa ấm trên nền đá đen | **STABLE** |
+| `src/assets/images/homemoni_login_conservatory_1796717334239.jpg` | Artwork 3:4 bàn ăn vách kính lúc đêm dưới ánh đèn cầu thủy tinh ấm | **STABLE** |
 | `components/auth/PendingApprovalView.tsx` | Màn hình chờ Quản trị viên phê duyệt / từ chối / tạm khóa tài khoản trước khi vào Tổ ấm | **STABLE** |
 | `components/auth/CloudAuthForm.tsx` | Form đăng nhập/đăng ký Cloud Supabase tái sử dụng | **STABLE** |
 | `components/auth/CloudAuthModal.tsx` | Modal xác thực/quản lý tài khoản Cloud | **STABLE** |
@@ -246,8 +255,14 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/common/table/SortableHeaderCell.tsx` | Tiêu đề cột bảng có sắp xếp, `aria-sort`, khớp căn lề & nhãn đơn vị | **STABLE** |
 | `components/common/table/ColumnVisibilityMenu.tsx` | Popover ẩn/hiện cột dữ liệu kèm nút khôi phục mặc định | **STABLE** |
 | `components/common/table/TableStickyFooter.tsx` | Chân bảng dính (`sticky bottom-0`) cho hàng tổng hợp tài chính | **STABLE** |
+| `components/common/table/InlineEditableCell.tsx` | Ô nhập liệu tại chỗ kèm nháp, `Enter/Tab/Esc`, nút xác nhận `✓ / ✕` và trạng thái flash sau khi lưu | **STABLE** |
+| `components/common/table/useSavedCellFlash.ts` | Hook quản lý hiệu ứng flash xanh + icon `✓` tạm thời theo khóa ô/dòng sau khi lưu | **STABLE** |
+| `components/common/table/useRowSelection.ts` | Hook & helper thuần túy chọn đa dòng hỗ trợ `Shift+Click` dải liên tiếp, chọn tất cả & cross-page | **STABLE** |
+| `components/common/table/SelectionCheckboxCell.tsx` | Ô checkbox đầu bảng (`indeterminate` tự động) & ô checkbox từng dòng hỗ trợ `Shift+Click` chống mở nhầm Peek | **STABLE** |
+| `components/common/table/ContextualBulkBar.tsx` | Thanh thao tác hàng loạt nổi đáy màn hình chỉ hiện khi chọn ≥1 dòng, hỗ trợ phím `Esc` & tổng hợp số liệu | **STABLE** |
+| `components/common/table/TableSidePeekDrawer.tsx` | Ngăn kéo chi tiết & chỉnh sửa bên phải dùng chung: Prev/Next dòng, bảo vệ thay đổi chưa lưu, thông báo đã lưu | **STABLE** |
 | `components/common/table/index.ts` | Barrel export cho bộ thành phần bảng chuẩn hóa | **STABLE** |
-| `components/common/table/tablePrimitives.test.ts` | Unit test cho HighlightText tiếng Việt, TableDensity, sắp xếp giao dịch toàn bộ dữ liệu và cấu hình mật độ SKYONE | **STABLE** |
+| `components/common/table/tablePrimitives.test.ts` | Unit test cho HighlightText tiếng Việt, TableDensity, khóa flash hậu lưu, chọn dải `Shift+Click`, sắp xếp giao dịch toàn bộ dữ liệu và cấu hình mật độ SKYONE | **STABLE** |
 | `components/common/PWAInstallBanner.tsx` | Banner gợi ý cài đặt HOME MONI lên màn hình chính | **STABLE** |
 | `components/common/PWAUpdateBanner.tsx` | Banner thông báo bản mới trên di động/desktop với nút Cập nhật ngay 1 chạm & toast xác nhận sau nâng cấp | **STABLE** |
 | `components/common/ReleaseNotesModal.tsx` | Hộp thoại/Sheet xem nhật ký phiên bản, tính năng mới và cam kết bảo toàn dữ liệu khi cập nhật | **STABLE** |
@@ -319,6 +334,7 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/skyone/schedule/ScheduleCompactHud.tsx` | Thanh HUD tóm tắt trạng thái kỳ vay & giải ngân bổ sung trên Lịch trả nợ SKYONE | **STABLE** |
 | `components/skyone/schedule/ScheduleSidePeek.tsx` | Ngăn kéo chi tiết & ghi chú từng kỳ trả nợ SKYONE | **STABLE** |
 | `components/interior/InteriorBoqAiAndPaymentPanel.tsx` | Bộ công cụ AI & Quyết toán cho Sub-App INTERIOR: Quét báo giá nhà thầu & thanh toán đợt sang FINANCE | **STABLE** |
+| `components/interior/BoqItemSidePeek.tsx` | Ngăn kéo Side Peek xem nhanh & chỉnh sửa đầy đủ hạng mục BOQ, nhà cung cấp và lịch sử đợt chi | **STABLE** |
 | `components/interior/InteriorSpecSheetPrintPortal.tsx` | Cổng in hồ sơ kỹ thuật nội thất & bản vẽ | **STABLE** |
 | `components/interior/SnagListPrintPortal.tsx` | Cổng in biên bản kiểm tra lỗi bàn giao Snag List | **STABLE** |
 | `components/interior/tabs/ArchitectureEditorPanel.tsx` | Panel tùy chỉnh tường, cửa & sàn căn hộ | **STABLE** |
@@ -349,6 +365,7 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | Tệp mã nguồn | Trách nhiệm chính | Trạng thái |
 | :--- | :--- | :--- |
 | `components/transactions/TransactionFormModal.tsx` | Modal nhập liệu giao dịch đầy đủ tính năng cho Desktop | **STABLE** |
+| `components/transactions/TransactionCenterPeekModal.tsx` | Center Peek kết hợp thông tin đối soát chỉ đọc và biểu mẫu chỉnh sửa / nhân bản giao dịch cho Desktop | **STABLE** |
 | `components/transactions/ReceiptScannerModal.tsx` | Modal quét và bóc tách hóa đơn tự động bằng Google Gemini Vision AI | **STABLE** |
 
 ### 4.7. Main Feature Views (`components/views/`)
@@ -374,6 +391,7 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/gold/tabs/goldConstants.ts` | Hằng số đơn vị & phân loại vàng chuẩn hóa | **STABLE** |
 | `components/gold/tabs/GoldOverviewTab.tsx` | Tab tổng quan danh mục Kho Vàng | **STABLE** |
 | `components/gold/tabs/GoldLotsTab.tsx` | Tab sổ cái từng lô vàng mua vào | **STABLE** |
+| `components/gold/tabs/GoldLotSidePeek.tsx` | Ngăn kéo Side Peek định giá, chứng từ seri & lịch sử bán cho từng lô vàng | **STABLE** |
 | `components/gold/tabs/GoldLotModal.tsx` | Modal thêm/sửa lô vàng | **STABLE** |
 | `components/gold/tabs/GoldSellModal.tsx` | Modal tất toán/bán vàng FIFO/WAC/Specific-Lot | **STABLE** |
 | `components/gold/tabs/GoldPricesTab.tsx` | Tab bảng giá vàng tham chiếu & chênh lệch XAU/USD | **STABLE** |
@@ -508,6 +526,16 @@ Khi có bất kỳ thay đổi nào liên quan đến cấu trúc file, mô hìn
 4. **Bước 4:** Ghi nhận phiên bản và nội dung thay đổi vào Changelog bên dưới.
 
 ### Lịch Sử Phiên Bản (Living Changelog)
+* **v1.12.4-login-showcase-expanded (2026-12-08):**
+  * **Mở rộng bộ sưu tập màn hình đăng nhập (`CloudGateScreen.tsx`):** Gỡ bỏ dải tiến trình 3 bước để khung hiển thị thoáng gọn; mở rộng bộ trích dẫn từ 8 lên **20 câu tục ngữ/ca dao Việt Nam & danh ngôn kinh điển** về tài chính – gia đình kèm tiêu đề ngắn 4–6 chữ đồng bộ lên đầu giao diện di động; mở rộng bộ artwork luân phiên lên **10 khung hình** (9 artwork 3:4 tông xanh đen – ánh đèn ấm + 1 khung kiến trúc vòm đêm CSS đồng bộ).
+* **v1.12.3-login-showcase-minimal (2026-12-07):**
+  * **Nâng cấp khung hiển thị trái màn hình đăng nhập (`CloudGateScreen.tsx`):** Kết hợp Kiểu 1 (3 artwork kiến trúc/tổ ấm tông tối tỷ lệ `3:4` luân phiên từ `src/assets/images/*.jpg`) và Kiểu 2 (dải 4 icon vector gọn của 4 phân hệ) trong khung viền `rounded-3xl border border-white/15` hiện hữu; thay văn bản mô tả dài bằng tiêu đề ngắn 4–6 chữ ở góc dưới, bộ 8 câu tục ngữ/ca dao & trích dẫn kèm tác giả xác thực, nút chuyển nhanh artwork/trích dẫn và lớp dự phòng khi ảnh lỗi.
+* **v1.12.2-table-ux-wave3 (2026-12-07):**
+  * **Đợt 3 (Nâng cấp Side Peek Form hoàn chỉnh):** Xây dựng primitive dùng chung `TableSidePeekDrawer.tsx` (hỗ trợ Split/Overlay, điều hướng Prev/Next dòng, bảo vệ thay đổi chưa lưu không dùng `window.confirm`, `Esc` thông minh khi lồng `ConfirmDialog` và banner đã lưu); nâng cấp `ScheduleSidePeek.tsx` + `SkyOneScheduleTab.tsx` bổ sung form chỉnh sửa dòng tiền từng kỳ khi mở khóa (`paidAt`, `appliedRate`, `principal`, `interest`, `note`, khôi phục gốc, hoàn tác Ctrl+Z); xây dựng `BoqItemSidePeek.tsx` tích hợp trực tiếp vào `BoqProcurementTab.tsx` (thay accordion phụ tản mạn bằng form chỉnh sửa đầy đủ hạng mục, NCC, tiến độ, bảo hành, đợt chi và flash dòng đã lưu); xây dựng `GoldLotSidePeek.tsx` tích hợp vào `GoldLotsTab.tsx` / `GoldVaultView.tsx` (hiển thị định giá Bid/WAC/P&L chỉ đọc cùng biểu mẫu sửa lô, số seri, chứng từ và lịch sử bán).
+* **v1.12.1-table-ux-wave2 (2026-12-07):**
+  * **Đợt 2 (Hệ thống Multi-Select & Contextual Bulk Bar thống nhất):** Xây dựng `useRowSelection.ts`, `SelectionCheckboxCell.tsx` (`Shift+Click` chọn dải liên tiếp + tri-state header) và `ContextualBulkBar.tsx` (chỉ hiện khi chọn ≥1 dòng, `Esc` bỏ chọn, nút `"Chọn tất cả N đang lọc"`); bổ sung batch context mutations (`updateTransactionsBatch`, `bulkUpdateGoldLots`, `bulkDeleteGoldLots`, `bulkUpdateBoqItems`, `bulkDeleteExtraBoqItems`) trong `FinanceContext.tsx` và xuất CSV chỉ các dòng đã chọn tuân thủ Privacy Mode; chuẩn hóa `ScheduleBulkActionBar.tsx` + `SkyOneScheduleTab.tsx` lên primitive dùng chung và triển khai đầy đủ Multi-Select + Bulk Actions cho `TransactionList.tsx`/`TransactionsView.tsx`, `BoqProcurementTab.tsx` và `GoldLotsTab.tsx`/`GoldVaultView.tsx`.
+* **v1.12.0-table-ux-wave1 (2026-12-07):**
+  * **Đợt 1 (Inline Confirmation & Transaction Center Peek):** Bổ sung `useSavedCellFlash.ts` & `InlineEditableCell.tsx` (`✓ / ✕`, `Enter/Esc`, highlight sau khi lưu) vào `components/common/table/`; chuyển `unitPrice` & `contingencyPercent` của `BoqProcurementTab.tsx` sang nhập nháp xác nhận thay cho ghi trực tiếp theo phím bấm kèm flash ở trạng thái/giai đoạn; bổ sung nút `✓ / ✕`, flash xanh ô đã lưu và micro-indicator `"Đã lưu ... ✓"` trên `SkyOneScheduleTab.tsx`; thay thế mobile sheet trên Desktop `TransactionsView.tsx` bằng `TransactionCenterPeekModal.tsx` (Chỉ đọc + Chỉnh sửa + Nhân bản/Xóa) kèm flash dòng vừa lưu trên `TransactionList.tsx`.
 * **v1.11.0-enterprise-data-tables (2026-12-06):**
   * **Wave 0 (Shared Table Primitives):** Chuẩn hóa bộ thành phần bảng dùng chung `components/common/table/*` (`tableDensity.ts` 40px/48px/56px, `DensitySwitcher.tsx`, `HighlightText.tsx` hỗ trợ tiếng Việt có/không dấu, `SortableHeaderCell.tsx`, `ColumnVisibilityMenu.tsx`, `TableStickyFooter.tsx`), dọn `localStorage` phân vùng khi đăng xuất trong `lib/storage.ts`.
   * **Wave 1 (Quick Wins):** Nâng cấp 11 bảng tại `DebtsInvestView.tsx`, `AccountsView.tsx`, `DataAdminView.tsx` với tiêu đề dính, chân bảng tổng hợp dính tuân thủ Privacy Mode, `tabular-nums`, hover discoverability và sửa lỗi enum `E_WALLET`.

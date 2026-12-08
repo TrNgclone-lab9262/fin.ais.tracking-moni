@@ -8,6 +8,7 @@ import {
   ArrowUpDown,
   ArrowUpRight,
   Building2,
+  Check,
   ChevronDown,
   ChevronUp,
   Pencil,
@@ -21,6 +22,8 @@ import {
   ColumnVisibilityMenu,
   DensitySwitcher,
   HighlightText,
+  SelectionHeaderCell,
+  SelectionRowCell,
   SortableHeaderCell,
   TableColumnToggleItem,
   TableStickyFooter,
@@ -132,6 +135,13 @@ export interface TransactionListProps {
   searchQuery?: string;
   showTableControls?: boolean;
   summaryTotals?: TransactionSummaryTotals;
+  savedFlashRowId?: string | null;
+  selectable?: boolean;
+  selectedIds?: ReadonlySet<string>;
+  onToggleSelect?: (txId: string, shiftKey: boolean) => void;
+  onToggleSelectAll?: () => void;
+  allSelected?: boolean;
+  someSelected?: boolean;
   emptyMessage?: string;
   className?: string;
 }
@@ -151,6 +161,13 @@ export function TransactionList({
   searchQuery = "",
   showTableControls = false,
   summaryTotals,
+  savedFlashRowId = null,
+  selectable = false,
+  selectedIds,
+  onToggleSelect,
+  onToggleSelectAll,
+  allSelected = false,
+  someSelected = false,
   emptyMessage = "Chưa có giao dịch nào phù hợp",
   className = "",
 }: TransactionListProps) {
@@ -280,6 +297,8 @@ export function TransactionList({
   };
 
   const showActions = Boolean(onEdit || onDelete);
+  const showDesktopSelection = Boolean(selectable && !compact && onToggleSelect);
+  const showMobileSelection = Boolean(selectable && onToggleSelect);
 
   const visibleDataColumnOrder: TransactionColumnId[] = (
     ["date", "note", "category", "memberAccount", "amount"] as TransactionColumnId[]
@@ -287,7 +306,9 @@ export function TransactionList({
 
   const amountColIndex = visibleDataColumnOrder.indexOf("amount");
   const totalDesktopCols =
-    visibleDataColumnOrder.length + (showActions ? 1 : 0);
+    (showDesktopSelection ? 1 : 0) +
+    visibleDataColumnOrder.length +
+    (showActions ? 1 : 0);
 
   if (transactions.length === 0) {
     return (
@@ -347,6 +368,15 @@ export function TransactionList({
         >
           <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold border-b border-[#E9EEF5] dark:border-slate-700">
             <tr>
+              {showDesktopSelection && (
+                <SelectionHeaderCell
+                  checked={allSelected}
+                  indeterminate={someSelected}
+                  onToggleAll={() => onToggleSelectAll?.()}
+                  paddingClassName={densityConfig.headerPaddingClass}
+                />
+              )}
+
               {isColVisible("date") && (
                 <SortableHeaderCell
                   label="Ngày"
@@ -448,15 +478,32 @@ export function TransactionList({
                 tx.note?.trim() ||
                 (isTransfer ? "Chuyển khoản nội bộ" : cat?.name || "Giao dịch");
               const categoryLabel = isTransfer ? "Chuyển khoản" : cat?.name || "Khác";
+              const isRowSavedFlash = Boolean(savedFlashRowId && savedFlashRowId === tx.id);
+              const isRowSelected = Boolean(showDesktopSelection && selectedIds?.has(tx.id));
 
               return (
                 <tr
                   key={tx.id}
                   onClick={onSelect ? () => onSelect(tx) : undefined}
-                  className={`group hover:bg-slate-50/90 dark:hover:bg-slate-800/60 transition-colors ${
-                    !compact ? densityConfig.rowClassName : ""
-                  } ${onSelect ? "cursor-pointer" : ""}`}
+                  className={`group transition-colors ${
+                    isRowSavedFlash
+                      ? "bg-emerald-50/80 dark:bg-emerald-950/35 ring-1 ring-inset ring-emerald-400/70"
+                      : isRowSelected
+                      ? "bg-blue-50/75 dark:bg-blue-950/35 hover:bg-blue-50 dark:hover:bg-blue-950/45"
+                      : "hover:bg-slate-50/90 dark:hover:bg-slate-800/60"
+                  } ${!compact ? densityConfig.rowClassName : ""} ${
+                    onSelect ? "cursor-pointer" : ""
+                  }`}
                 >
+                  {showDesktopSelection && (
+                    <SelectionRowCell
+                      checked={isRowSelected}
+                      onToggle={(shiftKey) => onToggleSelect?.(tx.id, shiftKey)}
+                      ariaLabel={`Chọn giao dịch ${rowDesc}`}
+                      paddingClassName={cellPad}
+                    />
+                  )}
+
                   {isColVisible("date") && (
                     <td
                       className={`${cellPad} font-medium text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap`}
@@ -487,12 +534,20 @@ export function TransactionList({
                           )}
                         </span>
                         <div className="min-w-0">
-                          <p
-                            title={tx.note || ""}
-                            className="font-semibold text-[#172B4D] dark:text-slate-100 truncate"
-                          >
-                            <HighlightText text={rowDesc} query={searchQuery} />
-                          </p>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {isRowSavedFlash && (
+                              <Check
+                                className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 animate-in zoom-in-75 duration-150"
+                                aria-label="Đã lưu"
+                              />
+                            )}
+                            <p
+                              title={tx.note || ""}
+                              className="font-semibold text-[#172B4D] dark:text-slate-100 truncate"
+                            >
+                              <HighlightText text={rowDesc} query={searchQuery} />
+                            </p>
+                          </div>
                           {compact && (
                             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                               {memberLabel} · {accountLabel}
@@ -629,7 +684,7 @@ export function TransactionList({
                 {amountColIndex > 0 ? (
                   <>
                     <td
-                      colSpan={amountColIndex}
+                      colSpan={amountColIndex + (showDesktopSelection ? 1 : 0)}
                       className="py-2.5 px-3.5 text-left"
                     >
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -747,26 +802,55 @@ export function TransactionList({
             const categoryLabel = isTransfer
               ? "Chuyển khoản"
               : cat?.name || "Khác";
+            const isRowSavedFlash = Boolean(savedFlashRowId && savedFlashRowId === tx.id);
+            const isMobileSelected = Boolean(showMobileSelection && selectedIds?.has(tx.id));
 
             return (
               <div
                 key={tx.id}
                 onClick={onSelect ? () => onSelect(tx) : undefined}
-                className={`p-3.5 space-y-2 hover:bg-slate-50/80 dark:hover:bg-slate-800/60 transition-colors ${
-                  onSelect ? "cursor-pointer" : ""
-                }`}
+                className={`p-3.5 space-y-2 transition-colors ${
+                  isRowSavedFlash
+                    ? "bg-emerald-50/80 dark:bg-emerald-950/35 ring-1 ring-inset ring-emerald-400/70"
+                    : isMobileSelected
+                    ? "bg-blue-50/70 dark:bg-blue-950/30"
+                    : "hover:bg-slate-50/80 dark:hover:bg-slate-800/60"
+                } ${onSelect ? "cursor-pointer" : ""}`}
               >
                 <div className="flex items-start justify-between gap-2.5">
                   <div className="flex items-start gap-2.5 min-w-0">
+                    {showMobileSelection && (
+                      <div
+                        data-no-row-peek="true"
+                        onClick={(e) => e.stopPropagation()}
+                        className="pt-0.5 shrink-0"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isMobileSelected}
+                          onChange={() => onToggleSelect?.(tx.id, false)}
+                          aria-label={`Chọn giao dịch ${rowDesc}`}
+                          className="w-4 h-4 rounded accent-blue-600 cursor-pointer"
+                        />
+                      </div>
+                    )}
                     <span
                       aria-hidden="true"
                       className="w-2.5 h-2.5 rounded-full shrink-0 mt-1.5"
                       style={{ backgroundColor: cat?.color || "#94A3B8" }}
                     />
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#172B4D] dark:text-slate-100 truncate">
-                        <HighlightText text={rowDesc} query={searchQuery} />
-                      </p>
+                      <div className="flex items-center gap-1 min-w-0">
+                        {isRowSavedFlash && (
+                          <Check
+                            className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                            aria-label="Đã lưu"
+                          />
+                        )}
+                        <p className="text-xs font-bold text-[#172B4D] dark:text-slate-100 truncate">
+                          <HighlightText text={rowDesc} query={searchQuery} />
+                        </p>
+                      </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5 tabular-nums">
                         <HighlightText text={categoryLabel} query={searchQuery} /> ·{" "}
                         <HighlightText text={formatDateVN(tx.date)} query={searchQuery} />

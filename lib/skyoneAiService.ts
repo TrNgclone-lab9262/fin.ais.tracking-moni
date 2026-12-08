@@ -5,11 +5,7 @@
  * - POST /api/ai/skyone-strategy (Cố vấn chiến lược liên thông SKYONE × GOLD × FINANCE)
  */
 
-import {
-  assertAiUploadFileSize,
-  postAiJson,
-  resolveSupportedAiMimeType,
-} from './aiFetch';
+import { postAiJson, readAiFileAsBase64 } from './aiFetch';
 
 export type LoanStatementDocumentType = 'PAYMENT_RECEIPT' | 'RATE_ADJUSTMENT' | 'DISBURSEMENT';
 
@@ -65,26 +61,15 @@ export interface SkyOneStrategyResponse {
   nextStepChecklist: string[];
 }
 
-function fileToBase64(file: File | Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      const base64 = result.includes(',') ? result.split(',')[1] || '' : result;
-      resolve(base64);
-    };
-    reader.onerror = () => reject(new Error('Không thể đọc tệp chứng từ.'));
-    reader.readAsDataURL(file);
-  });
-}
-
 export async function scanLoanStatementWithGemini(
   file: File,
   hints?: { currentPeriodHint?: number; currentBalanceVnd?: number }
 ): Promise<ScannedLoanStatementResult> {
-  assertAiUploadFileSize(file);
-  const mimeType = resolveSupportedAiMimeType(file, true);
-  const imageBase64 = await fileToBase64(file);
+  const { base64: imageBase64, mimeType } = await readAiFileAsBase64(file, {
+    allowPdf: true,
+    maxDimensionPx: 1800,
+    jpegQuality: 0.86,
+  });
   const res = await postAiJson('/api/ai/scan-loan-statement', {
     imageBase64,
     mimeType,

@@ -29,19 +29,27 @@ import {
   GoldIntegrityAuditReport,
   GoldPortfolioMetrics,
   exportGoldVaultToCsv,
+  exportSelectedGoldLotsToCsv,
   formatChiWeight,
 } from "@/lib/goldEngine";
 import { formatDateVN, formatShortVNDMasked, formatVNDMasked } from "@/lib/formatters";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import {
+  ContextualBulkBar,
+  createSavedFlashKey,
   DensitySwitcher,
   HighlightText,
+  SelectionHeaderCell,
+  SelectionRowCell,
   SortDirection,
   SortableHeaderCell,
   TableStickyFooter,
+  useRowSelection,
+  useSavedCellFlash,
   useTableDensity,
 } from "@/components/common/table";
 import { GOLD_CATEGORIES, SALE_PURPOSE_LABELS } from "./goldConstants";
+import { GoldLotSidePeek } from "./GoldLotSidePeek";
 import { GoldStocktakePanel } from "./GoldStocktakePanel";
 
 interface GoldLotsTabProps {
@@ -49,10 +57,18 @@ interface GoldLotsTabProps {
   metrics: GoldPortfolioMetrics;
   integrityReport: GoldIntegrityAuditReport;
   isPrivacyMode: boolean;
+  husbandName?: string;
+  wifeName?: string;
   onOpenAddLot: () => void;
   onEditLot: (lot: GoldLot) => void;
+  onUpdateLot?: (id: string, patch: Partial<GoldLot>) => void;
   onSellLot: (lot: GoldLot) => void;
   onDeleteLot: (id: string) => void;
+  onBulkUpdateLots?: (
+    ids: string[],
+    patch: Partial<Pick<GoldLot, "storageLocation">>
+  ) => number;
+  onBulkDeleteLots?: (ids: string[]) => number;
   onUndoSale: (
     saleId: string,
     options?: { deleteLinkedFinanceTx?: boolean }
@@ -79,10 +95,15 @@ export function GoldLotsTab({
   metrics,
   integrityReport,
   isPrivacyMode,
+  husbandName = "Chồng",
+  wifeName = "Vợ",
   onOpenAddLot,
   onEditLot,
+  onUpdateLot,
   onSellLot,
   onDeleteLot,
+  onBulkUpdateLots,
+  onBulkDeleteLots,
   onUndoSale,
   onReconcilePortfolio,
   onPrintVaultAudit,
@@ -92,7 +113,9 @@ export function GoldLotsTab({
   const [storageFilter, setStorageFilter] = useState<GoldStorageLocation | "ALL">("ALL");
   const [sortField, setSortField] = useState<LotSortField>("DATE");
   const [sortDir, setSortDir] = useState<SortDirection>("desc");
+  const [activePeekLotId, setActivePeekLotId] = useState<string | null>(null);
   const [pendingDeleteLot, setPendingDeleteLot] = useState<GoldLot | null>(null);
+  const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false);
   const [pendingUndoSale, setPendingUndoSale] = useState<GoldSaleEvent | null>(null);
   const [deleteLinkedTxOnUndo, setDeleteLinkedTxOnUndo] = useState(true);
   const [isReconcileConfirmOpen, setIsReconcileConfirmOpen] = useState(false);
@@ -101,6 +124,7 @@ export function GoldLotsTab({
     () => integrityReport.errorCount > 0 || integrityReport.warningCount > 0
   );
   const { density, setDensity, config: densityConfig } = useTableDensity("gold_lots");
+  const { triggerFlash: triggerGoldFlash, isFlashed: isGoldRowFlashed } = useSavedCellFlash();
 
   const hasAuditIssues = integrityReport.errorCount > 0 || integrityReport.warningCount > 0;
 
@@ -199,6 +223,54 @@ export function GoldLotsTab({
       return b.lot.purchaseDate.localeCompare(a.lot.purchaseDate);
     });
   }, [metrics.lotEvaluations, searchQuery, categoryFilter, storageFilter, sortField, sortDir]);
+
+  const visibleLotIds = useMemo(
+    () => filteredEvaluations.map((ev) => ev.lot.id),
+    [filteredEvaluations]
+  );
+
+  const {
+    selectedSet: selectedLotSet,
+    allVisibleSelected: allLotsSelected,
+    someVisibleSelected: someLotsSelected,
+    toggleRow: toggleLotRow,
+    toggleAllVisible: toggleAllLotsVisible,
+    selectAllIds: selectAllLotIds,
+    clearSelection: clearLotSelection,
+  } = useRowSelection(visibleLotIds);
+
+  const validSelectedEvaluations = useMemo(
+    () => filteredEvaluations.filter((ev) => selectedLotSet.has(ev.lot.id)),
+    [filteredEvaluations, selectedLotSet]
+  );
+
+  const activePeekEvaluation = useMemo(() => {
+    if (!activePeekLotId) return null;
+    return metrics.lotEvaluations.find((ev) => ev.lot.id === activePeekLotId) || null;
+  }, [metrics.lotEvaluations, activePeekLotId]);
+
+  const activePeekIndex = useMemo(() => {
+    if (!activePeekLotId) return -1;
+    return filteredEvaluations.findIndex((ev) => ev.lot.id === activePeekLotId);
+  }, [filteredEvaluations, activePeekLotId]);
+
+  const handleSavePeekLot = (id: string, patch: Partial<GoldLot>): boolean => {
+    if (!onUpdateLot) return false;
+    onUpdateLot(id, patch);
+    triggerGoldFlash(createSavedFlashKey(id, "peek"));
+    setStatusNotice(`Đã cập nhật hồ sơ lô vàng${patch.brand ? ` "${patch.brand}"` : ""} ✓`);
+    return true;
+  };
+
+  const selectedGoldSummary = useMemo(() => {
+    let totalChi = 0;
+    let totalBidValue = 0;
+    for (const ev of validSelectedEvaluations) {
+      totalChi += ev.lot.remainingChi;
+      totalBidValue += ev.liquidationValueBid;
+    }
+    return { totalChi, totalBidValue };
+  }, [validSelectedEvaluations]);
 
   const filteredLotTotals = useMemo(() => {
     let totalRemainingChi = 0;
@@ -438,6 +510,13 @@ export function GoldLotsTab({
           <table className={`w-full text-left border-collapse ${densityConfig.textSizeClass}`}>
             <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
               <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <SelectionHeaderCell
+                  checked={allLotsSelected}
+                  indeterminate={someLotsSelected}
+                  onToggleAll={toggleAllLotsVisible}
+                  paddingClassName={densityConfig.headerPaddingClass}
+                  accentClassName="accent-amber-600"
+                />
                 <th className={`${densityConfig.headerPaddingClass} text-left`}>
                   Lô vàng & Chứng từ Seri
                 </th>
@@ -487,11 +566,41 @@ export function GoldLotsTab({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-              {filteredEvaluations.map((ev) => (
+              {filteredEvaluations.map((ev) => {
+                const isLotSelected = selectedLotSet.has(ev.lot.id);
+                const isLotPeeking = activePeekLotId === ev.lot.id;
+                const isLotFlashed = isGoldRowFlashed(createSavedFlashKey(ev.lot.id, "peek"));
+                return (
                 <tr
                   key={ev.lot.id}
-                  className="group hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                  onClick={(e) => {
+                    if (
+                      (e.target as HTMLElement)?.closest(
+                        'button, input, select, textarea, a, label, [data-no-row-peek="true"]'
+                      )
+                    ) {
+                      return;
+                    }
+                    setActivePeekLotId(ev.lot.id);
+                  }}
+                  className={`group cursor-pointer transition-colors ${
+                    isLotFlashed
+                      ? "bg-emerald-50/70 dark:bg-emerald-950/30"
+                      : isLotPeeking
+                      ? "bg-amber-50/90 dark:bg-amber-950/40 ring-1 ring-inset ring-amber-500/40"
+                      : isLotSelected
+                      ? "bg-amber-50/70 dark:bg-amber-950/25 hover:bg-amber-50/90 dark:hover:bg-amber-950/35"
+                      : "hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
+                  }`}
                 >
+                  <SelectionRowCell
+                    checked={isLotSelected}
+                    onToggle={(shiftKey) => toggleLotRow(ev.lot.id, shiftKey)}
+                    ariaLabel={`Chọn lô ${ev.lot.brand}`}
+                    paddingClassName={densityConfig.cellPaddingClass}
+                    accentClassName="accent-amber-600"
+                    alignTop={true}
+                  />
                   <td className={`${densityConfig.cellPaddingClass} align-top`}>
                     <p className="font-bold text-slate-900 dark:text-white">
                       <HighlightText text={ev.lot.brand} query={searchQuery} />
@@ -591,8 +700,11 @@ export function GoldLotsTab({
                     <div className="inline-flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => onEditLot(ev.lot)}
-                        title="Chỉnh sửa lô vàng & số seri"
+                        onClick={() =>
+                          onUpdateLot ? setActivePeekLotId(ev.lot.id) : onEditLot(ev.lot)
+                        }
+                        title="Mở chi tiết & chỉnh sửa lô vàng"
+                        data-testid={`gold-lot-open-peek-${ev.lot.id}`}
                         className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                       >
                         <Pencil className="w-3 h-3" />
@@ -616,10 +728,11 @@ export function GoldLotsTab({
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
               {filteredEvaluations.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-500 dark:text-slate-400">
+                  <td colSpan={9} className="py-8 text-center text-slate-500 dark:text-slate-400">
                     Không tìm thấy lô vàng nào phù hợp với bộ lọc hiện tại.
                   </td>
                 </tr>
@@ -628,7 +741,7 @@ export function GoldLotsTab({
             {filteredEvaluations.length > 0 && (
               <TableStickyFooter>
                 <tr>
-                  <td colSpan={2} className="py-2.5 px-3.5 text-left">
+                  <td colSpan={3} className="py-2.5 px-3.5 text-left">
                     Tổng bộ lọc ({filteredEvaluations.length} lô nắm giữ)
                   </td>
                   <td className="py-2.5 px-3.5 text-right whitespace-nowrap text-slate-900 dark:text-white">
@@ -799,6 +912,9 @@ export function GoldLotsTab({
         onConfirm={() => {
           if (pendingDeleteLot) {
             onDeleteLot(pendingDeleteLot.id);
+            if (activePeekLotId === pendingDeleteLot.id) {
+              setActivePeekLotId(null);
+            }
           }
           setPendingDeleteLot(null);
         }}
@@ -862,6 +978,154 @@ export function GoldLotsTab({
             `Đã đối soát xong: cập nhật ${res.fixedLotIds.length} lô vàng và ${res.repairedQuoteCategories.length} báo giá (còn ${res.remainingIssuesCount} cảnh báo).`
           );
         }}
+      />
+
+      {/* Confirm Bulk Delete Gold Lots */}
+      <ConfirmDialog
+        isOpen={isBulkDeleteOpen}
+        isDanger
+        title={`Xác nhận xóa ${validSelectedEvaluations.length} lô vàng đã chọn?`}
+        message={`Bạn sắp xóa ${validSelectedEvaluations.length} lô vàng (${formatChiWeight(
+          selectedGoldSummary.totalChi,
+          isPrivacyMode
+        )}, giá trị Bid ${formatShortVNDMasked(
+          selectedGoldSummary.totalBidValue,
+          isPrivacyMode
+        )}). Thao tác này không thể hoàn tác.`}
+        confirmLabel={`Xóa ${validSelectedEvaluations.length} lô`}
+        cancelLabel="Giữ lại"
+        onCancel={() => setIsBulkDeleteOpen(false)}
+        onConfirm={() => {
+          const ids = validSelectedEvaluations.map((ev) => ev.lot.id);
+          const deletedCount = onBulkDeleteLots
+            ? onBulkDeleteLots(ids)
+            : (() => {
+                ids.forEach((id) => onDeleteLot(id));
+                return ids.length;
+              })();
+          clearLotSelection();
+          setIsBulkDeleteOpen(false);
+          setStatusNotice(`Đã xóa ${deletedCount} lô vàng khỏi Sổ Vàng.`);
+        }}
+      />
+
+      {/* Contextual Bulk Action Bar cho Sổ Lô Vàng */}
+      <ContextualBulkBar
+        selectedCount={validSelectedEvaluations.length}
+        entityLabel="lô vàng"
+        testId="gold-lots-bulk-bar"
+        accentColorClassName="bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800"
+        totalMatchingCount={filteredEvaluations.length}
+        onSelectAllMatching={() =>
+          selectAllLotIds(filteredEvaluations.map((ev) => ev.lot.id))
+        }
+        onClearSelection={clearLotSelection}
+        summary={
+          <>
+            <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+              ·
+            </span>
+            <span className="font-bold text-slate-900 dark:text-slate-100">
+              {formatChiWeight(selectedGoldSummary.totalChi, isPrivacyMode)}
+            </span>
+            <span>
+              · Bid{" "}
+              <strong className="text-amber-800 dark:text-amber-300">
+                {formatShortVNDMasked(selectedGoldSummary.totalBidValue, isPrivacyMode)}
+              </strong>
+            </span>
+          </>
+        }
+      >
+        {onBulkUpdateLots && (
+          <select
+            value=""
+            aria-label="Chuyển nơi cất giữ hàng loạt"
+            onChange={(e) => {
+              const storageLocation = e.target.value as GoldStorageLocation;
+              if (!storageLocation) return;
+              const ids = validSelectedEvaluations.map((ev) => ev.lot.id);
+              const updated = onBulkUpdateLots(ids, { storageLocation });
+              if (updated > 0) {
+                setStatusNotice(
+                  `Đã chuyển nơi cất giữ "${GOLD_STORAGE_LABELS[storageLocation]}" cho ${updated} lô vàng.`
+                );
+              }
+            }}
+            className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+          >
+            <option value="" disabled>
+              Chuyển nơi cất...
+            </option>
+            {(Object.keys(GOLD_STORAGE_LABELS) as GoldStorageLocation[]).map((loc) => (
+              <option key={loc} value={loc}>
+                {GOLD_STORAGE_LABELS[loc]}
+              </option>
+            ))}
+          </select>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            exportSelectedGoldLotsToCsv(
+              goldPortfolio,
+              validSelectedEvaluations.map((ev) => ev.lot.id),
+              { maskSensitive: isPrivacyMode }
+            );
+            setStatusNotice(
+              isPrivacyMode
+                ? `Đã xuất CSV ${validSelectedEvaluations.length} lô vàng đã chọn (đã ẩn số liệu nhạy cảm).`
+                : `Đã xuất CSV ${validSelectedEvaluations.length} lô vàng đã chọn.`
+            );
+          }}
+          className="min-h-[34px] px-3 py-1 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+        >
+          <Download className="w-3.5 h-3.5" />
+          <span>{isPrivacyMode ? "CSV (Ẩn số)" : "Xuất CSV"}</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="gold-lots-bulk-delete-btn"
+          onClick={() => setIsBulkDeleteOpen(true)}
+          className="min-h-[34px] px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+          <span>Xóa ({validSelectedEvaluations.length})</span>
+        </button>
+      </ContextualBulkBar>
+
+      <GoldLotSidePeek
+        evaluation={activePeekEvaluation}
+        sales={goldPortfolio.sales}
+        isPrivacyMode={isPrivacyMode}
+        husbandName={husbandName}
+        wifeName={wifeName}
+        canGoPrev={activePeekIndex > 0}
+        canGoNext={
+          activePeekIndex >= 0 && activePeekIndex < filteredEvaluations.length - 1
+        }
+        onGoPrev={() => {
+          if (activePeekIndex > 0) {
+            setActivePeekLotId(filteredEvaluations[activePeekIndex - 1].lot.id);
+          }
+        }}
+        onGoNext={() => {
+          if (
+            activePeekIndex >= 0 &&
+            activePeekIndex < filteredEvaluations.length - 1
+          ) {
+            setActivePeekLotId(filteredEvaluations[activePeekIndex + 1].lot.id);
+          }
+        }}
+        onClose={() => setActivePeekLotId(null)}
+        onSaveLot={handleSavePeekLot}
+        onSellLot={(lot) => {
+          setActivePeekLotId(null);
+          onSellLot(lot);
+        }}
+        onRequestDeleteLot={(lot) => setPendingDeleteLot(lot)}
       />
     </div>
   );

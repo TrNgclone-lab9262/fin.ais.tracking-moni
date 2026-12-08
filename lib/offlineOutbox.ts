@@ -278,9 +278,168 @@ export interface CoalesceOutboxOptions {
   onOverflow?: (info: OutboxCapacityInfo) => void;
 }
 
+type OutboxCollectionFamily =
+  | "category"
+  | "account"
+  | "tx"
+  | "budget"
+  | "rec"
+  | "challenge";
+
+function extractOutboxEntityCoverage(
+  mutation: CloudMutation
+): { family: OutboxCollectionFamily; ids: Set<string> } | null {
+  switch (mutation.type) {
+    case "UPSERT_CATEGORY":
+      return { family: "category", ids: new Set([mutation.payload.id]) };
+    case "DELETE_CATEGORY":
+      return { family: "category", ids: new Set([mutation.id]) };
+    case "UPSERT_CATEGORIES_BATCH":
+      return { family: "category", ids: new Set(mutation.payload.map((c) => c.id)) };
+    case "UPSERT_ACCOUNT":
+      return { family: "account", ids: new Set([mutation.payload.id]) };
+    case "DELETE_ACCOUNT":
+      return { family: "account", ids: new Set([mutation.id]) };
+    case "UPSERT_ACCOUNTS_BATCH":
+      return { family: "account", ids: new Set(mutation.payload.map((a) => a.id)) };
+    case "UPSERT_TRANSACTION":
+      return { family: "tx", ids: new Set([mutation.payload.id]) };
+    case "DELETE_TRANSACTION":
+      return { family: "tx", ids: new Set([mutation.id]) };
+    case "UPSERT_TRANSACTIONS_BATCH":
+      return { family: "tx", ids: new Set(mutation.payload.map((t) => t.id)) };
+    case "DELETE_TRANSACTIONS_BATCH":
+      return { family: "tx", ids: new Set(mutation.ids) };
+    case "UPSERT_BUDGET":
+      return {
+        family: "budget",
+        ids: new Set([`${mutation.payload.categoryId}:${mutation.payload.month}`]),
+      };
+    case "DELETE_BUDGET":
+      return { family: "budget", ids: new Set([`${mutation.categoryId}:${mutation.month}`]) };
+    case "UPSERT_BUDGETS_BATCH":
+      return {
+        family: "budget",
+        ids: new Set(mutation.payload.map((b) => `${b.categoryId}:${b.month}`)),
+      };
+    case "UPSERT_RECURRING_RULE":
+      return { family: "rec", ids: new Set([mutation.payload.id]) };
+    case "DELETE_RECURRING_RULE":
+      return { family: "rec", ids: new Set([mutation.id]) };
+    case "UPSERT_RECURRING_RULES_BATCH":
+      return { family: "rec", ids: new Set(mutation.payload.map((r) => r.id)) };
+    case "UPSERT_SAVINGS_CHALLENGE":
+      return { family: "challenge", ids: new Set([mutation.payload.id]) };
+    case "DELETE_SAVINGS_CHALLENGE":
+      return { family: "challenge", ids: new Set([mutation.id]) };
+    case "UPSERT_SAVINGS_CHALLENGES_BATCH":
+      return { family: "challenge", ids: new Set(mutation.payload.map((c) => c.id)) };
+    default:
+      return null;
+  }
+}
+
+function stripIdsFromBatchMutation(
+  mutation: CloudMutation,
+  supersededIds: Set<string>
+): CloudMutation | null {
+  switch (mutation.type) {
+    case "UPSERT_CATEGORIES_BATCH": {
+      const remaining = mutation.payload.filter((c) => !supersededIds.has(c.id));
+      return remaining.length > 0 ? { type: "UPSERT_CATEGORIES_BATCH", payload: remaining } : null;
+    }
+    case "UPSERT_ACCOUNTS_BATCH": {
+      const remaining = mutation.payload.filter((a) => !supersededIds.has(a.id));
+      return remaining.length > 0 ? { type: "UPSERT_ACCOUNTS_BATCH", payload: remaining } : null;
+    }
+    case "UPSERT_TRANSACTIONS_BATCH": {
+      const remaining = mutation.payload.filter((t) => !supersededIds.has(t.id));
+      return remaining.length > 0
+        ? { type: "UPSERT_TRANSACTIONS_BATCH", payload: remaining }
+        : null;
+    }
+    case "DELETE_TRANSACTIONS_BATCH": {
+      const remaining = mutation.ids.filter((id) => !supersededIds.has(id));
+      return remaining.length > 0 ? { type: "DELETE_TRANSACTIONS_BATCH", ids: remaining } : null;
+    }
+    case "UPSERT_BUDGETS_BATCH": {
+      const remaining = mutation.payload.filter(
+        (b) => !supersededIds.has(`${b.categoryId}:${b.month}`)
+      );
+      return remaining.length > 0 ? { type: "UPSERT_BUDGETS_BATCH", payload: remaining } : null;
+    }
+    case "UPSERT_RECURRING_RULES_BATCH": {
+      const remaining = mutation.payload.filter((r) => !supersededIds.has(r.id));
+      return remaining.length > 0
+        ? { type: "UPSERT_RECURRING_RULES_BATCH", payload: remaining }
+        : null;
+    }
+    case "UPSERT_SAVINGS_CHALLENGES_BATCH": {
+      const remaining = mutation.payload.filter((c) => !supersededIds.has(c.id));
+      return remaining.length > 0
+        ? { type: "UPSERT_SAVINGS_CHALLENGES_BATCH", payload: remaining }
+        : null;
+    }
+    default:
+      return mutation;
+  }
+}
+
+function reconcileOutboxWithIncoming(
+  entries: OutboxEntry[],
+  incomingKey: string,
+  incomingMutation: CloudMutation
+): OutboxEntry[] {
+  const incomingCoverage = extractOutboxEntityCoverage(incomingMutation);
+  const reconciled: OutboxEntry[] = [];
+
+  for (const item of entries) {
+    if (item.key === incomingKey) continue;
+    if (!incomingCoverage) {
+      reconciled.push(item);
+      continue;
+    }
+
+    const existingCoverage = extractOutboxEntityCoverage(item.mutation);
+    if (!existingCoverage || existingCoverage.family !== incomingCoverage.family) {
+      reconciled.push(item);
+      continue;
+    }
+
+    const isBatchEntry =
+      item.mutation.type.endsWith("_BATCH");
+    if (!isBatchEntry) {
+      // Mục đơn lẻ trùng entity ID đã bị thao tác mới ghi đè -> loại bỏ
+      const singleId = Array.from(existingCoverage.ids)[0];
+      if (singleId && incomingCoverage.ids.has(singleId)) {
+        continue;
+      }
+      reconciled.push(item);
+      continue;
+    }
+
+    // Mục hàng loạt cũ: tỉa bớt các ID đã có thao tác mới hơn để tránh ghi đè ngược khi replay
+    const hasOverlap = Array.from(existingCoverage.ids).some((id) => incomingCoverage.ids.has(id));
+    if (!hasOverlap) {
+      reconciled.push(item);
+      continue;
+    }
+    const trimmedMutation = stripIdsFromBatchMutation(item.mutation, incomingCoverage.ids);
+    if (trimmedMutation) {
+      reconciled.push({
+        ...item,
+        key: getOutboxMutationKey(trimmedMutation),
+        mutation: trimmedMutation,
+      });
+    }
+  }
+
+  return reconciled;
+}
+
 /**
  * Thêm một mutation vào hàng đợi ngoại tuyến với cơ chế gộp đè (coalesce) và trần 500 mục an toàn:
- * 1. Luôn gộp đè các mục trùng khóa (đặc biệt 3 bảng JSONB lớn skyone/gold/interior) để tiết kiệm localStorage.
+ * 1. Luôn gộp đè các mục trùng khóa và đối soát đơn lẻ <-> hàng loạt cùng thực thể để không replay đè ngược dữ liệu mới.
  * 2. Nếu vượt trần maxEntries (mặc định 500): ưu tiên dọn các mục FAILED (Dead-Letter) cũ nhất trước
  *    (vẫn ưu tiên bảo toàn khóa JSONB khi còn mục FAILED thường khác để dọn).
  * 3. ĐIỂM BIÊN #4: Nếu sau khi gộp đè và dọn hết FAILED vẫn vượt 500 mục PENDING:
@@ -294,7 +453,7 @@ export function coalesceOutboxEntries(
 ): OutboxEntry[] {
   const maxEntries = Math.max(1, options?.maxEntries ?? MAX_OUTBOX_ENTRIES);
   const key = getOutboxMutationKey(mutation);
-  const filtered = current.filter((item) => item.key !== key);
+  const filtered = reconcileOutboxWithIncoming(current, key, mutation);
   const next: OutboxEntry[] = [
     ...filtered,
     {

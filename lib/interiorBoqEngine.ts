@@ -1007,6 +1007,101 @@ export function exportBoqToCsv(scenario: InteriorDesignScenario, summary: Scenar
   URL.revokeObjectURL(url);
 }
 
+export function exportSelectedBoqRowsToCsv(
+  scenario: InteriorDesignScenario,
+  selectedRows: readonly BoqUnifiedRow[],
+  options?: { maskSensitive?: boolean }
+): void {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  if (selectedRows.length === 0) return;
+
+  const maskSensitive = Boolean(options?.maskSensitive);
+  const maskMoney = (v: number) => (maskSensitive ? escapeCsvCell("******") : String(v));
+
+  const headers = [
+    "STT",
+    "Hạng mục",
+    "Nhóm BOQ",
+    "Giai đoạn (Value Engineering)",
+    "Nguồn",
+    "Quy cách / Kích thước",
+    "Đơn giá (VND)",
+    "Thành tiền (VND)",
+    "Đã thanh toán (VND)",
+    "Còn lại (VND)",
+    "Nhà cung cấp",
+    "Lead time (ngày)",
+    "Bảo hành (tháng)",
+    "Trạng thái",
+    "Ghi chú",
+  ];
+
+  const statusLabels: Record<InteriorFurnitureItem["procurementStatus"], string> = {
+    PLANNED: "Dự kiến",
+    QUOTED: "Đã báo giá",
+    DEPOSITED: "Đã đặt cọc",
+    INSTALLED: "Đã nghiệm thu",
+  };
+
+  let totalVal = 0;
+  let totalPaid = 0;
+  let totalRemaining = 0;
+
+  const rows = selectedRows.map((row, idx) => {
+    totalVal += row.totalPriceVnd;
+    totalPaid += row.paidAmountVnd;
+    totalRemaining += row.remainingAmountVnd;
+    return [
+      String(idx + 1),
+      escapeCsvCell(row.name),
+      escapeCsvCell(BOQ_GROUP_META[row.boqGroup].label),
+      escapeCsvCell(EXECUTION_PHASE_META[row.executionPhase].shortLabel),
+      escapeCsvCell(row.source === "DEVELOPER_INCLUDED" ? "CĐT Bàn Giao" : "Mua / Đóng mới"),
+      escapeCsvCell(row.specLabel),
+      maskMoney(row.unitPriceVnd),
+      maskMoney(row.totalPriceVnd),
+      maskMoney(row.paidAmountVnd),
+      maskMoney(row.remainingAmountVnd),
+      escapeCsvCell(maskSensitive ? "" : row.vendorName || ""),
+      row.leadTimeDays ? String(row.leadTimeDays) : "",
+      row.warrantyMonths ? String(row.warrantyMonths) : "",
+      escapeCsvCell(statusLabels[row.procurementStatus]),
+      escapeCsvCell(maskSensitive ? "" : row.note || ""),
+    ].join(",");
+  });
+
+  rows.push(
+    [
+      "",
+      escapeCsvCell(`TỔNG ${selectedRows.length} HẠNG MỤC ĐÃ CHỌN (${scenario.shortLabel})`),
+      "",
+      "",
+      "",
+      "",
+      "",
+      maskMoney(totalVal),
+      maskMoney(totalPaid),
+      maskMoney(totalRemaining),
+      "",
+      "",
+      "",
+      "",
+      "",
+    ].join(",")
+  );
+
+  const csvContent = "\uFEFF" + [headers.map(escapeCsvCell).join(","), ...rows].join("\r\n");
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `skyone_a12a07_boq_chon_${selectedRows.length}_muc_${scenario.code.toLowerCase()}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 // ============================================================================
 // PRIORITY 2 & 3 — QUANTITATIVE ARCHITECTURAL AUDIT & 4-MILESTONE PAYMENT PLAN
 // ============================================================================

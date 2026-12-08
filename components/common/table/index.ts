@@ -29,3 +29,29 @@ export type {
 
 export { TableStickyFooter } from "./TableStickyFooter";
 export type { TableStickyFooterProps } from "./TableStickyFooter";
+
+export { InlineEditableCell, InlineConfirmButtons } from "./InlineEditableCell";
+export type { InlineEditableCellProps } from "./InlineEditableCell";
+
+export {
+  DEFAULT_SAVED_FLASH_DURATION_MS,
+  createSavedFlashKey,
+  useSavedCellFlash,
+} from "./useSavedCellFlash";
+
+export {
+  computeRangeSelection,
+  computeToggleAllSelection,
+  useRowSelection,
+} from "./useRowSelection";
+
+export {
+  SelectionHeaderCell,
+  SelectionRowCell,
+} from "./SelectionCheckboxCell";
+
+export { ContextualBulkBar } from "./ContextualBulkBar";
+
+export { TableSidePeekDrawer } from "./TableSidePeekDrawer";
+export type { TableSidePeekDrawerProps } from "./TableSidePeekDrawer";
+

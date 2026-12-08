@@ -5,11 +5,7 @@
 
 import { Account, Category, ExpenseScope, FamilyMember, TransactionType } from '@/types/finance';
 import { resolveCategorySlugToId } from './financeEngine';
-import {
-  assertAiUploadFileSize,
-  postAiJson,
-  resolveSupportedAiMimeType,
-} from './aiFetch';
+import { postAiJson, readAiFileAsBase64 } from './aiFetch';
 
 export interface ParsedReceiptItem {
   name: string;
@@ -82,19 +78,6 @@ export interface FinancialInsightsPayload {
   creditCards: { name: string; usagePercentage: number; usedAmount: number }[];
 }
 
-async function fileToBase64(file: File | Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      const base64Data = result.split(',')[1] || '';
-      resolve(base64Data);
-    };
-    reader.onerror = (error) => reject(error);
-    reader.readAsDataURL(file);
-  });
-}
-
 /**
  * Bóc tách hóa đơn qua server-side /api/ai/scan-receipt
  */
@@ -102,9 +85,11 @@ export async function parseReceiptWithGemini(
   file: File | Blob,
   categories: Category[] = []
 ): Promise<ParsedReceiptResult> {
-  assertAiUploadFileSize(file);
-  const mimeType = resolveSupportedAiMimeType(file, false);
-  const base64Image = await fileToBase64(file);
+  const { base64: base64Image, mimeType } = await readAiFileAsBase64(file, {
+    allowPdf: false,
+    maxDimensionPx: 1600,
+    jpegQuality: 0.85,
+  });
   const res = await postAiJson('/api/ai/scan-receipt', {
     imageBase64: base64Image,
     mimeType,

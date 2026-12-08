@@ -1712,7 +1712,14 @@ export function DataAdminView({
                             setPendingDelete({
                               label: `Xóa danh mục "${cat.name}"?`,
                               onConfirm: () => {
-                                deleteCategory(cat.id);
+                                const res = deleteCategory(cat.id);
+                                if (!res.ok) {
+                                  setActionError(
+                                    res.error ||
+                                      `Không thể xóa danh mục "${cat.name}" vì còn dữ liệu liên kết.`
+                                  );
+                                  return;
+                                }
                                 flashToast("Đã xóa danh mục.");
                               },
                             })

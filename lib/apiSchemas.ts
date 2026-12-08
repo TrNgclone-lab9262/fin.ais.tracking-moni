@@ -434,6 +434,59 @@ export const SkyOneStrategyOutputSchema = z.object({
   nextStepChecklist: z.array(z.string().trim().min(1).max(350)).min(1).max(6),
 });
 
+export const SpendingForecastOutputSchema = z.object({
+  headline: z.string().trim().min(1).max(300),
+  overallTrend: z.string().trim().min(1).max(1200),
+  monthlyNotes: z
+    .array(
+      z.object({
+        month: z.string().trim().min(1).max(20),
+        focus: z.string().trim().min(1).max(180),
+        advice: z.string().trim().min(1).max(400),
+      })
+    )
+    .min(1)
+    .max(3),
+  savingActions: z.array(z.string().trim().min(1).max(350)).max(5),
+});
+
+export const ScanLoanStatementOutputSchema = z.object({
+  documentType: z.enum(['PAYMENT_RECEIPT', 'RATE_ADJUSTMENT', 'DISBURSEMENT']),
+  period: z.number().int().min(1).max(600),
+  paymentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  principalPaidVnd: z.number().finite().min(0),
+  interestPaidVnd: z.number().finite().min(0),
+  totalPaidVnd: z.number().finite().min(0),
+  newInterestRatePct: z.number().finite().min(0).max(50),
+  effectiveFromDate: z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]),
+  remainingBalanceVnd: z.number().finite().min(0),
+  bankNote: z.string().trim().min(1).max(300),
+  confidence: z.number().finite().min(0).max(1),
+});
+
+export const ScanBoqQuoteOutputSchema = z.object({
+  vendorName: z.string().trim().min(1).max(200),
+  quoteDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  totalQuotedVnd: z.number().finite().min(0),
+  summaryNote: z.string().trim().max(1200),
+  confidence: z.number().finite().min(0).max(1),
+  items: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(240),
+        roomId: z.string().trim().min(1).max(80),
+        boqGroup: z.enum(['WOOD_FURNITURE', 'APPLIANCES', 'FINISHING_DECOR']),
+        unit: z.string().trim().min(1).max(40),
+        quantity: z.number().finite().positive(),
+        unitPriceVnd: z.number().finite().min(0),
+        totalVnd: z.number().finite().min(0),
+        matchedExistingName: z.string().trim().max(240),
+        varianceVnd: z.number().finite(),
+      })
+    )
+    .max(30),
+});
+
 // ---------------------------------------------------------------------------
 // Sliding-Window In-Memory Rate Limiter (Pure, Node-Testable)
 // ---------------------------------------------------------------------------

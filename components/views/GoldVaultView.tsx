@@ -33,6 +33,8 @@ export function GoldVaultView() {
     addGoldLot,
     updateGoldLot,
     deleteGoldLot,
+    bulkUpdateGoldLots,
+    bulkDeleteGoldLots,
     recordGoldSale,
     recordBatchGoldSale,
     undoGoldSale,
@@ -264,8 +266,11 @@ export function GoldVaultView() {
           metrics={metrics}
           integrityReport={integrityReport}
           isPrivacyMode={isPrivacyMode}
+          husbandName={settings.husbandName}
+          wifeName={settings.wifeName}
           onOpenAddLot={handleOpenAddLot}
           onEditLot={handleEditLot}
+          onUpdateLot={updateGoldLot}
           onSellLot={(lot) =>
             handleOpenSellModal({
               category: lot.category,
@@ -275,6 +280,8 @@ export function GoldVaultView() {
             })
           }
           onDeleteLot={deleteGoldLot}
+          onBulkUpdateLots={bulkUpdateGoldLots}
+          onBulkDeleteLots={bulkDeleteGoldLots}
           onUndoSale={undoGoldSale}
           onReconcilePortfolio={reconcileGoldPortfolio}
           onPrintVaultAudit={() => setIsPrintPortalOpen(true)}

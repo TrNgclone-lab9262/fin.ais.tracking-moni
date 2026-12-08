@@ -118,7 +118,7 @@ export function CloudAuthModal({
               </div>
             </div>
           ) : (
-            <CloudAuthForm onAuthSuccess={handleGoToFamilyHub} />
+            <CloudAuthForm surface="auto" onAuthSuccess={handleGoToFamilyHub} />
           )}
         </div>
       </div>

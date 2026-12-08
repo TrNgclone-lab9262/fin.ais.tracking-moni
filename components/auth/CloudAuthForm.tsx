@@ -1,15 +1,20 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   AlertCircle,
+  ArrowLeft,
   Check,
+  ChevronDown,
   Eye,
   EyeOff,
+  KeyRound,
   Lock,
   Mail,
   Plus,
   RefreshCw,
+  Send,
   User,
   X,
 } from "lucide-react";
@@ -24,8 +29,11 @@ import {
   setRememberCloudEmailPreference,
 } from "@/lib/savedCloudEmails";
 
+type AuthFormMode = "SIGNIN" | "SIGNUP" | "FORGOT";
+
 interface CloudAuthFormProps {
   defaultMode?: "SIGNIN" | "SIGNUP";
+  surface?: "dark" | "auto";
   onAuthSuccess?: () => void;
   onStatusToast?: (msg: string) => void;
   onSignupPendingConfirm?: (email: string) => void;
@@ -33,8 +41,18 @@ interface CloudAuthFormProps {
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
+function getEmailInitials(entry: SavedCloudEmailEntry): string {
+  const source = (entry.displayName || entry.email).trim();
+  const parts = source.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0] || ""}${parts[parts.length - 1][0] || ""}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
+}
+
 export function CloudAuthForm({
   defaultMode = "SIGNIN",
+  surface = "dark",
   onAuthSuccess,
   onStatusToast,
   onSignupPendingConfirm,
@@ -47,9 +65,10 @@ export function CloudAuthForm({
     signUpCloud,
     resendSignupConfirmationCloud,
     sendMagicLinkCloud,
+    requestPasswordResetCloud,
   } = useFinance();
 
-  const [mode, setMode] = useState<"SIGNIN" | "SIGNUP">(defaultMode);
+  const [mode, setMode] = useState<AuthFormMode>(defaultMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -59,18 +78,24 @@ export function CloudAuthForm({
   );
   const [savedEmails, setSavedEmails] = useState<SavedCloudEmailEntry[]>([]);
   const [rememberEmail, setRememberEmail] = useState<boolean>(true);
+  const [isEmailDropdownOpen, setIsEmailDropdownOpen] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [pendingConfirmEmail, setPendingConfirmEmail] = useState<string | null>(null);
   const [alreadyRegisteredEmail, setAlreadyRegisteredEmail] = useState<string | null>(null);
+  const [forgotSentEmail, setForgotSentEmail] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [forgotCooldown, setForgotCooldown] = useState(0);
   const [localMessage, setLocalMessage] = useState<{
     type: "error" | "info";
     text: string;
   } | null>(null);
 
+  const emailWrapperRef = useRef<HTMLDivElement>(null);
   const emailInputRef = useRef<HTMLInputElement>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
+
+  const isDarkSurface = surface === "dark";
 
   useEffect(() => {
     setSavedEmails(loadSavedCloudEmails());
@@ -85,13 +110,73 @@ export function CloudAuthForm({
     return () => window.clearInterval(timer);
   }, [resendCooldown]);
 
-  const switchMode = (next: "SIGNIN" | "SIGNUP") => {
+  useEffect(() => {
+    if (forgotCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setForgotCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [forgotCooldown]);
+
+  useEffect(() => {
+    if (!isEmailDropdownOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        emailWrapperRef.current &&
+        !emailWrapperRef.current.contains(event.target as Node)
+      ) {
+        setIsEmailDropdownOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsEmailDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    window.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [isEmailDropdownOpen]);
+
+  const filteredSavedEmails = useMemo(() => {
+    const query = email.trim().toLowerCase();
+    if (!query) return savedEmails;
+    const exactMatch = savedEmails.some((item) => item.email === query);
+    if (exactMatch) return savedEmails;
+    const matched = savedEmails.filter(
+      (item) =>
+        item.email.includes(query) ||
+        item.displayName?.toLowerCase().includes(query) ||
+        item.householdName?.toLowerCase().includes(query)
+    );
+    return matched.length > 0 ? matched : savedEmails;
+  }, [email, savedEmails]);
+
+  const switchMode = (next: AuthFormMode) => {
     setMode(next);
     clearCloudError();
     setLocalMessage(null);
     setAlreadyRegisteredEmail(null);
+    setIsEmailDropdownOpen(false);
     if (next === "SIGNIN") {
       setPendingConfirmEmail(null);
+    }
+    if (next !== "FORGOT") {
+      setForgotSentEmail(null);
+    }
+  };
+
+  const handleSelectSavedEmail = (entry: SavedCloudEmailEntry) => {
+    setEmail(entry.email);
+    setPassword("");
+    clearCloudError();
+    setLocalMessage(null);
+    setIsEmailDropdownOpen(false);
+    if (mode === "SIGNIN") {
+      window.setTimeout(() => passwordInputRef.current?.focus(), 20);
     }
   };
 
@@ -100,6 +185,7 @@ export function CloudAuthForm({
     clearCloudError();
     setLocalMessage(null);
     setAlreadyRegisteredEmail(null);
+    setIsEmailDropdownOpen(false);
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !trimmedEmail.includes("@")) {
@@ -107,6 +193,23 @@ export function CloudAuthForm({
         type: "error",
         text: "Vui lòng nhập địa chỉ Email hợp lệ.",
       });
+      emailInputRef.current?.focus();
+      return;
+    }
+
+    if (mode === "FORGOT") {
+      if (forgotCooldown > 0 || isBusy) return;
+      setIsBusy(true);
+      try {
+        const ok = await requestPasswordResetCloud(trimmedEmail);
+        if (ok) {
+          setForgotSentEmail(trimmedEmail);
+          setForgotCooldown(RESEND_COOLDOWN_SECONDS);
+          onStatusToast?.(`Đã gửi hướng dẫn đặt lại mật khẩu tới ${trimmedEmail}.`);
+        }
+      } finally {
+        setIsBusy(false);
+      }
       return;
     }
 
@@ -115,6 +218,7 @@ export function CloudAuthForm({
         type: "error",
         text: "Mật khẩu phải có ít nhất 6 ký tự.",
       });
+      passwordInputRef.current?.focus();
       return;
     }
 
@@ -128,7 +232,7 @@ export function CloudAuthForm({
           }
           setPassword("");
           setPendingConfirmEmail(null);
-          onStatusToast?.("Đã đăng nhập Supabase Cloud.");
+          onStatusToast?.("Đã đăng nhập tài khoản gia đình.");
           onAuthSuccess?.();
         }
       } else {
@@ -155,7 +259,7 @@ export function CloudAuthForm({
             onSignupPendingConfirm?.(trimmedEmail);
             onStatusToast?.("Vui lòng kiểm tra email để xác nhận tài khoản.");
           } else {
-            onStatusToast?.("Đăng ký & lưu Profile cá nhân thành công.");
+            onStatusToast?.("Tạo tài khoản Tổ ấm thành công.");
             onAuthSuccess?.();
           }
         }
@@ -191,13 +295,15 @@ export function CloudAuthForm({
     clearCloudError();
     setLocalMessage(null);
     setAlreadyRegisteredEmail(null);
+    setIsEmailDropdownOpen(false);
 
     const trimmedEmail = (overrideEmail ?? email).trim();
     if (!trimmedEmail || !trimmedEmail.includes("@")) {
       setLocalMessage({
         type: "error",
-        text: "Nhập Email hợp lệ trước khi gửi Magic Link.",
+        text: "Nhập địa chỉ Email hợp lệ trước khi gửi liên kết đăng nhập nhanh.",
       });
+      emailInputRef.current?.focus();
       return;
     }
 
@@ -207,7 +313,7 @@ export function CloudAuthForm({
       if (ok) {
         setLocalMessage({
           type: "info",
-          text: "Đã gửi Magic Link tới hộp thư của bạn. Mở liên kết trên thiết bị này để hoàn tất đăng nhập.",
+          text: `Đã gửi liên kết đăng nhập nhanh tới ${trimmedEmail}. Hãy mở email trên thiết bị này để vào ứng dụng.`,
         });
       }
     } finally {
@@ -215,147 +321,130 @@ export function CloudAuthForm({
     }
   };
 
+  const headingCls = isDarkSurface
+    ? "text-white"
+    : "text-[#172B4D] dark:text-slate-100";
+  const subTextCls = isDarkSurface
+    ? "text-slate-300/85"
+    : "text-slate-500 dark:text-slate-400";
+  const labelCls = isDarkSurface
+    ? "text-slate-200"
+    : "text-slate-700 dark:text-slate-200";
+  const inputCls = isDarkSurface
+    ? "bg-slate-950/70 border-white/14 text-white placeholder:text-slate-400/80 focus:border-blue-400 focus:ring-2 focus:ring-blue-500/25"
+    : "bg-white dark:bg-slate-950 border-[#DCE4EE] dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20";
+  const iconCls = isDarkSurface ? "text-slate-400" : "text-slate-400";
+  const segmentedTrackCls = isDarkSurface
+    ? "bg-slate-950/75 border-white/12"
+    : "bg-slate-100 dark:bg-slate-800 border-[#DCE4EE] dark:border-slate-700";
+  const segmentedActiveCls = isDarkSurface
+    ? "bg-[#2563EB] text-white shadow-sm"
+    : "bg-white dark:bg-slate-900 text-[#1E3A8A] dark:text-blue-300 shadow-xs";
+  const segmentedIdleCls = isDarkSurface
+    ? "text-slate-300 hover:text-white"
+    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white";
+  const dropdownCls = isDarkSurface
+    ? "bg-[#0F172A] border-white/15 shadow-2xl shadow-black/60 text-slate-100"
+    : "bg-white dark:bg-slate-900 border-[#DCE4EE] dark:border-slate-700 shadow-xl text-slate-800 dark:text-slate-100";
+  const secondaryBtnCls = isDarkSurface
+    ? "bg-white/6 hover:bg-white/12 border-white/15 text-slate-100"
+    : "bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border-[#DCE4EE] dark:border-slate-700 text-slate-700 dark:text-slate-200";
+
+  const showSavedEmailToggle =
+    (mode === "SIGNIN" || mode === "FORGOT") && savedEmails.length > 0;
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h4 className="text-xs sm:text-sm font-extrabold text-[#172B4D] dark:text-slate-100">
-            {mode === "SIGNIN"
-              ? "Đăng nhập tài khoản Cloud cá nhân"
-              : "Đăng ký tài khoản & khởi tạo Profile"}
-          </h4>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Mỗi vợ/chồng dùng một Email riêng để bảo mật dữ liệu Tổ ấm bằng Supabase RLS.
-          </p>
-        </div>
-
-        <div
-          role="tablist"
-          aria-label="Chế độ xác thực Cloud"
-          className="inline-flex p-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 shrink-0"
-        >
+      {/* Header & Mode Switcher */}
+      {mode === "FORGOT" ? (
+        <div className="space-y-2.5">
           <button
             type="button"
-            role="tab"
-            aria-selected={mode === "SIGNIN"}
-            data-testid="cloud-auth-tab-signin"
             onClick={() => switchMode("SIGNIN")}
-            className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              mode === "SIGNIN"
-                ? "bg-white dark:bg-slate-900 text-[#1E3A8A] dark:text-blue-300 shadow-xs"
-                : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+            className={`inline-flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              isDarkSurface
+                ? "text-sky-300 hover:text-white"
+                : "text-blue-600 dark:text-blue-400 hover:underline"
             }`}
           >
-            Đăng nhập
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Quay lại đăng nhập</span>
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "SIGNUP"}
-            data-testid="cloud-auth-tab-signup"
-            onClick={() => switchMode("SIGNUP")}
-            className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              mode === "SIGNUP"
-                ? "bg-white dark:bg-slate-900 text-[#1E3A8A] dark:text-blue-300 shadow-xs"
-                : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-            }`}
-          >
-            Đăng ký mới
-          </button>
-        </div>
-      </div>
 
-      {mode === "SIGNIN" && savedEmails.length > 0 && (
-        <div
-          className="space-y-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-[#DCE4EE] dark:border-slate-700"
-          data-testid="saved-cloud-emails-chooser"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-              Chọn nhanh Email đã dùng trên thiết bị (bắt buộc nhập mật khẩu)
-            </span>
+          <div>
+            <h3 className={`font-display text-lg sm:text-xl font-bold tracking-tight ${headingCls}`}>
+              Quên mật khẩu?
+            </h3>
+            <p className={`text-xs mt-1 leading-relaxed ${subTextCls}`}>
+              Nhập Email bạn đã dùng cho HOME MONI. Chúng tôi sẽ gửi liên kết để bạn đặt lại mật khẩu mới.
+            </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {savedEmails.map((entry) => {
-              const isSelected = email.trim().toLowerCase() === entry.email;
-              return (
-                <div
-                  key={entry.email}
-                  className={`inline-flex items-center rounded-xl border text-xs transition-colors max-w-full ${
-                    isSelected
-                      ? "bg-blue-50 dark:bg-blue-950/70 border-blue-500 text-blue-800 dark:text-blue-200"
-                      : "bg-white dark:bg-slate-900 border-[#DCE4EE] dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-blue-400"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEmail(entry.email);
-                      setPassword("");
-                      clearCloudError();
-                      setLocalMessage(null);
-                      window.setTimeout(() => passwordInputRef.current?.focus(), 0);
-                    }}
-                    className="px-2.5 py-1.5 text-left min-w-0 cursor-pointer"
-                  >
-                    <span className="font-bold block truncate max-w-[200px]">
-                      {entry.email}
-                    </span>
-                    {(entry.displayName || entry.householdName) && (
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate max-w-[200px]">
-                        {[entry.displayName, entry.householdName].filter(Boolean).join(" · ")}
-                      </span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Xóa email ${entry.email} khỏi danh sách gợi ý`}
-                    onClick={() => {
-                      setSavedEmails(removeSavedCloudEmail(entry.email));
-                      if (email.trim().toLowerCase() === entry.email) {
-                        setEmail("");
-                        setPassword("");
-                      }
-                    }}
-                    className="pr-2 pl-1 py-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              );
-            })}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className={`font-display text-lg sm:text-xl font-bold tracking-tight ${headingCls}`}>
+                {mode === "SIGNIN" ? "Đăng nhập Tổ ấm" : "Tạo tài khoản Tổ ấm"}
+              </h3>
+              <p className={`text-xs mt-0.5 leading-relaxed ${subTextCls}`}>
+                Mỗi thành viên dùng một Email riêng để bảo vệ dữ liệu gia đình.
+              </p>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setEmail("");
-                setPassword("");
-                clearCloudError();
-                setLocalMessage(null);
-                window.setTimeout(() => emailInputRef.current?.focus(), 0);
-              }}
-              className="px-2.5 py-1.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 inline-flex items-center gap-1 cursor-pointer"
+            <div
+              role="tablist"
+              aria-label="Chế độ tài khoản"
+              className={`inline-grid grid-cols-2 p-1 rounded-xl border shrink-0 self-start sm:self-auto ${segmentedTrackCls}`}
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Dùng Email khác</span>
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "SIGNIN"}
+                data-testid="cloud-auth-tab-signin"
+                onClick={() => switchMode("SIGNIN")}
+                className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  mode === "SIGNIN" ? segmentedActiveCls : segmentedIdleCls
+                }`}
+              >
+                Đăng nhập
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "SIGNUP"}
+                data-testid="cloud-auth-tab-signup"
+                onClick={() => switchMode("SIGNUP")}
+                className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  mode === "SIGNUP" ? segmentedActiveCls : segmentedIdleCls
+                }`}
+              >
+                Đăng ký mới
+              </button>
+            </div>
           </div>
         </div>
       )}
 
+      {/* Alerts & Status Banners */}
       {cloudError && (
         <div
           role="alert"
-          className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-start justify-between gap-2"
+          className={`p-3 rounded-xl border text-xs font-medium flex items-start justify-between gap-2.5 ${
+            isDarkSurface
+              ? "bg-rose-500/15 border-rose-400/35 text-rose-200"
+              : "bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300"
+          }`}
         >
           <div className="flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{cloudError}</span>
+            <span className="leading-relaxed">{cloudError}</span>
           </div>
           <button
             type="button"
             onClick={clearCloudError}
-            className="text-[11px] font-bold underline shrink-0 cursor-pointer"
+            aria-label="Đóng thông báo lỗi"
+            className="text-[11px] font-bold opacity-80 hover:opacity-100 shrink-0 cursor-pointer"
           >
             Đóng
           </button>
@@ -366,18 +455,20 @@ export function CloudAuthForm({
         <div
           role="status"
           data-testid="cloud-auth-confirm-banner"
-          className="p-3.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs space-y-2.5"
+          className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${
+            isDarkSurface
+              ? "bg-emerald-500/15 border-emerald-400/35 text-emerald-100"
+              : "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200"
+          }`}
         >
           <div className="flex items-start gap-2">
-            <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <p className="font-extrabold text-emerald-800 dark:text-emerald-100">
-                Vui lòng kiểm tra email để xác nhận tài khoản
-              </p>
-              <p className="text-[11px] text-emerald-800/90 dark:text-emerald-200/90 leading-relaxed">
-                Liên kết xác thực đã được yêu cầu gửi tới{" "}
-                <strong className="font-mono">{pendingConfirmEmail}</strong>. Hãy kiểm tra thêm
-                mục Thư rác (Spam) hoặc Cập nhật (Updates) trong hộp thư.
+              <p className="font-bold">Vui lòng kiểm tra email để xác nhận tài khoản</p>
+              <p className="text-[11px] opacity-90 leading-relaxed">
+                Liên kết kích hoạt đã được gửi tới{" "}
+                <strong className="font-mono">{pendingConfirmEmail}</strong>. Hãy kiểm tra thêm mục
+                Thư rác (Spam) hoặc Cập nhật nếu chưa thấy.
               </p>
             </div>
           </div>
@@ -388,14 +479,18 @@ export function CloudAuthForm({
               disabled={isResending || resendCooldown > 0}
               data-testid="cloud-auth-resend-button"
               onClick={() => void handleResendConfirmation(pendingConfirmEmail)}
-              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-emerald-100/70 dark:hover:bg-slate-800 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed tabular-nums"
+              className={`min-h-[36px] px-3 py-1.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed tabular-nums ${
+                isDarkSurface
+                  ? "bg-white/10 hover:bg-white/15 border-white/20 text-white"
+                  : "bg-white dark:bg-slate-900 hover:bg-emerald-100/70 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200"
+              }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isResending ? "animate-spin" : ""}`} />
               <span>
                 {isResending
                   ? "Đang gửi lại..."
                   : resendCooldown > 0
-                  ? `Gửi lại email xác nhận (${resendCooldown}s)`
+                  ? `Gửi lại (${resendCooldown}s)`
                   : "Gửi lại email xác nhận"}
               </span>
             </button>
@@ -403,7 +498,7 @@ export function CloudAuthForm({
             <button
               type="button"
               onClick={() => switchMode("SIGNIN")}
-              className="min-h-[36px] px-3 py-1.5 rounded-lg text-[11px] font-bold text-emerald-800 dark:text-emerald-200 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[36px] px-3 py-1.5 rounded-lg text-[11px] font-bold hover:underline whitespace-nowrap shrink-0 cursor-pointer"
             >
               Đã xác nhận? Đăng nhập ngay
             </button>
@@ -415,19 +510,21 @@ export function CloudAuthForm({
         <div
           role="alert"
           data-testid="cloud-auth-duplicate-banner"
-          className="p-3.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs space-y-2.5"
+          className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${
+            isDarkSurface
+              ? "bg-amber-500/15 border-amber-400/35 text-amber-100"
+              : "bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200"
+          }`}
         >
           <div className="flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <p className="font-extrabold">
-                Email <span className="font-mono">{alreadyRegisteredEmail}</span> đã tồn tại trên
-                Supabase
+              <p className="font-bold">
+                Email <span className="font-mono">{alreadyRegisteredEmail}</span> đã có tài khoản
               </p>
-              <p className="text-[11px] text-amber-800/90 dark:text-amber-200/90 leading-relaxed">
-                Vì bảo mật chống dò tài khoản, Supabase không gửi lại mail đăng ký mới cho email đã
-                có sẵn. Bạn có thể chuyển sang Đăng nhập, dùng Magic Link, hoặc gửi lại mail kích
-                hoạt nếu trước đó chưa bấm xác nhận.
+              <p className="text-[11px] opacity-90 leading-relaxed">
+                Bạn có thể chuyển sang Đăng nhập bằng mật khẩu, dùng liên kết Magic Link, hoặc gửi
+                lại email kích hoạt nếu trước đó chưa xác nhận.
               </p>
             </div>
           </div>
@@ -436,7 +533,7 @@ export function CloudAuthForm({
             <button
               type="button"
               onClick={() => switchMode("SIGNIN")}
-              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
             >
               Chuyển sang Đăng nhập
             </button>
@@ -444,7 +541,11 @@ export function CloudAuthForm({
               type="button"
               disabled={isBusy}
               onClick={() => void handleSendMagicLink(alreadyRegisteredEmail)}
-              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
+              className={`min-h-[36px] px-3 py-1.5 rounded-lg border text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                isDarkSurface
+                  ? "bg-white/10 hover:bg-white/15 border-white/20 text-white"
+                  : "bg-white dark:bg-slate-900 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200"
+              }`}
             >
               Gửi Magic Link
             </button>
@@ -452,10 +553,34 @@ export function CloudAuthForm({
               type="button"
               disabled={isResending || resendCooldown > 0}
               onClick={() => void handleResendConfirmation(alreadyRegisteredEmail)}
-              className="min-h-[36px] px-2.5 py-1.5 text-[11px] font-bold underline text-amber-800 dark:text-amber-200 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 tabular-nums"
+              className="min-h-[36px] px-2.5 py-1.5 text-[11px] font-bold underline whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 tabular-nums"
             >
-              {resendCooldown > 0 ? `Gửi lại xác nhận (${resendCooldown}s)` : "Gửi lại email xác nhận"}
+              {resendCooldown > 0 ? `Gửi lại (${resendCooldown}s)` : "Gửi lại email xác nhận"}
             </button>
+          </div>
+        </div>
+      )}
+
+      {mode === "FORGOT" && forgotSentEmail && (
+        <div
+          role="status"
+          data-testid="forgot-password-sent-banner"
+          className={`p-3.5 rounded-xl border text-xs space-y-2 ${
+            isDarkSurface
+              ? "bg-emerald-500/15 border-emerald-400/35 text-emerald-100"
+              : "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200"
+          }`}
+        >
+          <div className="flex items-start gap-2">
+            <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-bold">Đã gửi liên kết đặt lại mật khẩu</p>
+              <p className="text-[11px] opacity-90 leading-relaxed">
+                Hãy mở email gửi tới <strong className="font-mono">{forgotSentEmail}</strong> (kiểm
+                tra thêm mục Spam/Cập nhật). Khi bấm liên kết, ứng dụng sẽ tự mở trang nhập mật
+                khẩu mới.
+              </p>
+            </div>
           </div>
         </div>
       )}
@@ -463,9 +588,13 @@ export function CloudAuthForm({
       {localMessage && (
         <div
           role={localMessage.type === "error" ? "alert" : "status"}
-          className={`p-3 rounded-lg border text-xs font-semibold flex items-start gap-2 ${
+          className={`p-3 rounded-xl border text-xs font-medium flex items-start gap-2 ${
             localMessage.type === "error"
-              ? "bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300"
+              ? isDarkSurface
+                ? "bg-rose-500/15 border-rose-400/35 text-rose-200"
+                : "bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300"
+              : isDarkSurface
+              ? "bg-emerald-500/15 border-emerald-400/35 text-emerald-100"
               : "bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300"
           }`}
         >
@@ -474,22 +603,23 @@ export function CloudAuthForm({
           ) : (
             <Check className="w-4 h-4 shrink-0 mt-0.5" />
           )}
-          <span>{localMessage.text}</span>
+          <span className="leading-relaxed">{localMessage.text}</span>
         </div>
       )}
 
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
+      {/* Main Single-Column Form */}
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
         {mode === "SIGNUP" && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div className="space-y-3.5">
             <div>
               <label
                 htmlFor="cloud-auth-display-name"
-                className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1"
+                className={`block text-xs font-semibold mb-1.5 ${labelCls}`}
               >
-                Tên hiển thị (lưu vào Profile)
+                Tên hiển thị của bạn
               </label>
               <div className="relative">
-                <User className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <User className={`w-4 h-4 ${iconCls} absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none`} />
                 <input
                   id="cloud-auth-display-name"
                   type="text"
@@ -500,79 +630,273 @@ export function CloudAuthForm({
                       ? `Ví dụ: ${settings.husbandName}`
                       : `Ví dụ: ${settings.wifeName}`
                   }
-                  className="w-full min-h-[40px] bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-700 rounded-lg pl-8 pr-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none focus:border-blue-600"
+                  className={`w-full min-h-[44px] border rounded-xl pl-10 pr-3.5 py-2.5 text-sm font-medium outline-none transition-colors ${inputCls}`}
                 />
               </div>
             </div>
 
             <div>
-              <span className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                Vai trò thành viên
+              <span className={`block text-xs font-semibold mb-1.5 ${labelCls}`}>
+                Vai trò trong gia đình
               </span>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 {(
                   [
                     {
                       id: "HUSBAND" as AuthMemberId,
-                      label: `👨 ${settings.husbandName}`,
+                      emoji: "👨",
+                      label: settings.husbandName,
                     },
                     {
                       id: "WIFE" as AuthMemberId,
-                      label: `👩 ${settings.wifeName}`,
+                      emoji: "👩",
+                      label: settings.wifeName,
                     },
                   ] as const
-                ).map((slot) => (
-                  <button
-                    key={slot.id}
-                    type="button"
-                    onClick={() => setMemberSlot(slot.id)}
-                    className={`min-h-[40px] px-2.5 py-2 rounded-lg border text-xs font-bold truncate cursor-pointer transition-colors ${
-                      memberSlot === slot.id
-                        ? "bg-blue-50 dark:bg-blue-950/60 border-blue-500 text-blue-700 dark:text-blue-200"
-                        : "bg-white dark:bg-slate-900 border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-                    }`}
-                  >
-                    {slot.label}
-                  </button>
-                ))}
+                ).map((slot) => {
+                  const active = memberSlot === slot.id;
+                  return (
+                    <button
+                      key={slot.id}
+                      type="button"
+                      onClick={() => setMemberSlot(slot.id)}
+                      className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                        active
+                          ? isDarkSurface
+                            ? "bg-blue-500/20 border-blue-400 text-white"
+                            : "bg-blue-50 dark:bg-blue-950/60 border-blue-500 text-blue-700 dark:text-blue-200"
+                          : isDarkSurface
+                          ? "bg-slate-950/50 border-white/12 text-slate-300 hover:border-white/25 hover:text-white"
+                          : "bg-white dark:bg-slate-900 border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                      }`}
+                    >
+                      <span aria-hidden="true">{slot.emoji}</span>
+                      <span className="truncate">{slot.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label
-              htmlFor="cloud-auth-email"
-              className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1"
-            >
-              Email
-            </label>
-            <div className="relative">
-              <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                ref={emailInputRef}
-                id="cloud-auth-email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="email@family.vn"
-                autoComplete="email"
-                className="w-full min-h-[40px] bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-700 rounded-lg pl-8 pr-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none focus:border-blue-600"
-              />
-            </div>
+        {/* Email Field with Integrated Saved-Email Dropdown */}
+        <div ref={emailWrapperRef} className="relative">
+          <label
+            htmlFor="cloud-auth-email"
+            className={`block text-xs font-semibold mb-1.5 ${labelCls}`}
+          >
+            Email
+          </label>
+
+          <div className="relative">
+            <Mail
+              className={`w-4 h-4 ${iconCls} absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none`}
+            />
+            <input
+              ref={emailInputRef}
+              id="cloud-auth-email"
+              type="email"
+              required
+              value={email}
+              onFocus={() => {
+                if (showSavedEmailToggle) {
+                  setIsEmailDropdownOpen(true);
+                }
+              }}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder={
+                showSavedEmailToggle ? "Chọn hoặc nhập email@giadinh.vn" : "email@giadinh.vn"
+              }
+              autoComplete="email"
+              aria-expanded={showSavedEmailToggle ? isEmailDropdownOpen : undefined}
+              aria-haspopup={showSavedEmailToggle ? "listbox" : undefined}
+              className={`w-full min-h-[44px] border rounded-xl pl-10 ${
+                showSavedEmailToggle ? "pr-11" : "pr-3.5"
+              } py-2.5 text-sm font-medium outline-none transition-colors ${inputCls}`}
+            />
+
+            {showSavedEmailToggle && (
+              <button
+                type="button"
+                aria-label="Chọn Email đã lưu trên thiết bị"
+                onClick={() => setIsEmailDropdownOpen((prev) => !prev)}
+                className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                  isDarkSurface
+                    ? "text-slate-300 hover:bg-white/10 hover:text-white"
+                    : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                }`}
+              >
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform duration-150 ${
+                    isEmailDropdownOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+            )}
           </div>
 
+          <AnimatePresence>
+            {showSavedEmailToggle && isEmailDropdownOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.14 }}
+                data-testid="saved-cloud-emails-chooser"
+                role="listbox"
+                aria-label="Danh sách Email đã lưu"
+                className={`absolute left-0 right-0 z-30 mt-1.5 rounded-2xl border overflow-hidden ${dropdownCls}`}
+              >
+                <div
+                  className={`px-3.5 py-2 border-b text-[11px] font-semibold flex items-center justify-between ${
+                    isDarkSurface
+                      ? "border-white/10 text-slate-300 bg-white/4"
+                      : "border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-slate-800/50"
+                  }`}
+                >
+                  <span>Chọn tài khoản trên máy này</span>
+                  {email.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmail("");
+                        setPassword("");
+                        setIsEmailDropdownOpen(false);
+                        window.setTimeout(() => emailInputRef.current?.focus(), 0);
+                      }}
+                      className={`inline-flex items-center gap-1 font-bold cursor-pointer ${
+                        isDarkSurface
+                          ? "text-sky-300 hover:text-white"
+                          : "text-blue-600 dark:text-blue-400 hover:underline"
+                      }`}
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Dùng Email khác</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="max-h-56 overflow-y-auto divide-y divide-white/8 dark:divide-slate-800">
+                  {filteredSavedEmails.map((entry) => {
+                    const isSelected = email.trim().toLowerCase() === entry.email;
+                    const primaryTitle = entry.displayName || entry.email;
+                    const secondaryMeta = [
+                      entry.displayName ? entry.email : null,
+                      entry.householdName || null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
+
+                    return (
+                      <div
+                        key={entry.email}
+                        role="option"
+                        aria-selected={isSelected}
+                        className={`flex items-center justify-between gap-2 px-2 py-1.5 transition-colors ${
+                          isSelected
+                            ? isDarkSurface
+                              ? "bg-blue-500/20"
+                              : "bg-blue-50 dark:bg-blue-950/60"
+                            : isDarkSurface
+                            ? "hover:bg-white/6"
+                            : "hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSelectSavedEmail(entry)}
+                          className="flex-1 min-w-0 flex items-center gap-2.5 px-1.5 py-1 text-left cursor-pointer"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`w-8 h-8 rounded-xl text-[11px] font-bold flex items-center justify-center shrink-0 ${
+                              isSelected
+                                ? "bg-blue-600 text-white"
+                                : isDarkSurface
+                                ? "bg-white/10 text-slate-200"
+                                : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+                            }`}
+                          >
+                            {getEmailInitials(entry)}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="text-xs font-bold block truncate">
+                              {primaryTitle}
+                            </span>
+                            {secondaryMeta && (
+                              <span
+                                className={`text-[11px] block truncate ${
+                                  isDarkSurface
+                                    ? "text-slate-400"
+                                    : "text-slate-500 dark:text-slate-400"
+                                }`}
+                              >
+                                {secondaryMeta}
+                              </span>
+                            )}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          aria-label={`Xóa email ${entry.email} khỏi danh sách gợi ý`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSavedEmails(removeSavedCloudEmail(entry.email));
+                            if (email.trim().toLowerCase() === entry.email) {
+                              setEmail("");
+                              setPassword("");
+                            }
+                          }}
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                            isDarkSurface
+                              ? "text-slate-400 hover:text-rose-300 hover:bg-white/10"
+                              : "text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50"
+                          }`}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        {/* Password Field */}
+        {mode !== "FORGOT" && (
           <div>
-            <label
-              htmlFor="cloud-auth-password"
-              className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1"
-            >
-              Mật khẩu
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label
+                htmlFor="cloud-auth-password"
+                className={`block text-xs font-semibold ${labelCls}`}
+              >
+                Mật khẩu
+              </label>
+
+              {mode === "SIGNIN" && (
+                <button
+                  type="button"
+                  data-testid="cloud-auth-forgot-link"
+                  onClick={() => switchMode("FORGOT")}
+                  className={`text-xs font-semibold cursor-pointer transition-colors ${
+                    isDarkSurface
+                      ? "text-sky-300 hover:text-white"
+                      : "text-blue-600 dark:text-blue-400 hover:underline"
+                  }`}
+                >
+                  Quên mật khẩu?
+                </button>
+              )}
+            </div>
+
             <div className="relative">
-              <Lock className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Lock
+                className={`w-4 h-4 ${iconCls} absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none`}
+              />
               <input
                 ref={passwordInputRef}
                 id="cloud-auth-password"
@@ -583,62 +907,99 @@ export function CloudAuthForm({
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Tối thiểu 6 ký tự"
                 autoComplete={mode === "SIGNIN" ? "current-password" : "new-password"}
-                className="w-full min-h-[40px] bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-700 rounded-lg pl-8 pr-9 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none focus:border-blue-600"
+                className={`w-full min-h-[44px] border rounded-xl pl-10 pr-11 py-2.5 text-sm font-medium outline-none transition-colors ${inputCls}`}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                className={`absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                  isDarkSurface
+                    ? "text-slate-400 hover:text-white hover:bg-white/10"
+                    : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                }`}
               >
                 {showPassword ? (
-                  <EyeOff className="w-3.5 h-3.5" />
+                  <EyeOff className="w-4 h-4" />
                 ) : (
-                  <Eye className="w-3.5 h-3.5" />
+                  <Eye className="w-4 h-4" />
                 )}
               </button>
             </div>
           </div>
-        </div>
+        )}
 
-        <label className="inline-flex items-center gap-2 text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={rememberEmail}
-            onChange={(e) => {
-              const checked = e.target.checked;
-              setRememberEmail(checked);
-              setRememberCloudEmailPreference(checked);
-            }}
-            className="rounded accent-blue-600 w-3.5 h-3.5"
-          />
-          <span>Ghi nhớ Email trên máy này (luôn yêu cầu nhập lại mật khẩu)</span>
-        </label>
+        {/* Remember Email Checkbox */}
+        {mode !== "FORGOT" && (
+          <label
+            className={`inline-flex items-center gap-2 text-xs font-medium cursor-pointer select-none ${subTextCls}`}
+          >
+            <input
+              type="checkbox"
+              checked={rememberEmail}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setRememberEmail(checked);
+                setRememberCloudEmailPreference(checked);
+              }}
+              className="rounded accent-blue-500 w-4 h-4"
+            />
+            <span>Ghi nhớ Email trên máy này (luôn yêu cầu mật khẩu)</span>
+          </label>
+        )}
 
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        {/* Action Hierarchy: Full-width Primary CTA + Optional Secondary Method */}
+        <div className="space-y-3 pt-1">
           <button
             type="submit"
-            disabled={isBusy}
+            disabled={isBusy || (mode === "FORGOT" && forgotCooldown > 0)}
             data-testid="cloud-auth-submit"
-            className="min-h-[40px] px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 transition-colors"
+            className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-500 active:scale-[0.99] text-white text-sm font-bold shadow-lg shadow-blue-950/30 inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed transition-all tabular-nums"
           >
-            {isBusy
-              ? "Đang xử lý..."
-              : mode === "SIGNIN"
-              ? "Đăng nhập Supabase Cloud"
-              : "Đăng ký & Lưu Profile"}
+            {mode === "FORGOT" ? (
+              <Send className="w-4 h-4 shrink-0" />
+            ) : (
+              <KeyRound className="w-4 h-4 shrink-0" />
+            )}
+            <span>
+              {isBusy
+                ? "Đang xử lý..."
+                : mode === "SIGNIN"
+                ? "Đăng nhập vào Tổ ấm"
+                : mode === "SIGNUP"
+                ? "Tạo tài khoản Tổ ấm"
+                : forgotCooldown > 0
+                ? `Gửi lại liên kết (${forgotCooldown}s)`
+                : "Gửi liên kết đặt lại mật khẩu"}
+            </span>
           </button>
 
           {mode === "SIGNIN" && (
-            <button
-              type="button"
-              onClick={() => void handleSendMagicLink()}
-              disabled={isBusy}
-              className="min-h-[40px] px-4 py-2 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 transition-colors"
-            >
-              <Mail className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>Gửi Magic Link</span>
-            </button>
+            <>
+              <div className="relative flex items-center py-0.5">
+                <div
+                  className={`flex-grow border-t ${
+                    isDarkSurface ? "border-white/10" : "border-slate-200 dark:border-slate-800"
+                  }`}
+                />
+                <span className={`px-3 text-[11px] font-medium ${subTextCls}`}>hoặc</span>
+                <div
+                  className={`flex-grow border-t ${
+                    isDarkSurface ? "border-white/10" : "border-slate-200 dark:border-slate-800"
+                  }`}
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleSendMagicLink()}
+                disabled={isBusy}
+                className={`w-full min-h-[44px] px-4 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60 transition-colors ${secondaryBtnCls}`}
+              >
+                <Mail className="w-4 h-4 text-sky-400 shrink-0" />
+                <span>Đăng nhập nhanh qua Magic Link</span>
+              </button>
+            </>
           )}
         </div>
       </form>

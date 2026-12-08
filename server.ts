@@ -18,15 +18,18 @@ import {
   MonthlyDigestRequestSchema,
   ParseTransactionRequestSchema,
   ParsedNaturalTransactionOutputSchema,
+  ScanBoqQuoteOutputSchema,
   ScanBoqQuoteRequestSchema,
   ScanGoldInvoiceOutputSchema,
   ScanGoldInvoiceRequestSchema,
+  ScanLoanStatementOutputSchema,
   ScanLoanStatementRequestSchema,
   ScanReceiptOutputSchema,
   ScanReceiptRequestSchema,
   SkyOneStrategyOutputSchema,
   SkyOneStrategyRequestSchema,
   SlidingWindowRateLimiter,
+  SpendingForecastOutputSchema,
   SpendingForecastRequestSchema,
   buildApiError,
   formatZodApiError,
@@ -521,7 +524,7 @@ async function startServer() {
           );
         }
 
-        res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+        res.setHeader('Cache-Control', 'private, max-age=86400');
         res.setHeader('X-Content-Type-Options', 'nosniff');
         return res.sendFile(assetPath);
       } catch (err) {
@@ -1498,7 +1501,25 @@ Yêu cầu đầu ra JSON:
         savingActions?: string[];
       }>(response.text);
 
-      if (!parsed.headline || !parsed.overallTrend || !Array.isArray(parsed.monthlyNotes)) {
+      const validatedForecast = SpendingForecastOutputSchema.safeParse({
+        headline: String(parsed.headline || '').trim(),
+        overallTrend: String(parsed.overallTrend || '').trim(),
+        monthlyNotes: Array.isArray(parsed.monthlyNotes)
+          ? parsed.monthlyNotes.slice(0, 3).map((n, idx) => ({
+              month: String(n.month || forecastMonths[idx]?.month || '').trim(),
+              focus: String(n.focus || 'Theo dõi dòng tiền').trim(),
+              advice: String(n.advice || '').trim(),
+            }))
+          : [],
+        savingActions: Array.isArray(parsed.savingActions)
+          ? parsed.savingActions
+              .slice(0, 3)
+              .map((a) => String(a || '').trim())
+              .filter(Boolean)
+          : [],
+      });
+
+      if (!validatedForecast.success) {
         return res
           .status(502)
           .json(
@@ -1511,18 +1532,7 @@ Yêu cầu đầu ra JSON:
 
       return res.json({
         ok: true,
-        forecastInsights: {
-          headline: String(parsed.headline),
-          overallTrend: String(parsed.overallTrend),
-          monthlyNotes: parsed.monthlyNotes.slice(0, 3).map((n, idx) => ({
-            month: String(n.month || forecastMonths[idx]?.month || ''),
-            focus: String(n.focus || 'Theo dõi dòng tiền'),
-            advice: String(n.advice || ''),
-          })),
-          savingActions: Array.isArray(parsed.savingActions)
-            ? parsed.savingActions.slice(0, 3).map((a) => String(a))
-            : [],
-        },
+        forecastInsights: validatedForecast.data,
       });
     } catch (err) {
       console.error('[AI Spending Forecast Error]', err);
@@ -1619,35 +1629,48 @@ Hãy đọc ảnh/PDF thông báo thu nợ gốc lãi, sao kê vay hoặc thông
         Math.max(0, Math.round(Number(parsed.totalPaidVnd) || 0)) ||
         principalPaidVnd + interestPaidVnd;
 
+      const validatedLoan = ScanLoanStatementOutputSchema.safeParse({
+        documentType:
+          parsed.documentType === 'RATE_ADJUSTMENT' || parsed.documentType === 'DISBURSEMENT'
+            ? parsed.documentType
+            : 'PAYMENT_RECEIPT',
+        period: Math.max(1, Math.round(Number(parsed.period) || currentPeriodHint || 1)),
+        paymentDate:
+          typeof parsed.paymentDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.paymentDate)
+            ? parsed.paymentDate
+            : new Date().toISOString().slice(0, 10),
+        principalPaidVnd,
+        interestPaidVnd,
+        totalPaidVnd,
+        newInterestRatePct: Math.max(
+          0,
+          Math.round((Number(parsed.newInterestRatePct) || 0) * 100) / 100
+        ),
+        effectiveFromDate:
+          typeof parsed.effectiveFromDate === 'string' &&
+          /^\d{4}-\d{2}-\d{2}$/.test(parsed.effectiveFromDate)
+            ? parsed.effectiveFromDate
+            : '',
+        remainingBalanceVnd: Math.max(0, Math.round(Number(parsed.remainingBalanceVnd) || 0)),
+        bankNote: String(parsed.bankNote || 'Chứng từ khoản vay BIDV SKYONE').trim(),
+        confidence: Math.min(1, Math.max(0, Number(parsed.confidence) || 0.85)),
+      });
+
+      if (!validatedLoan.success) {
+        return res
+          .status(502)
+          .json(
+            buildApiError(
+              'GEMINI_INVALID_OUTPUT',
+              'Dữ liệu chứng từ khoản vay từ Gemini AI chưa hợp lệ.'
+            )
+          );
+      }
+
       return res.json({
         ok: true,
         source: 'gemini',
-        result: {
-          documentType:
-            parsed.documentType === 'RATE_ADJUSTMENT' || parsed.documentType === 'DISBURSEMENT'
-              ? parsed.documentType
-              : 'PAYMENT_RECEIPT',
-          period: Math.max(1, Math.round(Number(parsed.period) || currentPeriodHint || 1)),
-          paymentDate:
-            typeof parsed.paymentDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.paymentDate)
-              ? parsed.paymentDate
-              : new Date().toISOString().slice(0, 10),
-          principalPaidVnd,
-          interestPaidVnd,
-          totalPaidVnd,
-          newInterestRatePct: Math.max(
-            0,
-            Math.round((Number(parsed.newInterestRatePct) || 0) * 100) / 100
-          ),
-          effectiveFromDate:
-            typeof parsed.effectiveFromDate === 'string' &&
-            /^\d{4}-\d{2}-\d{2}$/.test(parsed.effectiveFromDate)
-              ? parsed.effectiveFromDate
-              : '',
-          remainingBalanceVnd: Math.max(0, Math.round(Number(parsed.remainingBalanceVnd) || 0)),
-          bankNote: String(parsed.bankNote || 'Chứng từ khoản vay BIDV SKYONE').trim(),
-          confidence: Math.min(1, Math.max(0, Number(parsed.confidence) || 0.85)),
-        },
+        result: validatedLoan.data,
       });
     } catch (err) {
       console.error('[AI Scan Loan Statement Error]', err);
@@ -1974,20 +1997,33 @@ Yêu cầu trích xuất JSON:
 
       const computedTotal = normalizedItems.reduce((acc, i) => acc + i.totalVnd, 0);
 
+      const validatedBoq = ScanBoqQuoteOutputSchema.safeParse({
+        vendorName: String(parsed.vendorName || 'Nhà thầu nội thất').trim(),
+        quoteDate:
+          typeof parsed.quoteDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.quoteDate)
+            ? parsed.quoteDate
+            : new Date().toISOString().slice(0, 10),
+        totalQuotedVnd: Math.max(0, Math.round(Number(parsed.totalQuotedVnd) || 0)) || computedTotal,
+        summaryNote: String(parsed.summaryNote || '').trim(),
+        confidence: Math.min(1, Math.max(0, Number(parsed.confidence) || 0.85)),
+        items: normalizedItems,
+      });
+
+      if (!validatedBoq.success) {
+        return res
+          .status(502)
+          .json(
+            buildApiError(
+              'GEMINI_INVALID_OUTPUT',
+              'Dữ liệu bóc tách bảng báo giá từ Gemini AI chưa hợp lệ.'
+            )
+          );
+      }
+
       return res.json({
         ok: true,
         source: 'gemini',
-        result: {
-          vendorName: String(parsed.vendorName || 'Nhà thầu nội thất').trim(),
-          quoteDate:
-            typeof parsed.quoteDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.quoteDate)
-              ? parsed.quoteDate
-              : new Date().toISOString().slice(0, 10),
-          totalQuotedVnd: Math.max(0, Math.round(Number(parsed.totalQuotedVnd) || 0)) || computedTotal,
-          summaryNote: String(parsed.summaryNote || '').trim(),
-          confidence: Math.min(1, Math.max(0, Number(parsed.confidence) || 0.85)),
-          items: normalizedItems,
-        },
+        result: validatedBoq.data,
       });
     } catch (err) {
       console.error('[AI Scan BOQ Quote Error]', err);

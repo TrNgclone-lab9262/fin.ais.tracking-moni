@@ -414,6 +414,84 @@ export function exportTransactionsToCsv(
 }
 
 /**
+ * Xuất tập giao dịch đã chọn ra tệp CSV chuẩn UTF-8 BOM (tôn trọng Chế độ Riêng tư)
+ */
+export function exportSelectedTransactionsToCsv(
+  selectedTransactions: Transaction[],
+  categories: Category[],
+  accounts: Account[],
+  husbandName = "Thành viên 1",
+  wifeName = "Thành viên 2",
+  maskSensitive = false
+): void {
+  if (selectedTransactions.length === 0) return;
+  const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
+  const accountMap = new Map(accounts.map((a) => [a.id, a.name]));
+
+  const ordered = [...selectedTransactions].sort((a, b) =>
+    b.date.localeCompare(a.date)
+  );
+
+  const headers = [
+    "Mã GD",
+    "Ngày",
+    "Loại",
+    "Số tiền (VND)",
+    "Danh mục",
+    "Tài khoản nguồn",
+    "Tài khoản đích",
+    "Thành viên",
+    "Phạm vi",
+    "Ghi chú",
+  ];
+
+  const rows = ordered.map((tx) => {
+    const typeLabel =
+      tx.type === "INCOME"
+        ? "Thu nhập"
+        : tx.type === "EXPENSE"
+        ? "Chi tiêu"
+        : "Chuyển khoản";
+    const memberLabel =
+      tx.memberId === "HUSBAND"
+        ? husbandName
+        : tx.memberId === "WIFE"
+        ? wifeName
+        : "Chung";
+    const scopeLabel = tx.scope === "FAMILY" ? "Chung gia đình" : "Cá nhân";
+
+    return [
+      escapeCsvCell(tx.id),
+      escapeCsvCell(tx.date),
+      escapeCsvCell(typeLabel),
+      maskSensitive ? escapeCsvCell("******") : String(tx.amount),
+      escapeCsvCell(categoryMap.get(tx.categoryId) || tx.categoryId),
+      escapeCsvCell(accountMap.get(tx.accountId) || tx.accountId),
+      escapeCsvCell(
+        tx.toAccountId ? accountMap.get(tx.toAccountId) || tx.toAccountId : ""
+      ),
+      escapeCsvCell(memberLabel),
+      escapeCsvCell(scopeLabel),
+      escapeCsvCell(maskSensitive ? "" : tx.note || ""),
+    ].join(",");
+  });
+
+  const csvContent =
+    "\uFEFF" + [headers.map(escapeCsvCell).join(","), ...rows].join("\r\n");
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `home_moni_giao_dich_chon_${ordered.length}_dong_${new Date()
+    .toISOString()
+    .slice(0, 10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+/**
  * Phân tích chuỗi JSON gói đồng bộ / sao lưu thành StoredAppStateV3 chuẩn hóa
  */
 export function parseSyncBundleText(text: string): {
@@ -575,9 +653,10 @@ function mergeInteriorScenarios(
     const primary = incNewer ? inc : prev;
     const secondary = incNewer ? prev : inc;
 
-    // Hợp nhất mảng payments[] chống trùng id trên cả nội thất 3D lẫn dòng BOQ phụ
+    // Hợp nhất mảng payments[] chống trùng id trên cả nội thất 3D lẫn dòng BOQ phụ,
+    // đồng thời giữ nguyên các hạng mục nội thất mới được thêm từ thiết bị còn lại
     const secondaryItemsById = new Map((secondary.items || []).map((f) => [f.id, f]));
-    const mergedItems = (primary.items || []).map((item) => {
+    const primaryItemsMerged = (primary.items || []).map((item) => {
       const peer = secondaryItemsById.get(item.id);
       if (!peer?.payments?.length) return item;
       const mergedPayments = mergeById(item.payments || [], peer.payments);
@@ -586,6 +665,7 @@ function mergeInteriorScenarios(
         payments: mergedPayments,
       };
     });
+    const mergedItems = mergeById(primaryItemsMerged, secondary.items || []);
 
     const secondaryExtraById = new Map((secondary.extraBoqItems || []).map((e) => [e.id, e]));
     const primaryExtraMerged = (primary.extraBoqItems || []).map((item) => {

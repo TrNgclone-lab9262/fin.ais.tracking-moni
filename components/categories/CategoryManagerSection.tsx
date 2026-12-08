@@ -665,8 +665,12 @@ export function CategoryManagerSection({
         onConfirm={() => {
           if (confirmDeleteCat) {
             const name = confirmDeleteCat.name;
-            deleteCategory(confirmDeleteCat.id);
+            const res = deleteCategory(confirmDeleteCat.id);
             setConfirmDeleteCat(null);
+            if (!res.ok) {
+              notify(res.error || `Không thể xóa danh mục "${name}" vì còn dữ liệu liên kết.`);
+              return;
+            }
             notify(`Đã xóa danh mục "${name}".`);
           }
         }}

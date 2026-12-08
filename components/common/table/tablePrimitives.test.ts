@@ -8,6 +8,14 @@ import {
 } from "./tableDensity";
 import { sortTransactionsList } from "@/components/dashboard/TransactionList";
 import {
+  DEFAULT_SAVED_FLASH_DURATION_MS,
+  createSavedFlashKey,
+} from "./useSavedCellFlash";
+import {
+  computeRangeSelection,
+  computeToggleAllSelection,
+} from "./useRowSelection";
+import {
   createDefaultSchedulePreferences,
   loadSchedulePreferences,
 } from "@/components/skyone/schedule/scheduleTableConfig";
@@ -133,3 +141,56 @@ describe("SkyOne schedule preferences backward compatibility", () => {
     assert.equal(loaded.density, "REGULAR");
   });
 });
+
+describe("Inline confirmation flash keys", () => {
+  it("creates deterministic cell/row flash keys and exposes sensible duration", () => {
+    assert.equal(createSavedFlashKey(16, "principal"), "16:principal");
+    assert.equal(createSavedFlashKey("tx_99"), "tx_99");
+    assert.ok(DEFAULT_SAVED_FLASH_DURATION_MS >= 1200);
+  });
+});
+
+describe("Multi-select range and toggle-all helpers", () => {
+  const ordered = ["r1", "r2", "r3", "r4", "r5"];
+
+  it("selects and deselects contiguous ranges with Shift+Click", () => {
+    const first = computeRangeSelection({
+      currentSelectedIds: [],
+      orderedVisibleIds: ordered,
+      targetId: "r2",
+      anchorId: null,
+      shiftKey: false,
+    });
+    assert.deepEqual(first.nextSelectedIds, ["r2"]);
+    assert.equal(first.nextAnchorId, "r2");
+
+    const rangeSelect = computeRangeSelection({
+      currentSelectedIds: first.nextSelectedIds,
+      orderedVisibleIds: ordered,
+      targetId: "r4",
+      anchorId: first.nextAnchorId,
+      shiftKey: true,
+    });
+    assert.deepEqual(rangeSelect.nextSelectedIds, ["r2", "r3", "r4"]);
+
+    const rangeDeselect = computeRangeSelection({
+      currentSelectedIds: ["r1", "r2", "r3", "r4", "r5"],
+      orderedVisibleIds: ordered,
+      targetId: "r2",
+      anchorId: "r4",
+      shiftKey: true,
+    });
+    assert.deepEqual(rangeDeselect.nextSelectedIds, ["r1", "r5"]);
+  });
+
+  it("toggles all visible IDs without clobbering selections from other pages", () => {
+    const page1 = ["r1", "r2"];
+    const withPage2Selected = ["r9"];
+    const selectedAll = computeToggleAllSelection(withPage2Selected, page1);
+    assert.deepEqual(selectedAll, ["r9", "r1", "r2"]);
+
+    const clearedPage1 = computeToggleAllSelection(selectedAll, page1);
+    assert.deepEqual(clearedPage1, ["r9"]);
+  });
+});
+

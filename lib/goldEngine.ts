@@ -2280,3 +2280,38 @@ export function exportGoldVaultToCsv(
   URL.revokeObjectURL(url);
 }
 
+export function exportSelectedGoldLotsToCsv(
+  portfolio: GoldPortfolioState,
+  selectedLotIds: readonly string[],
+  options?: GoldVaultCsvOptions
+): void {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  const idSet = new Set(selectedLotIds);
+  const selectedLots = portfolio.lots.filter((l) => idSet.has(l.id));
+  if (selectedLots.length === 0) return;
+
+  const filteredPortfolio: GoldPortfolioState = {
+    ...portfolio,
+    lots: selectedLots,
+    sales: [],
+  };
+  const filteredMetrics = computeGoldPortfolioMetrics(filteredPortfolio);
+  const csvContent = buildGoldVaultCsvContent(
+    filteredPortfolio,
+    filteredMetrics,
+    { ...options, includeSoldLots: false }
+  );
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `gold_vault_selected_${selectedLots.length}_lots_${new Date()
+    .toISOString()
+    .slice(0, 10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+

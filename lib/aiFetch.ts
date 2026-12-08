@@ -124,11 +124,98 @@ export function resolveSupportedAiMimeType(
     );
   }
 
-  return 'image/jpeg';
+  throw new Error(
+    allowPdf
+      ? 'Không nhận diện được định dạng tệp. Vui lòng chọn ảnh JPG, PNG, WEBP, HEIC hoặc PDF.'
+      : 'Không nhận diện được định dạng ảnh. Vui lòng chọn ảnh JPG, PNG, WEBP hoặc HEIC.'
+  );
 }
 
 export function assertAiUploadFileSize(file: File | Blob): void {
   if (file.size > MAX_AI_UPLOAD_BYTES) {
     throw new Error('Dung lượng tệp vượt quá giới hạn 10MB. Vui lòng nén hoặc chọn tệp nhỏ hơn.');
   }
+}
+
+function readBlobAsDataUrl(file: File | Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      resolve(typeof reader.result === 'string' ? reader.result : '');
+    };
+    reader.onerror = () => reject(new Error('Không thể đọc dữ liệu tệp đính kèm.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function readAiFileAsBase64(
+  file: File | Blob,
+  options?: {
+    allowPdf?: boolean;
+    maxDimensionPx?: number;
+    jpegQuality?: number;
+  }
+): Promise<{ base64: string; mimeType: string }> {
+  const allowPdf = options?.allowPdf ?? true;
+  const maxDimensionPx = options?.maxDimensionPx ?? 1600;
+  const jpegQuality = options?.jpegQuality ?? 0.85;
+
+  assertAiUploadFileSize(file);
+  const mimeType = resolveSupportedAiMimeType(file, allowPdf);
+  const dataUrl = await readBlobAsDataUrl(file);
+  const rawBase64 = dataUrl.includes(',') ? dataUrl.split(',')[1] || '' : '';
+
+  if (
+    !rawBase64 ||
+    mimeType === 'application/pdf' ||
+    mimeType === 'image/heic' ||
+    mimeType === 'image/heif' ||
+    typeof document === 'undefined' ||
+    typeof Image === 'undefined'
+  ) {
+    return { base64: rawBase64, mimeType };
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h) {
+          resolve({ base64: rawBase64, mimeType });
+          return;
+        }
+        const scale = Math.min(1, maxDimensionPx / Math.max(w, h));
+        const targetW = Math.max(1, Math.round(w * scale));
+        const targetH = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve({ base64: rawBase64, mimeType });
+          return;
+        }
+        // Nền trắng để tránh đen viền khi nén PNG có kênh trong suốt sang JPEG
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+
+        const compressedUrl = canvas.toDataURL('image/jpeg', jpegQuality);
+        const compressedBase64 = compressedUrl.includes(',')
+          ? compressedUrl.split(',')[1] || ''
+          : '';
+        if (compressedBase64 && (scale < 1 || compressedBase64.length < rawBase64.length)) {
+          resolve({ base64: compressedBase64, mimeType: 'image/jpeg' });
+          return;
+        }
+      } catch {
+        // Fallback giữ nguyên ảnh gốc nếu canvas bị lỗi
+      }
+      resolve({ base64: rawBase64, mimeType });
+    };
+    img.onerror = () => resolve({ base64: rawBase64, mimeType });
+    img.src = dataUrl;
+  });
 }

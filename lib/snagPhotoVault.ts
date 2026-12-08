@@ -22,8 +22,21 @@ export interface StoredSnagPhoto {
   createdAt: string;
 }
 
+const MAX_MEMORY_PHOTO_ENTRIES = 60;
 const memoryPhotoCache = new Map<string, string>();
 let activeCloudHouseholdId: string | null = null;
+
+function setMemoryPhotoCache(key: string, dataUrl: string): void {
+  if (memoryPhotoCache.has(key)) {
+    memoryPhotoCache.delete(key);
+  }
+  memoryPhotoCache.set(key, dataUrl);
+  while (memoryPhotoCache.size > MAX_MEMORY_PHOTO_ENTRIES) {
+    const oldest = memoryPhotoCache.keys().next().value;
+    if (oldest === undefined) break;
+    memoryPhotoCache.delete(oldest);
+  }
+}
 
 export function configureSnagPhotoCloudHousehold(householdId: string | null): void {
   activeCloudHouseholdId = householdId && /^[0-9a-fA-F-]{36}$/.test(householdId) ? householdId : null;
@@ -93,7 +106,7 @@ function estimateDataUrlBytes(dataUrl: string): number {
 }
 
 async function persistPhotoLocally(record: StoredSnagPhoto): Promise<void> {
-  memoryPhotoCache.set(record.key, record.dataUrl);
+  setMemoryPhotoCache(record.key, record.dataUrl);
   const db = await openSnagPhotoDb();
   if (db) {
     let storedInIdb = false;
@@ -336,7 +349,7 @@ export async function loadSnagPhoto(key: string): Promise<string | null> {
           req.onsuccess = () => {
             const rec = req.result as StoredSnagPhoto | undefined;
             if (rec?.dataUrl) {
-              memoryPhotoCache.set(key, rec.dataUrl);
+              setMemoryPhotoCache(key, rec.dataUrl);
               resolve(rec.dataUrl);
             } else {
               resolve(null);
@@ -361,7 +374,7 @@ export async function loadSnagPhoto(key: string): Promise<string | null> {
     if (typeof window !== "undefined") {
       const lsVal = window.localStorage.getItem(`${FALLBACK_LS_PREFIX}${key}`);
       if (lsVal) {
-        memoryPhotoCache.set(key, lsVal);
+        setMemoryPhotoCache(key, lsVal);
         return lsVal;
       }
     }
@@ -416,6 +429,48 @@ export async function deleteSnagPhoto(key: string): Promise<void> {
         () => client.storage.from(MEDIA_BUCKET).remove([path]),
         { extractError: (r) => r.error }
       ).catch(() => undefined);
+    }
+  }
+}
+
+export async function clearAllSnagPhotos(): Promise<void> {
+  memoryPhotoCache.clear();
+  try {
+    if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i);
+        if (k && k.startsWith(FALLBACK_LS_PREFIX)) {
+          keysToRemove.push(k);
+        }
+      }
+      for (const k of keysToRemove) {
+        window.localStorage.removeItem(k);
+      }
+    }
+  } catch {
+    // ignore storage cleanup errors
+  }
+
+  const db = await openSnagPhotoDb();
+  if (!db) return;
+  try {
+    await new Promise<void>((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  } finally {
+    try {
+      db.close();
+    } catch {
+      // ignore close errors
     }
   }
 }

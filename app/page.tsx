@@ -23,21 +23,15 @@ import { InteriorTopBar } from "@/components/interior/InteriorTopBar";
 import { InteriorMobileHeader } from "@/components/interior/InteriorMobileHeader";
 import { InteriorBottomNavBar } from "@/components/interior/InteriorBottomNavBar";
 
-// 1. Sub-App & Shared Views
+// 1. Primary Views (tải ngay để khung vỏ đầu tiên hiển thị tức thì)
 import { OverviewView } from "@/components/views/OverviewView";
-import { TransactionsView } from "@/components/views/TransactionsView";
 import { AccountsView } from "@/components/views/AccountsView";
-import { PlanningView } from "@/components/views/PlanningView";
-import { DebtsInvestView } from "@/components/views/DebtsInvestView";
-import { SkyOneLoanView } from "@/components/views/SkyOneLoanView";
-import { GoldVaultView } from "@/components/views/GoldVaultView";
-import { AppLauncherView } from "@/components/views/AppLauncherView";
-import { SystemHubModal } from "@/components/system/SystemHubModal";
 
-function lazyWithRetry<T extends React.ComponentType<unknown>>(
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function lazyWithRetry<T extends React.ComponentType<any>>(
   importer: () => Promise<{ default: T }>
-) {
-  return lazy(async () => {
+): React.LazyExoticComponent<T> {
+  return lazy<T>(async () => {
     try {
       return await importer();
     } catch (firstErr) {
@@ -61,8 +55,61 @@ function lazyWithRetry<T extends React.ComponentType<unknown>>(
   });
 }
 
+function ViewLoadingFallback({ label = "Đang tải phân hệ…" }: { label?: string }) {
+  return (
+    <div className="space-y-4 py-2">
+      <div className="h-16 rounded-2xl bg-slate-200/60 dark:bg-slate-800/60 animate-pulse" />
+      <div className="h-[340px] rounded-2xl bg-slate-200/50 dark:bg-slate-800/50 animate-pulse flex items-center justify-center">
+        <div className="flex items-center gap-2.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+          <span className="w-4 h-4 rounded-full border-2 border-slate-400 border-t-transparent animate-spin" />
+          <span>{label}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const LazyInteriorStudioView = lazyWithRetry(
   () => import("@/components/views/InteriorStudioView")
+);
+const LazyTransactionsView = lazyWithRetry(() =>
+  import("@/components/views/TransactionsView").then((m) => ({ default: m.TransactionsView }))
+);
+const LazyPlanningView = lazyWithRetry(() =>
+  import("@/components/views/PlanningView").then((m) => ({ default: m.PlanningView }))
+);
+const LazyDebtsInvestView = lazyWithRetry(() =>
+  import("@/components/views/DebtsInvestView").then((m) => ({ default: m.DebtsInvestView }))
+);
+const LazySkyOneLoanView = lazyWithRetry(() =>
+  import("@/components/views/SkyOneLoanView").then((m) => ({ default: m.SkyOneLoanView }))
+);
+const LazyGoldVaultView = lazyWithRetry(() =>
+  import("@/components/views/GoldVaultView").then((m) => ({ default: m.GoldVaultView }))
+);
+const LazyAppLauncherView = lazyWithRetry(() =>
+  import("@/components/views/AppLauncherView").then((m) => ({ default: m.AppLauncherView }))
+);
+const LazySystemHubModal = lazyWithRetry(() =>
+  import("@/components/system/SystemHubModal").then((m) => ({ default: m.SystemHubModal }))
+);
+const LazyExportImportModal = lazyWithRetry(() =>
+  import("@/components/common/ExportImportModal").then((m) => ({ default: m.ExportImportModal }))
+);
+const LazyMonthlyPdfReportModal = lazyWithRetry(() =>
+  import("@/components/reports/MonthlyPdfReportModal").then((m) => ({
+    default: m.MonthlyPdfReportModal,
+  }))
+);
+const LazyReceiptScannerModal = lazyWithRetry(() =>
+  import("@/components/transactions/ReceiptScannerModal").then((m) => ({
+    default: m.ReceiptScannerModal,
+  }))
+);
+const LazyMobileNumpadSheet = lazyWithRetry(() =>
+  import("@/components/mobile/sheets/MobileNumpadSheet").then((m) => ({
+    default: m.MobileNumpadSheet,
+  }))
 );
 
 class InteriorChunkErrorBoundary extends React.Component<
@@ -126,28 +173,28 @@ import { MobilePlanningView } from "@/components/mobile/views/MobilePlanningView
 
 // 3. Modals & Action Sheets
 import { TransactionFormModal } from "@/components/transactions/TransactionFormModal";
-import { MobileNumpadSheet } from "@/components/mobile/sheets/MobileNumpadSheet";
-import { ExportImportModal } from "@/components/common/ExportImportModal";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { PWAInstallBanner } from "@/components/common/PWAInstallBanner";
 import { PWAUpdateBanner } from "@/components/common/PWAUpdateBanner";
 import { ReleaseNotesModal } from "@/components/common/ReleaseNotesModal";
-import { ReceiptScannerModal } from "@/components/transactions/ReceiptScannerModal";
 import { LoginGateView } from "@/components/auth/LoginGateView";
-import { CloudGateScreen } from "@/components/auth/CloudGateScreen";
+import {
+  CloudGateScreen,
+  PasswordRecoveryScreen,
+} from "@/components/auth/CloudGateScreen";
 import { PendingApprovalView } from "@/components/auth/PendingApprovalView";
 import { StepUpAuthModal } from "@/components/auth/StepUpAuthModal";
 import { QuickAuthGate } from "@/components/auth/QuickAuthGate";
 import { MobileNotificationSheet } from "@/components/mobile/sheets/MobileNotificationSheet";
-import { MonthlyPdfReportModal } from "@/components/reports/MonthlyPdfReportModal";
 import { FloatingToastHost } from "@/components/notifications/FloatingToastHost";
 import { ActiveTaskCompactPill } from "@/components/shell/ActiveTaskCompactPill";
-import { ParsedReceiptResult } from "@/lib/geminiReceiptService";
+import type { ParsedReceiptResult } from "@/lib/geminiReceiptService";
 
 export default function HomePage() {
   const {
     isLoaded,
     authGateStage,
+    isPasswordRecoveryMode,
     activeApp,
     activeTab,
     activePerspective,
@@ -160,6 +207,7 @@ export default function HomePage() {
     hasPasscodeProtection,
     switchSubApp,
     openAppLauncher,
+    systemHubState,
   } = useFinance();
 
   const {
@@ -220,11 +268,15 @@ export default function HomePage() {
         <div className="text-center space-y-3">
           <div className="w-10 h-10 mx-auto rounded-full border-2 border-sky-400 border-t-transparent animate-spin" />
           <p className="text-xs font-bold tracking-wide text-slate-300">
-            Đang xác thực phiên Cloud bảo mật HOME MONI…
+            Đang xác thực phiên bảo mật HOME MONI…
           </p>
         </div>
       </div>
     );
+  }
+
+  if (isPasswordRecoveryMode) {
+    return <PasswordRecoveryScreen />;
   }
 
   if (authGateStage === "UNAUTHENTICATED" || authGateStage === "NEEDS_HOUSEHOLD") {
@@ -245,7 +297,11 @@ export default function HomePage() {
 
   const renderMainView = (mobileViewport: boolean) => {
     if (activeApp === "GOLD") {
-      return <GoldVaultView />;
+      return (
+        <Suspense fallback={<ViewLoadingFallback label="Đang tải Kho Vàng & Tài sản…" />}>
+          <LazyGoldVaultView />
+        </Suspense>
+      );
     }
 
     if (activeApp === "INTERIOR") {
@@ -268,7 +324,11 @@ export default function HomePage() {
     }
 
     if (activeApp === "SKYONE") {
-      return <SkyOneLoanView />;
+      return (
+        <Suspense fallback={<ViewLoadingFallback label="Đang tải SKYONE Loan Hub…" />}>
+          <LazySkyOneLoanView />
+        </Suspense>
+      );
     }
 
     switch (activeTab) {
@@ -288,10 +348,12 @@ export default function HomePage() {
         return mobileViewport ? (
           <MobileTransactionsView onOpenAddModal={() => setIsMobileNumpadOpen(true)} />
         ) : (
-          <TransactionsView
-            onOpenAddModal={() => setIsAddModalOpen(true)}
-            onOpenBackupModal={() => setIsBackupModalOpen(true)}
-          />
+          <Suspense fallback={<ViewLoadingFallback label="Đang tải Sổ giao dịch…" />}>
+            <LazyTransactionsView
+              onOpenAddModal={() => setIsAddModalOpen(true)}
+              onOpenBackupModal={() => setIsBackupModalOpen(true)}
+            />
+          </Suspense>
         );
       case "accounts":
         return (
@@ -300,11 +362,19 @@ export default function HomePage() {
           </QuickAuthGate>
         );
       case "planning":
-        return mobileViewport ? <MobilePlanningView /> : <PlanningView />;
+        return mobileViewport ? (
+          <MobilePlanningView />
+        ) : (
+          <Suspense fallback={<ViewLoadingFallback label="Đang tải Kế hoạch & Ngân sách…" />}>
+            <LazyPlanningView />
+          </Suspense>
+        );
       case "debts_invest":
         return (
           <QuickAuthGate viewId="debts_invest">
-            <DebtsInvestView />
+            <Suspense fallback={<ViewLoadingFallback label="Đang tải Công nợ & Đầu tư…" />}>
+              <LazyDebtsInvestView />
+            </Suspense>
           </QuickAuthGate>
         );
       default:
@@ -420,7 +490,15 @@ export default function HomePage() {
       {showUpdateBanner ? <PWAUpdateBanner /> : <PWAInstallBanner />}
 
       {activeApp === "LAUNCHER" ? (
-        <AppLauncherView onOpenBackupModal={() => setIsBackupModalOpen(true)} />
+        <Suspense
+          fallback={
+            <div className="min-h-screen bg-[var(--background)] flex items-center justify-center p-6">
+              <ViewLoadingFallback label="Đang mở Hệ sinh thái HOME MONI…" />
+            </div>
+          }
+        >
+          <LazyAppLauncherView onOpenBackupModal={() => setIsBackupModalOpen(true)} />
+        </Suspense>
       ) : !isMobileShell ? (
         /* 1. UNIFIED DESKTOP SHELL (>= 768px) */
         <div className="flex min-h-screen bg-[var(--background)] text-[var(--foreground)] font-sans antialiased transition-colors duration-200">
@@ -460,17 +538,25 @@ export default function HomePage() {
       {/* 4. FINANCE-SCOPED MODALS & SHEETS */}
       {activeApp === "FINANCE" && (
         <>
-          <ReceiptScannerModal
-            isOpen={isGlobalScannerOpen}
-            onClose={() => setIsGlobalScannerOpen(false)}
-            onApplyReceipt={handleApplyGlobalReceipt}
-            onApplyTransactions={(batch) => addTransactionsBatch(batch)}
-          />
+          {isGlobalScannerOpen && (
+            <Suspense fallback={null}>
+              <LazyReceiptScannerModal
+                isOpen={isGlobalScannerOpen}
+                onClose={() => setIsGlobalScannerOpen(false)}
+                onApplyReceipt={handleApplyGlobalReceipt}
+                onApplyTransactions={(batch) => addTransactionsBatch(batch)}
+              />
+            </Suspense>
+          )}
 
-          <MobileNumpadSheet
-            isOpen={isMobileNumpadOpen}
-            onClose={() => setIsMobileNumpadOpen(false)}
-          />
+          {isMobileNumpadOpen && (
+            <Suspense fallback={null}>
+              <LazyMobileNumpadSheet
+                isOpen={isMobileNumpadOpen}
+                onClose={() => setIsMobileNumpadOpen(false)}
+              />
+            </Suspense>
+          )}
 
           <TransactionFormModal
             isOpen={isAddModalOpen}
@@ -490,22 +576,34 @@ export default function HomePage() {
         onClose={() => setIsMobileMenuOpen(false)}
       />
 
-      <SystemHubModal
-        onOpenBackupModal={() => setIsBackupModalOpen(true)}
-        onOpenResetConfirm={() => setIsResetConfirmOpen(true)}
-      />
+      {systemHubState.isOpen && (
+        <Suspense fallback={null}>
+          <LazySystemHubModal
+            onOpenBackupModal={() => setIsBackupModalOpen(true)}
+            onOpenResetConfirm={() => setIsResetConfirmOpen(true)}
+          />
+        </Suspense>
+      )}
 
-      <ExportImportModal
-        isOpen={isBackupModalOpen}
-        onClose={() => setIsBackupModalOpen(false)}
-        onOpenResetDemo={() => setIsResetConfirmOpen(true)}
-        onOpenPdfReport={() => setIsPdfReportOpen(true)}
-      />
+      {isBackupModalOpen && (
+        <Suspense fallback={null}>
+          <LazyExportImportModal
+            isOpen={isBackupModalOpen}
+            onClose={() => setIsBackupModalOpen(false)}
+            onOpenResetDemo={() => setIsResetConfirmOpen(true)}
+            onOpenPdfReport={() => setIsPdfReportOpen(true)}
+          />
+        </Suspense>
+      )}
 
-      <MonthlyPdfReportModal
-        isOpen={isPdfReportOpen}
-        onClose={() => setIsPdfReportOpen(false)}
-      />
+      {isPdfReportOpen && (
+        <Suspense fallback={null}>
+          <LazyMonthlyPdfReportModal
+            isOpen={isPdfReportOpen}
+            onClose={() => setIsPdfReportOpen(false)}
+          />
+        </Suspense>
+      )}
 
       <ReleaseNotesModal />
 

@@ -334,16 +334,19 @@ export const supabaseService = {
     };
   },
 
-  onAuthChange(callback: (user: CloudUser | null) => void): () => void {
+  onAuthChange(callback: (user: CloudUser | null, event?: string) => void): () => void {
     if (!isSupabaseConfigured || !supabase) return () => {};
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.user) {
-        callback({
-          id: session.user.id,
-          email: session.user.email || "",
-        });
+        callback(
+          {
+            id: session.user.id,
+            email: session.user.email || "",
+          },
+          event
+        );
       } else {
-        callback(null);
+        callback(null, event);
       }
     });
     return () => data.subscription.unsubscribe();
@@ -464,6 +467,52 @@ export const supabaseService = {
     return { success: true };
   },
 
+  async requestPasswordReset(email: string): Promise<{ success: boolean; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { success: false, error: "Supabase chưa được cấu hình." };
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: typeof window !== "undefined" ? window.location.origin : undefined,
+    });
+    if (error) {
+      const msg = error.message || "";
+      if (/rate\s*limit|too many|429/i.test(msg)) {
+        return {
+          success: false,
+          error: "Bạn vừa yêu cầu gửi email liên tiếp. Vui lòng đợi khoảng 60 giây rồi thử lại.",
+        };
+      }
+      return { success: false, error: msg || "Không gửi được email đặt lại mật khẩu." };
+    }
+    return { success: true };
+  },
+
+  async updateUserPassword(newPassword: string): Promise<{ success: boolean; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { success: false, error: "Supabase chưa được cấu hình." };
+    }
+    const { error } = await supabase.auth.updateUser({
+      password: newPassword,
+    });
+    if (error) {
+      const msg = error.message || "";
+      if (/same password|different from the old password/i.test(msg)) {
+        return {
+          success: false,
+          error: "Mật khẩu mới cần khác với mật khẩu hiện tại.",
+        };
+      }
+      if (/weak|at least/i.test(msg)) {
+        return {
+          success: false,
+          error: "Mật khẩu mới cần đủ mạnh (tối thiểu 6 ký tự).",
+        };
+      }
+      return { success: false, error: msg || "Không thể cập nhật mật khẩu mới." };
+    }
+    return { success: true };
+  },
+
   async signOut(): Promise<void> {
     knownJsonbRevisions.clear();
     if (!isSupabaseConfigured || !supabase) return;
@@ -520,10 +569,12 @@ export const supabaseService = {
 
   subscribeMyProfileChanges(
     userId: string,
-    onProfileChange: (profile: CloudProfile | null) => void
+    onProfileChange: (profile: CloudProfile | null) => void,
+    options?: { onReconnectRecover?: () => void }
   ): () => void {
     if (!isSupabaseConfigured || !supabase) return () => {};
     const client = supabase;
+    let hadChannelError = false;
     const channel = client.channel(`profile_watch_${userId}`);
     channel.on(
       "postgres_changes",
@@ -538,7 +589,14 @@ export const supabaseService = {
         onProfileChange(latest);
       }
     );
-    channel.subscribe();
+    channel.subscribe((status) => {
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        hadChannelError = true;
+      } else if (status === "SUBSCRIBED" && hadChannelError) {
+        hadChannelError = false;
+        options?.onReconnectRecover?.();
+      }
+    });
     return () => {
       void client.removeChannel(channel);
     };
@@ -1010,16 +1068,19 @@ export const supabaseService = {
       const keepSet = new Set(budgets.map((b) => `${b.categoryId}::${b.month}`));
       const staleRows = ((existing.data || []) as Array<{ category_id: string; month: string }>)
         .filter((r) => !keepSet.has(`${r.category_id}::${r.month}`));
-      for (const stale of staleRows) {
-        const del = await db
-          .from("category_budgets")
-          .delete()
-          .eq("household_id", householdId)
-          .eq("category_id", stale.category_id)
-          .eq("month", stale.month);
-        if (del.error) return { error: del.error };
-      }
-      return { error: null };
+      if (staleRows.length === 0) return { error: null };
+      const delResults = await Promise.all(
+        staleRows.map((stale) =>
+          db
+            .from("category_budgets")
+            .delete()
+            .eq("household_id", householdId)
+            .eq("category_id", stale.category_id)
+            .eq("month", stale.month)
+        )
+      );
+      const firstErr = delResults.find((r) => r.error)?.error ?? null;
+      return { error: firstErr };
     };
 
     const results = await withAuthRetry(
@@ -1116,14 +1177,6 @@ export const supabaseService = {
 
         ops.push(
           db
-            .from("skyone_loans")
-            .upsert(mapSkyOneLoanToDb(state.skyoneLoan, householdId), {
-              onConflict: "household_id,id",
-            })
-        );
-
-        ops.push(
-          db
             .from("household_settings")
             .upsert(mapSharedSettingsToDb(state.settings, householdId), {
               onConflict: "household_id",
@@ -1140,6 +1193,34 @@ export const supabaseService = {
     const failed = results.find((r) => r.error);
     if (failed?.error) {
       throw new Error(failed.error.message || "Lỗi đồng bộ dữ liệu lên Cloud.");
+    }
+
+    // Đồng bộ skyone_loans + cập nhật bộ nhớ đệm revision cho CAS
+    const skyRowPayload = mapSkyOneLoanToDb(state.skyoneLoan, householdId);
+    let skyUpsert = await withAuthRetry(async () =>
+      db
+        .from("skyone_loans")
+        .upsert(skyRowPayload, { onConflict: "household_id,id" })
+        .select("id,revision")
+        .maybeSingle<{ id: string; revision?: number }>()
+    );
+    if (skyUpsert.error && isMissingColumnError(skyUpsert.error)) {
+      skyUpsert = await withAuthRetry(async () =>
+        db
+          .from("skyone_loans")
+          .upsert(skyRowPayload, { onConflict: "household_id,id" })
+          .select("id")
+          .maybeSingle<{ id: string; revision?: number }>()
+      );
+    }
+    if (skyUpsert.error && !isMissingRelationError(skyUpsert.error)) {
+      throw new Error(`Lỗi đồng bộ SKYONE Loan: ${skyUpsert.error.message}`);
+    }
+    if (skyUpsert.data && typeof skyUpsert.data.revision === "number") {
+      setKnownJsonbRevision(
+        revKey(householdId, "skyone_loans", skyUpsert.data.id),
+        skyUpsert.data.revision
+      );
     }
 
     // Đồng bộ savings_challenges (tương thích ngược nếu DB chưa chạy migration)
@@ -1935,11 +2016,13 @@ export const supabaseService = {
   // -------------------------------------------------------------------------
   subscribeHouseholdRealtime(
     householdId: string,
-    onRemoteChange: (table: string) => void
+    onRemoteChange: (table: string) => void,
+    options?: { onReconnectRecover?: () => void }
   ): () => void {
     if (!isSupabaseConfigured || !supabase) return () => {};
 
     const client = supabase;
+    let hadChannelError = false;
     const watchedTables = [
       "categories",
       "accounts",
@@ -1955,7 +2038,6 @@ export const supabaseService = {
       "interior_studios",
       "household_settings",
       "household_members",
-      "profiles",
     ];
 
     const channel = client.channel(`household_${householdId}`);
@@ -1969,13 +2051,36 @@ export const supabaseService = {
           table,
           filter: `household_id=eq.${householdId}`,
         },
-        () => {
+        (payload) => {
+          // Bỏ qua echo Realtime từ chính revision JSONB mà thiết bị này vừa ghi/đọc
+          if (
+            (table === "skyone_loans" ||
+              table === "gold_portfolios" ||
+              table === "interior_studios") &&
+            payload?.new &&
+            typeof payload.new === "object"
+          ) {
+            const newRow = payload.new as { id?: unknown; revision?: unknown };
+            if (typeof newRow.id === "string" && typeof newRow.revision === "number") {
+              const known = knownJsonbRevisions.get(revKey(householdId, table, newRow.id));
+              if (known === newRow.revision) {
+                return;
+              }
+            }
+          }
           onRemoteChange(table);
         }
       );
     }
 
-    channel.subscribe();
+    channel.subscribe((status) => {
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        hadChannelError = true;
+      } else if (status === "SUBSCRIBED" && hadChannelError) {
+        hadChannelError = false;
+        options?.onReconnectRecover?.();
+      }
+    });
 
     return () => {
       void client.removeChannel(channel);
