@@ -1,6 +1,6 @@
 # HOME MONI — MASTER LIVING PROJECT STATE (SSOT)
 > **Tệp Chủ Tối Thượng & Bản Đặc Tả Trạng Thái Dự Án (Single Source of Truth)**  
-> **Phiên bản:** `v1.10.0-zero-exposure-cloud-rbac` | **Ngày phát hành:** 2026-12-01 | **Môi trường:** Production Ready (Zero-Exposure Cloud-First Gate · Admin RBAC · Multi-Email Chooser · Scoped Cache · Hardened Express + Gemini AI · Supabase Sync & Storage · Three.js 3D · PWA)  
+> **Phiên bản:** `v1.9.2-security-sync-hardening` | **Ngày phát hành:** 2026-12-09 | **Môi trường:** Production Ready (Zero-Exposure Cloud RBAC · Local-Only Fallback Mode · Atomic State RPC & Keyed Outbox Sync · Modular Domain Hooks · Strict CSP & PWA)  
 > **Tiêu chuẩn Thiết kế:** Calm Slate Fintech + Warm Architectural Studio | **Mô hình Kế toán:** Event Sourcing Dual-Member + Bank-Grade Micro-Chỉ Gold Ledger + Live BOQ
 
 ---
@@ -35,12 +35,12 @@ Mọi hoạt động phát triển, sửa đổi, tái cấu trúc hoặc sinh m
 
 ### Invariant 2: BIDV Dual Credit Card Safety Guardrails (Kỷ luật 2 Thẻ Tín Dụng)
 * **Cấu hình 2 thẻ:**
-  * **Thẻ Anh Chuột (Chồng):** BIDV Visa Platinum — Hạn mức $50.000.000$ VNĐ.
-  * **Thẻ Bé Mèo (Vợ):** BIDV Flexi Gold — Hạn mức $20.000.000$ VNĐ.
+  * **Thẻ Thành viên 1 (Chồng):** Hạn mức $50.000.000$ VNĐ (tùy chỉnh theo hồ sơ thực tế).
+  * **Thẻ Thành viên 2 (Vợ):** Hạn mức $20.000.000$ VNĐ (tùy chỉnh theo hồ sơ thực tế).
 * **Chu kỳ sao kê & Thanh toán:**
   * Ngày 20 hằng tháng: Chốt sao kê chu kỳ.
   * Ngày 06 tháng kế tiếp: Hạn chót thanh toán dư nợ để hưởng trọn 45 ngày miễn lãi ($0\%$).
-* **Tỷ lệ an toàn tín dụng (*Credit Utilization*):** Luôn cảnh báo trực quan khi dư nợ vượt quá $30\%$ hạn mức (Mức an toàn: Thẻ Chuột $\le 15.000.000$đ, Thẻ Mèo $\le 6.000.000$đ).
+* **Tỷ lệ an toàn tín dụng (*Credit Utilization*):** Luôn cảnh báo trực quan khi dư nợ vượt quá $30\%$ hạn mức.
 
 ### Invariant 3: Responsive Dual-Shell Separation (Triệt tiêu lỗi Recharts 0x0)
 * **Không bao giờ dùng CSS `hidden` thuần túy để ẩn chứa các thẻ `<ResponsiveContainer>` của Recharts.**
@@ -144,8 +144,10 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `lib/appRegistry.test.ts` | Unit test kiểm định cấu hình 4 Sub-app và điều kiện cảnh báo kỳ hạn | **STABLE** |
 | `lib/appRouting.ts` | Điều phối deep-link SPA cho `/launcher`, `/finance/*`, `/skyone/*`, `/gold/*`, `/interior/*` | **STABLE** |
 | `lib/appRouting.test.ts` | Unit test kiểm định parse/build URL và tiêu đề tài liệu 4 Sub-app | **STABLE** |
-| `lib/offlineOutbox.ts` | Hàng đợi đồng bộ ngoại tuyến chuẩn Production phân vùng theo `{ userId, householdId }` (coalesce, retryCount, DLQ) | **STABLE** |
-| `lib/offlineOutbox.test.ts` | Unit test kiểm định gộp mutation, xả hàng đợi và Dead-Letter Queue | **STABLE** |
+| `lib/offlineOutbox.ts` | Hàng đợi đồng bộ ngoại tuyến chuẩn Production phân vùng theo `{ userId, householdId }` (coalesce, retryCount, schemaVersion, DLQ) | **STABLE** |
+| `lib/offlineOutbox.test.ts` | Unit test kiểm định gộp mutation, nâng cấp schemaVersion, xả hàng đợi và Dead-Letter Queue | **STABLE** |
+| `lib/cloudMutationQueue.ts` | Hàng đợi tuần tự hóa bất đồng bộ theo entity lane (`entityKey`) chống race condition khi ghi Cloud | **STABLE** |
+| `lib/cloudMutationQueue.test.ts` | Unit test kiểm định tuần tự hóa theo lane, song song khác lane và cô lập lỗi | **STABLE** |
 | `lib/jsonbCasSync.ts` | Đồng bộ Compare-And-Swap (CAS) chống ghi đè cho 3 bảng JSONB | **STABLE** |
 | `lib/jsonbCasSync.test.ts` | Unit test cho `jsonbCasSync.ts` | **STABLE** |
 | `lib/apiSchemas.ts` | Zod request schemas cho `/api/ai/*`, unified error contract `{ ok: false, code, message }` & `SlidingWindowRateLimiter` | **STABLE** |
@@ -206,10 +208,13 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | Tệp mã nguồn | Trách nhiệm chính | Trạng thái |
 | :--- | :--- | :--- |
 | `context/ActiveTaskContext.tsx` | Hàng đợi tác vụ đang chạy trực tiếp (Cloud Sync, AI Scan, PDF, Giá Vàng, Khôi phục) phục vụ Compact Pill | **STABLE** |
-| `context/FinanceContext.tsx` | Quản lý state toàn cục, Event Sourcing calculations, CRUD giao dịch, bộ lọc 4 chiều, đồng bộ cloud không vòng lặp | **STABLE** |
+| `context/financeContextTypes.ts` | Hợp đồng TypeScript & hàm tạo ID thực thể dùng chung giữa `FinanceContext` và các domain hook | **STABLE** |
+| `context/useSkyOneDomain.ts` | Domain hook quản trị nghiệp vụ khoản vay BĐS SKYONE tách từ `FinanceContext` | **STABLE** |
+| `context/useGoldDomain.ts` | Domain hook quản trị Kho Tích Sản Vàng (lô vàng, giao dịch bán, kiểm kê, DCA) tách từ `FinanceContext` | **STABLE** |
+| `context/useInteriorDomain.ts` | Domain hook quản trị 3D Interior Studio (đồ nội thất, BOQ, thanh toán đợt, Snag List) tách từ `FinanceContext` | **STABLE** |
+| `context/FinanceContext.tsx` | Quản lý state toàn cục, Event Sourcing calculations, CRUD giao dịch, bộ lọc 4 chiều, đồng bộ cloud tuần tự & chế độ cục bộ | **STABLE** |
 | `context/PWAUpdateContext.tsx` | Quản lý vòng đời cập nhật PWA (kiểm tra SW + `/api/app-version` no-store, `SKIP_WAITING` 1 chạm, reload an toàn) | **STABLE** |
 | `app/page.tsx` | View Router điều phối layout Desktop/Mobile thích ứng, mount độc quyền shell hiển thị | **STABLE** |
-| `app/layout.tsx` | Root Layout thiết lập font sans, metadata và cấu trúc khung bao bọc | **STABLE** |
 | `app/globals.css` | Import Tailwind CSS và khai báo các tiện ích toàn cục | **STABLE** |
 | `src/App.tsx` | Cầu nối tương thích khởi chạy ứng dụng từ `HomePage` | **STABLE** |
 | `src/main.tsx` | Điểm vào khởi tạo ReactDOM Client `createRoot` & đăng ký PWA Service Worker | **STABLE** |
@@ -264,6 +269,7 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/common/table/index.ts` | Barrel export cho bộ thành phần bảng chuẩn hóa | **STABLE** |
 | `components/common/table/tablePrimitives.test.ts` | Unit test cho HighlightText tiếng Việt, TableDensity, khóa flash hậu lưu, chọn dải `Shift+Click`, sắp xếp giao dịch toàn bộ dữ liệu và cấu hình mật độ SKYONE | **STABLE** |
 | `components/common/PWAInstallBanner.tsx` | Banner gợi ý cài đặt HOME MONI lên màn hình chính | **STABLE** |
+| `components/common/LocalOnlyNoticeBanner.tsx` | Banner cảnh báo chế độ cục bộ khi chưa cấu hình Supabase kèm nút sao lưu JSON & cấu hình Cloud | **STABLE** |
 | `components/common/PWAUpdateBanner.tsx` | Banner thông báo bản mới trên di động/desktop với nút Cập nhật ngay 1 chạm & toast xác nhận sau nâng cấp | **STABLE** |
 | `components/common/ReleaseNotesModal.tsx` | Hộp thoại/Sheet xem nhật ký phiên bản, tính năng mới và cam kết bảo toàn dữ liệu khi cập nhật | **STABLE** |
 | `components/common/IOSInstallModal.tsx` | Modal hướng dẫn chi tiết cách cài đặt lên màn hình chính cho iPhone/iPad Safari | **STABLE** |
@@ -287,7 +293,7 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/system/SystemGeneralSettingsTab.tsx` | Tab Cài đặt chung: Giao diện Sáng/Tối, Hồ sơ tổ ấm, PWA Update, Xuất Context AI & Sao lưu/Reset | **STABLE** |
 | `components/system/SystemSecurityTab.tsx` | Tab Bảo mật & Khóa: PIN nội bộ 4-6 số, Face ID, Ảnh nền khóa, Quick Auth & Privacy Mode | **STABLE** |
 | `components/system/SystemDataAdminTab.tsx` | Tab Quản trị Dữ liệu hợp nhất Data Studio 12 bảng và Danh mục Thu/Chi Tùy chỉnh | **STABLE** |
-| `components/system/SystemFamilyHubTab.tsx` | Tab FamilyHub, Cloud Sync, Bảng Admin Phê duyệt Tài khoản & Khởi tạo dữ liệu Tổ ấm từ Server | **STABLE** |
+| `components/system/SystemFamilyHubTab.tsx` | Tab FamilyHub, Cloud Sync & Bảng Admin Phê duyệt Tài khoản | **STABLE** |
 
 ### 4.4. Desktop Dashboard, SKYONE, Gold & Interior Widgets (`components/`)
 | Tệp mã nguồn | Trách nhiệm chính | Trạng thái |
@@ -411,11 +417,14 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | Tệp mã nguồn | Trách nhiệm chính | Trạng thái |
 | :--- | :--- | :--- |
 | `scripts/verify-project-state.ts` | Công cụ tự động đối soát tính toàn vẹn giữa PROJECT_STATE.md và mã nguồn thực tế | **STABLE** |
+| `scripts/sync-release-meta.mjs` | Script đồng bộ tự động số phiên bản SSOT từ `constants/appVersion.ts` sang `version.json`, `sw.js` và `sw-bootstrap.js` | **STABLE** |
 | `scripts/generate-release-meta.mjs` | Script sinh metadata phát hành, Conventional Commits song ngữ EN/VI và 2-5 điểm đặc trưng | **STABLE** |
 | `.agents/skills/home-moni-ais-git-release/SKILL.md` | Skill phát hành mã nguồn chuẩn quốc tế kết nối GitHub repo fin.ais.tracking-moni | **STABLE** |
 | `.gemini/rules/00-project-state-rule.md` | Quy tắc cưỡng chế AI Agent đọc và cập nhật PROJECT_STATE.md theo vòng đời | **STABLE** |
 | `public/manifest.webmanifest` | Web App Manifest định danh PWA cài đặt toàn màn hình | **STABLE** |
-| `public/sw.js` | Service Worker quản lý bộ nhớ đệm ngoại tuyến Stale-While-Revalidate 0ms | **STABLE** |
+| `public/theme-init.js` | Script ngoài khởi tạo Dark/Light mode trước khi mount React (tuân thủ CSP không dùng inline script) | **STABLE** |
+| `public/sw-bootstrap.js` | Script ngoài dọn cache Service Worker cũ và đăng ký `/sw.js` khi khởi động | **STABLE** |
+| `public/sw.js` | Service Worker quản lý bộ nhớ đệm ngoại tuyến Stale-While-Revalidate kèm vòng đời `waiting` an toàn | **STABLE** |
 | `public/icons/icon.svg` | Icon nhận diện thương hiệu tổ ấm chuẩn Calm Slate Fintech đa kích cỡ | **STABLE** |
 | `public/apple-touch-icon.png` | Icon chuẩn Apple 180x180 px cho iPhone 14 Pro Max Super Retina XDR WebClip | **STABLE** |
 | `public/icons/icon-192.png` | Icon chuẩn PWA 192x192 px sắc nét cho Android & Web App Launcher | **STABLE** |
@@ -442,8 +451,8 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
   "settings": {
     "currency": "VND",
     "theme": "blue",
-    "husbandName": "Anh Chuột",
-    "wifeName": "Bé Mèo",
+    "husbandName": "Thành viên 1",
+    "wifeName": "Thành viên 2",
     "monthlyIncomeTarget": 50000000,
     "sharedSplitRatioHusband": 50,
     "privacyMode": false
@@ -504,7 +513,7 @@ $$\text{SafeDailyLimit} = \frac{\text{RemainingBudget}}{D_{\text{remaining}}}$$
   * Phủ kín Chế độ Riêng tư 100% (`formatVNDMasked` / `formatShortVNDMasked`) across toàn bộ giao dịch Desktop, Sheet di động và toàn bộ biểu đồ Recharts; dọn sạch 100% kiểu `any`.
   * Triển khai Gói đồng bộ 2 máy (Smart Merge chống trùng ID + xem trước chênh lệch + giữ nguyên bảo mật máy cục bộ) trong `ExportImportModal.tsx` cùng tùy chọn bảo vệ Step-Up (`StepUpAuthModal.tsx`) cho thao tác Reset, xóa hàng loạt và ghi đè dữ liệu.
 * **v1.4.0 — Secure Couple `/login`, Mobile Face ID & Custom Wallpapers (Hoàn tất 100%):**
-  * Thiết kế màn hình khóa `/login` (`components/auth/LoginGateView.tsx`) phong cách Calm Slate Glass-Minimalist bo góc hiện đại cho **Anh Chuột** & **Bé Mèo** với hồ sơ tách biệt, mã Code 4–6 chữ số băm SHA-256 + muối (`lib/authSecurity.ts`), WebAuthn Face ID trên mobile kèm mã Code dự phòng, và tải ảnh cá nhân trực tiếp từ thư viện thiết bị làm hình nền khóa.
+  * Thiết kế màn hình khóa `/login` (`components/auth/LoginGateView.tsx`) phong cách Calm Slate Glass-Minimalist bo góc hiện đại cho **Thành viên 1** & **Thành viên 2** với hồ sơ tách biệt, mã Code 4–6 chữ số băm SHA-256 + muối (`lib/authSecurity.ts`), WebAuthn Face ID trên mobile kèm mã Code dự phòng, và tải ảnh cá nhân trực tiếp từ thư viện thiết bị làm hình nền khóa.
   * Tích hợp tự động khóa khi rảnh (`autoLockMinutes`), khóa khi thu gọn nền (`lockOnBackground`), đồng bộ URL `/login`, trung tâm thông báo di động (`MobileNotificationSheet.tsx`), nút ghi sổ tất cả định kỳ 1 chạm và xuất báo cáo CSV/Excel (`exportTransactionsToCsv`).
 * **v1.3.0 — Mobile PWA 1-Tap Auto-Update (Hoàn tất 100%):**
   * Triển khai hệ thống phát hiện bản mới tức thì khi mở app qua endpoint `/api/app-version` (`no-store`) + `/version.json` kết hợp vòng đời Service Worker (`waiting` -> `SKIP_WAITING`).
@@ -526,6 +535,11 @@ Khi có bất kỳ thay đổi nào liên quan đến cấu trúc file, mô hìn
 4. **Bước 4:** Ghi nhận phiên bản và nội dung thay đổi vào Changelog bên dưới.
 
 ### Lịch Sử Phiên Bản (Living Changelog)
+* **v1.9.2-security-sync-hardening (2026-12-09):**
+  * **P0 — Siết chặt Bảo mật & Fail-Closed Production (`supabase/schema.sql`, `server.ts`, `lib/serverSecurity.ts`):** Loại bỏ lỗ hổng leo thang quyền `OR v_is_owner` trong `claim_initial_admin_if_eligible()` bằng `pg_advisory_xact_lock`, siết `SET search_path = public, pg_temp` + `REVOKE ALL FROM PUBLIC` cho toàn bộ RPC nhạy cảm, bổ sung bảng `admin_audit_logs` + `FORCE ROW LEVEL SECURITY` và cơ chế fail-closed tuyệt đối trên server khi thiếu cấu hình Supabase/Admin env ở non-dev (`bootstrap-family-seed` đã gỡ bỏ hoàn toàn khỏi server và client).
+  * **P0 — Zero-Exposure Hygiene & Local-Only Mode (`FinanceContext.tsx`, `LocalOnlyNoticeBanner.tsx`, `app/page.tsx`):** Xóa sạch toàn bộ dữ liệu gia đình mặc định (khởi tạo trống) và gỡ bỏ tài liệu/hình ảnh riêng tư khỏi repo; khi chưa kết nối Supabase, ứng dụng vào thẳng `LOCAL_ONLY_MODE` kèm banner cảnh báo nhắc sao lưu JSON và hướng dẫn cấu hình Cloud.
+  * **P1 — Đồng bộ Tuần tự, Transaction Nguyên tử & CSP/PWA (`lib/cloudMutationQueue.ts`, `lib/offlineOutbox.ts`, `lib/supabaseService.ts`, `public/sw.js`):** Tuần tự hóa hàng đợi ghi Cloud theo `entityKey`, gắn `schemaVersion` cho `OutboxEntry`, thêm RPC `push_full_household_state` xử lý khôi phục toàn bộ trạng thái trong 1 transaction PostgreSQL, gỡ bỏ `'unsafe-inline' 'unsafe-eval'` khỏi production CSP (`public/theme-init.js`, `public/sw-bootstrap.js`), chuẩn hóa Service Worker `waiting` và nâng cấp `dompurify` lên bản an toàn (`bun audit` 0 lỗ hổng).
+  * **P2 — Tái cấu trúc Modular & Tối ưu Bundle (`context/useSkyOneDomain.ts`, `context/useGoldDomain.ts`, `context/useInteriorDomain.ts`, `context/financeContextTypes.ts`, `components/views/FamilyHub.tsx`):** Tách `FinanceContext.tsx` theo miền nghiệp vụ ít rủi ro, xóa tệp Next.js dư thừa (`app/layout.tsx`), lazy-load 51.8 KB `schema.sql` trong `FamilyHub`, bổ sung `minWidth={0} minHeight={0}` cho toàn bộ `<ResponsiveContainer>` và đồng bộ script `verify-project-state.ts` + `sync-release-meta.mjs`.
 * **v1.12.7-login-tab-layout-smooth (2026-12-08):**
   * **Khắc phục triệt để lỗi giật phình khung khi chuyển tab Đăng nhập / Đăng ký (`CloudAuthForm.tsx`, `CloudGateScreen.tsx`):** Chuyển các khối đóng/mở theo chế độ (`signup-profile-fields`, `password-and-remember`, `magic-link-section` và các banner thông báo) sang co giãn chiều cao mượt `height: 0 ↔ "auto"` trong `overflow-hidden` kèm padding nội bộ thay cho `space-y-*` gây nhảy lề tức thì; nâng chiều cao tối thiểu khung trái Desktop (`md:min-h-[572px]`) để giữ cố định tỷ lệ 2 cột khi chuyển tab; tách hiệu ứng nhấn `whileTap` khỏi thẻ chứa `layoutId` thanh chọn tab để việc bấm chuyển nhanh luôn trơn tru.
 * **v1.12.6-login-direction1-motion (2026-12-08):**
@@ -551,7 +565,7 @@ Khi có bất kỳ thay đổi nào liên quan đến cấu trúc file, mô hìn
 * **v1.10.0-zero-exposure-cloud-rbac (2026-12-01):**
   * **Cloud-First Gate & Admin Approval RBAC:** Triển khai cổng chặn tuyệt đối `CloudGateScreen.tsx` & `PendingApprovalView.tsx` — trình duyệt mới/ẩn danh chỉ thấy màn hình đăng nhập Cloud, bắt buộc `access_status === 'APPROVED'` + `household_id` hợp lệ trước khi render workspace, đăng ký Realtime hay gọi `/api/ai/*`, `/api/admin/*`. Bổ sung bảng điều khiển phê duyệt Admin trong `SystemFamilyHubTab.tsx`.
   * **Multi-Email Quick Chooser & Scoped Cache:** Triển khai `lib/savedCloudEmails.ts` lưu danh sách email đã đăng nhập (opt-in, không bao giờ lưu mật khẩu/token/PIN) và phân vùng toàn bộ `localStorage` (`HOME_MONI_DATA_V4`, `Outbox`, `Wallpapers`, `Lockout`, `InteriorViewState`) theo `{ userId, householdId }`.
-  * **Zero-Exposure Cleanup & Protected Assets Proxy:** Loại bỏ 100% dữ liệu gia đình, tên riêng, mã căn hộ, số tài khoản ngân hàng và ảnh căn hộ khỏi bundle client; cách ly ảnh riêng tư sang `private_assets/aistudio/` phục vụ qua `/api/protected-assets/:filename` có kiểm tra JWT + Approval; tách dữ liệu thử nghiệm sang `constants/testFixtures.ts` và đặt luồng nạp dữ liệu Tổ ấm lên server (`server/householdBootstrapData.ts`) qua nút 1 chạm cho Admin.
+  * **Zero-Exposure Cleanup & Protected Assets Proxy:** Loại bỏ 100% dữ liệu gia đình, tên riêng, mã căn hộ, số tài khoản ngân hàng và ảnh riêng tư khỏi bundle client; cách ly ảnh mặt bằng sang `private_assets/aistudio/` phục vụ qua `/api/protected-assets/:filename` có kiểm tra JWT + Approval và tách dữ liệu thử nghiệm sang `constants/testFixtures.ts`.
 * **v1.9.0-fullstack-ecosystem (2026-11-22):**
   * **Wave 1 (Backend Hardening & Version SSOT):** Bổ sung `lib/apiSchemas.ts` (Zod validation end-to-end cho toàn bộ `/api/ai/*`, unified error contract `{ ok: false, code, message }`, `SlidingWindowRateLimiter` 2 tầng), security headers, timeout `AbortController`, disk-backed calibrated `GET /api/gold/reference-prices`, nâng cấp `GET /api/health`, và đồng bộ SSOT phiên bản `1.9.0`.
   * **Wave 2 (Cloud Sync Chống Ghi Đè, Dead-Letter Outbox & Media Đa Thiết Bị):** Nâng cấp `supabase/schema.sql` với cột `revision` + trigger chống ghi đè cho 3 bảng JSONB (`skyone_loans`, `gold_portfolios`, `interior_studios`), Smart Merge tự động khi 2 máy sửa đồng thời, kéo Realtime tăng dần theo bảng (`fetchSingleTablePatch`), nâng cấp `lib/offlineOutbox.ts` chuẩn Dead-Letter Queue kèm `SyncOutboxInspector.tsx`, và bổ sung bucket private `household-media` + đồng bộ Hybrid Local-First/Cloud cho `lib/snagPhotoVault.ts` & `lib/interiorGlbVault.ts`.
@@ -562,7 +576,7 @@ Khi có bất kỳ thay đổi nào liên quan đến cấu trúc file, mô hìn
 * **v1.7.0-gold-interior-3d (2026-11-20):**
   * Mở rộng hệ sinh thái HOME MONI từ 2 lên **4 Sub-app liên thông** (`FINANCE`, `SKYONE`, `GOLD`, `INTERIOR`) trên `AppLauncherView.tsx`, `AppSwitcherWaffle.tsx`, `MobileDrawer.tsx`, `lib/appRegistry.ts` và `lib/appRouting.ts`.
   * Triển khai **Sub-app `GOLD` (`/gold/*`)** với `lib/goldEngine.ts`, `components/views/GoldVaultView.tsx`, endpoint tham chiếu `GET /api/gold/reference-prices` (cache 15 phút), hạch toán WAC/FIFO/Specific-Lot, định giá theo giá Mua vào (Bid), phân tích chênh lệch XAU/USD và giả lập thanh khoản Q3/2027.
-  * Triển khai **Sub-app `INTERIOR` (`/interior/*` · Three.js Core lazy-loaded)** cho căn hộ **Phú Đông SKYONE A.12A.07 (Loại A2 51.0m²/55.3m²)** với `lib/three/*`, `Interior3DViewport.tsx`, `Interior2DBlueprint.tsx`, `InteriorStudioView.tsx`: 2 phương án 3D so sánh trực tiếp (**PA-A Phòng Ngủ 2 Linh Hoạt ~118tr** & **PA-B Dual Growth Studio 2 dàn PC/Laptop cho 2 vợ chồng ~140tr**), ánh nắng Đông Nam 4 mốc giờ, Walkthrough 1.6m, BOQ live 100–150tr và Cầu nối Sẵn sàng Bàn giao Q3/2027.
+  * Triển khai **Sub-app `INTERIOR` (`/interior/*` · Three.js Core lazy-loaded)** cho căn hộ mẫu (Loại A2 51.0m²/55.3m²) với `lib/three/*`, `Interior3DViewport.tsx`, `Interior2DBlueprint.tsx`, `InteriorStudioView.tsx`: 2 phương án 3D so sánh trực tiếp (**PA-A Phòng Ngủ 2 Linh Hoạt ~118tr** & **PA-B Dual Growth Studio 2 dàn PC/Laptop cho 2 thành viên ~140tr**), ánh nắng Đông Nam 4 mốc giờ, Walkthrough 1.6m, BOQ live 100–150tr và Cầu nối Sẵn sàng Bàn giao Q3/2027.
 * **v1.6.0-phudong-skyone (2026-11-13):**
   * Thêm hợp đồng vay căn hộ `MortgageContract` (`skyoneLoan`) vào `types/finance.ts`, Zod contract `lib/validations.ts`, `lib/storage.ts` (kèm Smart Merge chống trùng kỳ đã đóng / đợt trả trước hạn / mốc lãi suất) và `FinanceContext.tsx`.
   * Xây dựng engine thuần túy `lib/mortgageEngine.ts` + bộ test `lib/mortgageEngine.test.ts` cho công thức dư nợ giảm dần không ân hạn gốc, 2 giai đoạn cố định/thả nổi, Equity %, DTI %, Stress-test lãi suất và mô phỏng trả gốc trước hạn.
@@ -573,7 +587,7 @@ Khi có bất kỳ thay đổi nào liên quan đến cấu trúc file, mô hìn
   * Phủ kín Privacy Mode 100% cho `TransactionsView.tsx`, `TransactionList.tsx`, `RecentActivitySection.tsx`, `TransactionDetailSheet.tsx`, `GoalDepositSheet.tsx`, `CreditCardRepaymentSheet.tsx` (kèm sửa ngày sao kê/hạn trả động) và 5 widget biểu đồ Recharts; loại bỏ triệt để toàn bộ kiểu `any`.
   * Triển khai Couple Sync Package (`mergeFinanceData`, `previewMergeDiff`, `parseSyncBundleText` trong `lib/storage.ts`) với UI sao chép/dán/xem trước trong `ExportImportModal.tsx`, cùng tùy chọn bảo vệ thao tác nguy hiểm (`requireAuthForDangerActions` + `StepUpAuthModal.tsx`).
 * **v1.4.0-login-security (2026-11-13):**
-  * Ra mắt màn hình khóa `/login` bo góc hiện đại (`components/auth/LoginGateView.tsx`) cùng mô hình bảo mật đôi cho Anh Chuột & Bé Mèo trong `lib/authSecurity.ts`: mã Code 4–6 số băm SHA-256 + muối, Face ID WebAuthn trên di động có fallback dự phòng, và tùy chỉnh hình nền khóa từ ảnh cá nhân trong thiết bị (nén Canvas lưu riêng tại `HOME_MONI_WALLPAPERS_V1`).
+  * Ra mắt màn hình khóa `/login` bo góc hiện đại (`components/auth/LoginGateView.tsx`) cùng mô hình bảo mật đôi cho 2 thành viên trong `lib/authSecurity.ts`: mã Code 4–6 số băm SHA-256 + muối, Face ID WebAuthn trên di động có fallback dự phòng, và tùy chỉnh hình nền khóa từ ảnh cá nhân trong thiết bị (nén Canvas lưu riêng tại `HOME_MONI_WALLPAPERS_V1`).
   * Nâng cấp `SettingsView.tsx`, `TopBar.tsx`, `MobileHeader.tsx`, `Sidebar.tsx`, `MobileDrawer.tsx` để cấu hình từng người, khóa nhanh `/login` và cấu hình tự động khóa phiên.
   * Bổ sung `MobileNotificationSheet.tsx`, loại bỏ mốc tháng cứng trong `FinanceContext.tsx` sang dải tháng động theo dữ liệu thực tế, thêm nút ghi sổ định kỳ hàng loạt (`applyAllPendingRecurringRules`) và xuất báo cáo CSV/Excel trong `ExportImportModal.tsx`.
 * **v1.3.0-pwa-autoupdate (2026-10-31):**
@@ -587,7 +601,7 @@ Khi có bất kỳ thay đổi nào liên quan đến cấu trúc file, mô hìn
 * **v1.1.0-pwa (2026-10-30):**
   * Chuyển đổi HOME MONI thành Progressive Web App (PWA) cài đặt trực tiếp lên iPhone/Android, chạy độc lập toàn màn hình.
   * Tích hợp Service Worker (`public/sw.js`) lưu bộ nhớ đệm ngoại tuyến Stale-While-Revalidate mở app tức thì 0ms.
-  * Xuất trọn bộ icon PNG chất lượng cao từ ảnh cưới "Anh Chuột & Bé Mèo" (`public/apple-touch-icon.png` 180x180 px cho iPhone 14 Pro Max, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`).
+  * Xuất trọn bộ icon PNG chất lượng cao (`public/apple-touch-icon.png` 180x180 px cho iPhone, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`).
   * Tạo bộ icon nhận diện thương hiệu tổ ấm chuẩn Calm Slate Fintech (`public/icons/icon.svg`).
   * Xây dựng hook `usePWAInstall.ts`, banner `PWAInstallBanner.tsx` và modal hướng dẫn Safari iOS `IOSInstallModal.tsx`.
   * Tích hợp dịch vụ bóc tách hóa đơn `lib/geminiReceiptService.ts` và modal `ReceiptScannerModal.tsx`.

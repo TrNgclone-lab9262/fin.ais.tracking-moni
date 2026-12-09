@@ -233,13 +233,13 @@ test("buildFloatingToastQueue prioritizes urgency, deduplicates SKYONE periods, 
 });
 
 test("formatUnitCodeLabel prevents duplicated 'Căn' prefix and promotes 5-day credit card due toasts", () => {
-  assert.equal(formatUnitCodeLabel("Căn hộ A.12A.07"), "Căn hộ A.12A.07");
-  assert.equal(formatUnitCodeLabel("A.12A.07"), "Căn A.12A.07");
+  assert.equal(formatUnitCodeLabel("Căn hộ B.08.02"), "Căn hộ B.08.02");
+  assert.equal(formatUnitCodeLabel("B.08.02"), "Căn B.08.02");
   assert.equal(formatUnitCodeLabel(""), undefined);
 
   const loan = {
     ...createDefaultSkyOneLoan(),
-    unitCode: "Căn hộ A.12A.07",
+    unitCode: "Căn hộ B.08.02",
   };
   const schedule = generateMortgageSchedule(loan, "2026-12-03");
 
@@ -312,5 +312,5 @@ test("formatUnitCodeLabel prevents duplicated 'Căn' prefix and promotes 5-day c
   // Second: SKYONE concise title + non-duplicated Căn hộ label
   assert.equal(res.visible[1].id, "skyone_due_soon_16");
   assert.equal(res.visible[1].title, "Kỳ #16 vay SKYONE · Còn 7 ngày");
-  assert.equal(res.visible[1].attributedTo, "Căn hộ A.12A.07");
+  assert.equal(res.visible[1].attributedTo, "Căn hộ B.08.02");
 });

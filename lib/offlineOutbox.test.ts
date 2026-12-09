@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  CURRENT_OUTBOX_SCHEMA_VERSION,
   CloudMutation,
   MAX_OUTBOX_RETRIES,
   coalesceOutboxEntries,
@@ -217,3 +218,40 @@ test("coalesceOutboxEntries evicts oldest FAILED entries first, coalesces JSONB 
   assert.equal((capturedOverflow as ReturnType<typeof getOutboxCapacityInfo>).overflowed, true);
   assert.equal((capturedOverflow as ReturnType<typeof getOutboxCapacityInfo>).overflowCount, 1);
 });
+
+test("coalesceOutboxEntries tags CURRENT_OUTBOX_SCHEMA_VERSION and flushOutboxEntriesPure dead-letters mismatched schemaVersion", async () => {
+  const validEntries = coalesceOutboxEntries(
+    [],
+    { type: "UPSERT_TRANSACTION", payload: makeTx("tx-v1", 75_000) },
+    "2026-12-01T00:00:00Z"
+  );
+  assert.equal(validEntries[0]?.schemaVersion, CURRENT_OUTBOX_SCHEMA_VERSION);
+
+  const staleEntry = {
+    ...coalesceOutboxEntries(
+      [],
+      { type: "UPSERT_TRANSACTION", payload: makeTx("tx-stale-v0", 50_000) },
+      "2026-12-01T00:00:00Z"
+    )[0],
+    schemaVersion: CURRENT_OUTBOX_SCHEMA_VERSION + 99,
+  };
+
+  const executedIds: string[] = [];
+  const report = await flushOutboxEntriesPure(
+    [staleEntry, validEntries[0]],
+    async (mutation) => {
+      if (mutation.type === "UPSERT_TRANSACTION") {
+        executedIds.push(mutation.payload.id);
+      }
+    }
+  );
+
+  assert.deepEqual(executedIds, ["tx-v1"]);
+  assert.equal(report.succeeded, 1);
+  assert.equal(report.deadLettered, 1);
+  assert.equal(report.remainingEntries.length, 1);
+  assert.equal(report.remainingEntries[0]?.key, "tx:tx-stale-v0");
+  assert.equal(report.remainingEntries[0]?.status, "FAILED");
+  assert.ok(report.remainingEntries[0]?.lastError?.includes("không tương thích"));
+});
+

@@ -13,11 +13,24 @@ export interface AppReleaseEntry {
   mandatory?: boolean;
 }
 
-export const APP_VERSION = '1.9.0';
-export const APP_BUILD_ID = 'v1.9.0-fullstack-ecosystem';
-export const APP_RELEASE_DATE = '2026-11-22';
+export const APP_VERSION = '1.9.2';
+export const APP_BUILD_ID = 'v1.9.2-security-sync-hardening';
+export const APP_RELEASE_DATE = '2026-12-09';
 
 export const APP_CHANGELOG: AppReleaseEntry[] = [
+  {
+    version: '1.9.2',
+    buildId: 'v1.9.2-security-sync-hardening',
+    releasedAt: '2026-12-09',
+    title: 'Siết chặt Bảo mật Production, Đồng bộ Tuần tự & Chế độ Cục bộ Linh hoạt',
+    highlights: [
+      'Khóa chặt phân quyền Supabase RPC với advisory lock atomic, audit log quản trị, search_path an toàn và fail-closed hoàn toàn trên máy chủ.',
+      'Loại bỏ toàn bộ dữ liệu mẫu riêng tư, bổ sung Chế độ Cục bộ (Local-Only Mode) cho phép dùng ngay kèm sao lưu JSON khi chưa kết nối Cloud.',
+      'Tuần tự hóa hàng đợi ghi Cloud theo thực thể, bổ sung RPC khôi phục nguyên tử toàn bộ trạng thái và kiểm tra phiên bản Outbox khi đồng bộ.',
+      'Chuẩn hóa vòng đời cập nhật Service Worker trạng thái waiting, đồng bộ SSOT phiên bản và loại bỏ inline script ở production CSP.',
+    ],
+    mandatory: false,
+  },
   {
     version: '1.9.0',
     buildId: 'v1.9.0-fullstack-ecosystem',

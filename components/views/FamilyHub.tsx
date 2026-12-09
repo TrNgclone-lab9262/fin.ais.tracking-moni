@@ -22,13 +22,11 @@ import {
   ShieldCheck,
   ShieldAlert,
   Trash2,
-  Server,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { AuthMemberId } from "@/types/finance";
 import { CloudAuthForm } from "@/components/auth/CloudAuthForm";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import schemaSql from "@/supabase/schema.sql?raw";
 
 interface FamilyHubProps {
   onStatusToast?: (msg: string) => void;
@@ -50,7 +48,6 @@ export function FamilyHub({ onStatusToast }: FamilyHubProps) {
     refreshAccessRequests,
     approveUserAccess,
     rejectOrSuspendUserAccess,
-    bootstrapFamilyDataToCloud,
     updateCloudProfile,
     signOutCloud,
     createCloudHousehold,
@@ -70,10 +67,8 @@ export function FamilyHub({ onStatusToast }: FamilyHubProps) {
   const [isBusy, setIsBusy] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [confirmPurgeSignOut, setConfirmPurgeSignOut] = useState(false);
-  const [confirmBootstrapSeed, setConfirmBootstrapSeed] = useState(false);
   const [isLoadingRequests, setIsLoadingRequests] = useState(false);
   const [mutatingUserId, setMutatingUserId] = useState<string | null>(null);
-  const [isBootstrappingSeed, setIsBootstrappingSeed] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [copiedHouseholdId, setCopiedHouseholdId] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
@@ -167,21 +162,9 @@ export function FamilyHub({ onStatusToast }: FamilyHubProps) {
     }
   };
 
-  const handleBootstrapFamilySeed = async () => {
-    setConfirmBootstrapSeed(false);
-    setIsBootstrappingSeed(true);
-    try {
-      const ok = await bootstrapFamilyDataToCloud();
-      if (ok) {
-        notify("Đã nạp dữ liệu chuẩn gia đình từ máy chủ lên Tổ ấm Cloud.");
-      }
-    } finally {
-      setIsBootstrappingSeed(false);
-    }
-  };
-
   const handleCopySqlSchema = async () => {
     try {
+      const { default: schemaSql } = await import("@/supabase/schema.sql?raw");
       await navigator.clipboard.writeText(schemaSql);
       setCopiedSql(true);
       notify("Đã sao chép toàn bộ SQL schema Supabase.");
@@ -191,15 +174,20 @@ export function FamilyHub({ onStatusToast }: FamilyHubProps) {
     }
   };
 
-  const handleDownloadSqlSchema = () => {
-    const blob = new Blob([schemaSql], { type: "text/sql;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "home-moni-supabase-schema.sql";
-    link.click();
-    URL.revokeObjectURL(url);
-    notify("Đã tải file home-moni-supabase-schema.sql.");
+  const handleDownloadSqlSchema = async () => {
+    try {
+      const { default: schemaSql } = await import("@/supabase/schema.sql?raw");
+      const blob = new Blob([schemaSql], { type: "text/sql;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "home-moni-supabase-schema.sql";
+      link.click();
+      URL.revokeObjectURL(url);
+      notify("Đã tải file home-moni-supabase-schema.sql.");
+    } catch {
+      notify("Không thể tải file SQL schema lúc này.");
+    }
   };
 
   const handleSaveProfileName = async (e: React.FormEvent) => {
@@ -863,23 +851,6 @@ export function FamilyHub({ onStatusToast }: FamilyHubProps) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {cloudProfile?.isSystemAdmin && isCloudConnected && (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmBootstrapSeed(true)}
-                      disabled={isBootstrappingSeed || isSyncing}
-                      data-testid="admin-bootstrap-family-seed-btn"
-                      className="min-h-[34px] px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
-                    >
-                      <Server className="w-3.5 h-3.5" />
-                      <span>
-                        {isBootstrappingSeed
-                          ? "Đang nạp dữ liệu..."
-                          : "Nạp Dữ Liệu Gia Đình từ Máy Chủ"}
-                      </span>
-                    </button>
-                  )}
-
                   <button
                     type="button"
                     onClick={() => void handleRefreshRequests()}
@@ -1150,19 +1121,6 @@ export function FamilyHub({ onStatusToast }: FamilyHubProps) {
         onConfirm={() => {
           setConfirmPurgeSignOut(false);
           void signOutCloud({ purgeLocalDeviceCache: true });
-        }}
-      />
-
-      <ConfirmDialog
-        isOpen={confirmBootstrapSeed}
-        isDanger
-        title="Nạp Dữ Liệu Gia Đình từ Máy Chủ lên Cloud?"
-        message="Chỉ Admin thực hiện một lần khi khởi tạo Tổ ấm mới: hệ thống sẽ tải bộ dữ liệu chuẩn gia đình từ endpoint bảo vệ /api/admin/bootstrap-family-seed và đẩy đồng bộ lên Tổ ấm hiện tại."
-        confirmLabel="Xác nhận nạp lên Cloud"
-        cancelLabel="Hủy"
-        onCancel={() => setConfirmBootstrapSeed(false)}
-        onConfirm={() => {
-          void handleBootstrapFamilySeed();
         }}
       />
     </section>

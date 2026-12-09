@@ -110,8 +110,8 @@ test("buildMonthlyPdfReport aggregates monthly summary, couple settlement, categ
     monthKey: "2026-11",
     perspective: "ALL",
     settings: {
-      husbandName: "Anh Chuột",
-      wifeName: "Bé Mèo",
+      husbandName: "Thành viên 1",
+      wifeName: "Thành viên 2",
       sharedSplitRatioHusband: 50,
     },
     now: new Date("2026-11-17T12:30:00Z"),
@@ -153,8 +153,8 @@ test("buildMonthlyPdfReport filters transaction rows by perspective while keepin
     monthKey: "2026-11",
     perspective: "WIFE",
     settings: {
-      husbandName: "Anh Chuột",
-      wifeName: "Bé Mèo",
+      husbandName: "Thành viên 1",
+      wifeName: "Thành viên 2",
       sharedSplitRatioHusband: 50,
     },
   });

@@ -250,6 +250,18 @@ function isMissingColumnError(err: SupabaseErrorLike | null | undefined): boolea
   );
 }
 
+function isMissingFunctionError(err: SupabaseErrorLike | null | undefined): boolean {
+  if (!err) return false;
+  return (
+    err.code === "42883" ||
+    err.code === "PGRST202" ||
+    Boolean(
+      err.message &&
+        /function .* does not exist|could not find the function/i.test(err.message)
+    )
+  );
+}
+
 function isAuthSessionError(err: SupabaseErrorLike | null | undefined): boolean {
   return isSupabaseAuthError(err);
 }
@@ -1030,6 +1042,67 @@ export const supabaseService = {
   async pushFullState(householdId: string, state: StoredAppStateV3): Promise<boolean> {
     if (!isSupabaseConfigured || !supabase) return false;
     const db = supabase;
+
+    // Ưu tiên RPC nguyên tử 1 transaction (push_full_household_state) chống split-brain
+    const atomicPayload = {
+      categories: state.categories.map((c) => mapCategoryToDb(c, householdId)),
+      accounts: state.accounts.map((a) => mapAccountToDb(a, householdId)),
+      transactions: state.transactions.map((t) => mapTransactionToDb(t, householdId)),
+      budgets: state.budgets.map((b) => mapBudgetToDb(b, householdId)),
+      goals: state.goals.map((g) => mapGoalToDb(g, householdId)),
+      debts: state.debts.map((d) => mapDebtToDb(d, householdId)),
+      investments: state.investments.map((i) => mapInvestmentToDb(i, householdId)),
+      recurringRules: state.recurringRules.map((r) => mapRecurringRuleToDb(r, householdId)),
+      savingsChallenges: (state.savingsChallenges ?? []).map((c) =>
+        mapSavingsChallengeToDb(c, householdId)
+      ),
+      settings: mapSharedSettingsToDb(state.settings, householdId),
+      skyoneLoan: state.skyoneLoan ? mapSkyOneLoanToDb(state.skyoneLoan, householdId) : null,
+      goldPortfolio: state.goldPortfolio
+        ? mapGoldPortfolioToDb(state.goldPortfolio, householdId)
+        : null,
+      interiorStudio: state.interiorStudio
+        ? mapInteriorStudioToDb(state.interiorStudio, householdId)
+        : null,
+    };
+
+    const rpcRes = await withAuthRetry(async () =>
+      db.rpc("push_full_household_state", {
+        p_household_id: householdId,
+        p_payload: atomicPayload,
+      })
+    );
+
+    if (!rpcRes.error) {
+      const rpcData = (rpcRes.data || {}) as {
+        skyoneRevision?: unknown;
+        goldRevision?: unknown;
+        interiorRevision?: unknown;
+      };
+      if (typeof rpcData.skyoneRevision === "number") {
+        setKnownJsonbRevision(
+          revKey(householdId, "skyone_loans", state.skyoneLoan?.id || "skyone_default"),
+          rpcData.skyoneRevision
+        );
+      }
+      if (typeof rpcData.goldRevision === "number") {
+        setKnownJsonbRevision(
+          revKey(householdId, "gold_portfolios", "gold_default"),
+          rpcData.goldRevision
+        );
+      }
+      if (typeof rpcData.interiorRevision === "number") {
+        setKnownJsonbRevision(
+          revKey(householdId, "interior_studios", "interior_a12a07"),
+          rpcData.interiorRevision
+        );
+      }
+      return true;
+    }
+
+    if (!isMissingFunctionError(rpcRes.error)) {
+      throw new Error(rpcRes.error.message || "Lỗi đồng bộ nguyên tử dữ liệu lên Cloud.");
+    }
 
     const deleteMissingById = async (
       table:

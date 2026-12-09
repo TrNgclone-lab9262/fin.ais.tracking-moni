@@ -21,7 +21,11 @@ export function ActiveTaskCompactPill() {
   const { tasks, completionFlash } = useActiveTasks();
   const prefersReducedMotion = useReducedMotion();
 
-  if (!isLoaded || authGateStage !== "READY" || isAppLocked) {
+  if (
+    !isLoaded ||
+    (authGateStage !== "READY" && authGateStage !== "LOCAL_ONLY_MODE") ||
+    isAppLocked
+  ) {
     return null;
   }
 

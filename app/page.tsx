@@ -188,6 +188,7 @@ import { QuickAuthGate } from "@/components/auth/QuickAuthGate";
 import { MobileNotificationSheet } from "@/components/mobile/sheets/MobileNotificationSheet";
 import { FloatingToastHost } from "@/components/notifications/FloatingToastHost";
 import { ActiveTaskCompactPill } from "@/components/shell/ActiveTaskCompactPill";
+import { LocalOnlyNoticeBanner } from "@/components/common/LocalOnlyNoticeBanner";
 import type { ParsedReceiptResult } from "@/lib/geminiReceiptService";
 
 export default function HomePage() {
@@ -208,6 +209,7 @@ export default function HomePage() {
     switchSubApp,
     openAppLauncher,
     systemHubState,
+    openSystemHub,
   } = useFinance();
 
   const {
@@ -228,9 +230,12 @@ export default function HomePage() {
 
   const { isMobileShell } = useResponsive();
 
-  // Global Alt+1..4 sub-app switcher shortcut (chỉ hoạt động khi đã mở khóa và READY)
+  const isWorkspaceAccessible =
+    authGateStage === "READY" || authGateStage === "LOCAL_ONLY_MODE";
+
+  // Global Alt+1..4 sub-app switcher shortcut (chỉ hoạt động khi đã mở khóa và workspace sẵn sàng)
   useEffect(() => {
-    if (!isLoaded || authGateStage !== "READY" || isAppLocked) return;
+    if (!isLoaded || !isWorkspaceAccessible || isAppLocked) return;
     const handleGlobalSubAppShortcut = (event: KeyboardEvent) => {
       if (!event.altKey || event.ctrlKey || event.metaKey) return;
       const targetEl = event.target as HTMLElement | null;
@@ -260,7 +265,7 @@ export default function HomePage() {
     };
     window.addEventListener("keydown", handleGlobalSubAppShortcut);
     return () => window.removeEventListener("keydown", handleGlobalSubAppShortcut);
-  }, [isLoaded, authGateStage, isAppLocked, activeApp, switchSubApp, openAppLauncher]);
+  }, [isLoaded, isWorkspaceAccessible, isAppLocked, activeApp, switchSubApp, openAppLauncher]);
 
   if (!isLoaded || authGateStage === "LOADING") {
     return (
@@ -485,26 +490,40 @@ export default function HomePage() {
     return <BottomNavBar onOpenAddModal={() => setIsMobileNumpadOpen(true)} />;
   };
 
+  const localOnlyBanner =
+    authGateStage === "LOCAL_ONLY_MODE" ? (
+      <LocalOnlyNoticeBanner
+        onOpenBackupModal={() => setIsBackupModalOpen(true)}
+        onOpenFamilyHub={() => openSystemHub("familyhub")}
+      />
+    ) : null;
+
   return (
     <>
       {showUpdateBanner ? <PWAUpdateBanner /> : <PWAInstallBanner />}
 
       {activeApp === "LAUNCHER" ? (
-        <Suspense
-          fallback={
-            <div className="min-h-screen bg-[var(--background)] flex items-center justify-center p-6">
-              <ViewLoadingFallback label="Đang mở Hệ sinh thái HOME MONI…" />
-            </div>
-          }
-        >
-          <LazyAppLauncherView onOpenBackupModal={() => setIsBackupModalOpen(true)} />
-        </Suspense>
+        <div className="min-h-screen bg-[var(--background)] flex flex-col">
+          {localOnlyBanner}
+          <div className="flex-1">
+            <Suspense
+              fallback={
+                <div className="min-h-screen bg-[var(--background)] flex items-center justify-center p-6">
+                  <ViewLoadingFallback label="Đang mở Hệ sinh thái HOME MONI…" />
+                </div>
+              }
+            >
+              <LazyAppLauncherView onOpenBackupModal={() => setIsBackupModalOpen(true)} />
+            </Suspense>
+          </div>
+        </div>
       ) : !isMobileShell ? (
         /* 1. UNIFIED DESKTOP SHELL (>= 768px) */
         <div className="flex min-h-screen bg-[var(--background)] text-[var(--foreground)] font-sans antialiased transition-colors duration-200">
           {renderDesktopSidebar()}
           <div className="flex-1 flex flex-col min-w-0">
             {renderDesktopTopBar()}
+            {localOnlyBanner}
             <main className="flex-1 max-w-7xl w-full mx-auto px-6 lg:px-8 py-8">
               {renderMainView(false)}
             </main>
@@ -514,6 +533,7 @@ export default function HomePage() {
         /* 2. UNIFIED MOBILE SHELL (< 768px) */
         <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] font-sans antialiased pb-safe-main transition-colors duration-200">
           {renderMobileHeader()}
+          {localOnlyBanner}
 
           <main className="p-3.5 space-y-4">
             {renderMainView(true)}

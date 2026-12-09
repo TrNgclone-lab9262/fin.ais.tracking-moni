@@ -17,7 +17,6 @@ import {
   Lock,
   PanelRightOpen,
   Redo2,
-  RefreshCw,
   Undo2,
 } from "lucide-react";
 import {
@@ -105,9 +104,6 @@ interface SkyOneScheduleTabProps {
   onSaveAndLockOverrides: (overrides: MortgagePeriodCashflowOverride[]) => void;
   onOpenConfirmPeriods: (periods: number[]) => void;
   onUndoPeriod: (period: number) => void;
-  canRestoreServerSeed?: boolean;
-  isRestoringSeed?: boolean;
-  onRestoreServerSeed?: () => Promise<void> | void;
   onOpenContractTab?: () => void;
 }
 
@@ -131,9 +127,6 @@ export function SkyOneScheduleTab({
   onSaveAndLockOverrides,
   onOpenConfirmPeriods,
   onUndoPeriod,
-  canRestoreServerSeed = false,
-  isRestoringSeed = false,
-  onRestoreServerSeed,
   onOpenContractTab,
 }: SkyOneScheduleTabProps) {
   const isCashflowLocked = contract.cashflowLocked !== false;
@@ -1247,7 +1240,7 @@ export function SkyOneScheduleTab({
         return (
           <span
             data-testid="installment-verified-badge"
-            title={row.verifiedSource || "Đối soát sao kê BIDV SmartBanking · TK ****2943"}
+            title={row.verifiedSource || "Đối soát sao kê ngân hàng"}
             className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap"
           >
             <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
@@ -2665,42 +2658,21 @@ export function SkyOneScheduleTab({
       </div>
       <div className="max-w-lg mx-auto space-y-1.5">
         <h3 className="text-sm sm:text-base font-extrabold text-[#172B4D] dark:text-slate-100">
-          Chưa nạp cơ sở dữ liệu Lịch trả nợ &amp; Dòng tiền SKYONE
+          Chưa thiết lập thông số Hợp đồng vay
         </h3>
         <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-          Dữ liệu các kỳ đã đóng và sao kê BIDV trước đây vẫn được lưu an toàn trên máy chủ
-          (chỉ ẩn khỏi khách vãng lai theo chuẩn bảo mật Zero-Exposure). Bạn có thể khôi phục lại
-          ngay toàn bộ lịch sử 15 kỳ &amp; dòng tiền 360 tháng vào Cloud Tổ ấm.
+          Khoản vay đang ở trạng thái khởi tạo trống. Hãy thiết lập giá trị tài sản, dư nợ và
+          lãi suất trong mục Hợp đồng để hệ thống tự động lập bảng dòng tiền chi tiết.
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-        {canRestoreServerSeed && onRestoreServerSeed ? (
-          <button
-            type="button"
-            disabled={isRestoringSeed}
-            onClick={() => void onRestoreServerSeed()}
-            data-testid="skyone-restore-seed-btn"
-            className="min-h-[42px] px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-xs cursor-pointer disabled:opacity-60"
-          >
-            <RefreshCw className={`w-4 h-4 ${isRestoringSeed ? "animate-spin" : ""}`} />
-            <span>
-              {isRestoringSeed
-                ? "Đang khôi phục 360 kỳ lên Cloud..."
-                : "Khôi phục Lịch sử & Dòng tiền SKYONE (360 kỳ)"}
-            </span>
-          </button>
-        ) : (
-          <span className="text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 px-3 py-2 rounded-lg">
-            Hãy nhờ Quản trị viên (Admin) bấm khôi phục dữ liệu từ máy chủ hoặc Family Hub.
-          </span>
-        )}
         {onOpenContractTab && (
           <button
             type="button"
             onClick={onOpenContractTab}
-            className="min-h-[42px] px-4 py-2 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-[#DCE4EE] dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[42px] px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <span>Thiết lập Hợp đồng thủ công</span>
+            <span>Thiết lập Hợp đồng ngay</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         )}

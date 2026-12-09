@@ -43,7 +43,6 @@ import {
   resolveProtectedAssetPath,
   resolveSupabaseServerConfig,
 } from './lib/serverSecurity';
-import { buildServerHouseholdBootstrapSeed } from './server/householdBootstrapData';
 
 import {
   GOLD_CACHE_TTL_MS,
@@ -364,9 +363,13 @@ async function startServer() {
     const supabaseOrigin = supabaseAuthConfig.configured && supabaseAuthConfig.url
       ? ` ${supabaseAuthConfig.url} ${supabaseAuthConfig.url.replace(/^https:/i, 'wss:')}`
       : '';
+    const scriptSrcDirective =
+      process.env.NODE_ENV === 'production'
+        ? "script-src 'self'"
+        : "script-src 'self' 'unsafe-inline'";
     res.setHeader(
       'Content-Security-Policy',
-      `default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob:${supabaseOrigin}; font-src 'self' https://fonts.gstatic.com data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline' 'unsafe-eval'; connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com${supabaseOrigin};`
+      `default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob:${supabaseOrigin}; font-src 'self' https://fonts.gstatic.com data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; ${scriptSrcDirective}; connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com${supabaseOrigin};`
     );
 
     if (req.path.startsWith('/api/')) {
@@ -614,48 +617,6 @@ async function startServer() {
           isAdmin: approval.isAdmin,
           accessStatus: approval.accessStatus,
           householdId: approval.householdId,
-        });
-      } catch (err) {
-        return next(err);
-      }
-    }
-  );
-
-  // Nạp dữ liệu gia đình thật từ máy chủ (chỉ Admin đã được phê duyệt mới được phép tải xuống)
-  app.get(
-    '/api/admin/bootstrap-family-seed',
-    createRateLimitMiddleware(lightApiLimiter, 'admin_seed'),
-    async (req, res, next) => {
-      try {
-        const decision = await evaluateAiRouteAccess(
-          req.headers,
-          supabaseAuthConfig,
-          verifySupabaseJwt,
-          checkSupabaseApproval
-        );
-        if (!decision.allowed) {
-          return res.status(decision.status || 401).json(
-            buildApiError(
-              decision.code || 'UNAUTHORIZED',
-              decision.message || 'Vui lòng đăng nhập và chờ Admin phê duyệt.',
-              { fallbackAvailable: false }
-            )
-          );
-        }
-        if (supabaseAuthConfig.configured && !decision.isAdmin) {
-          return res.status(403).json(
-            buildApiError(
-              'FORBIDDEN',
-              'Chỉ Quản trị viên hệ thống mới có quyền tải gói dữ liệu gia đình từ máy chủ.',
-              { fallbackAvailable: false }
-            )
-          );
-        }
-
-        res.setHeader('Cache-Control', 'no-store');
-        return res.json({
-          ok: true,
-          seed: buildServerHouseholdBootstrapSeed(),
         });
       } catch (err) {
         return next(err);

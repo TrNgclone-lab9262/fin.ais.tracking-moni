@@ -16,6 +16,7 @@ import {
 import { getScopedStorageKey } from "./storage";
 
 export const OUTBOX_STORAGE_KEY = "HOME_MONI_OUTBOX_V1";
+export const CURRENT_OUTBOX_SCHEMA_VERSION = 1;
 export const MAX_OUTBOX_RETRIES = 3;
 export const MAX_OUTBOX_ENTRIES = 500;
 
@@ -106,6 +107,7 @@ export interface OutboxEntry {
   mutation: CloudMutation;
   status: OutboxEntryStatus;
   retryCount: number;
+  schemaVersion?: number;
   lastError?: string;
   lastAttemptAt?: string;
 }
@@ -139,6 +141,10 @@ function normalizeOutboxEntry(raw: unknown): OutboxEntry | null {
     mutation: obj.mutation as CloudMutation,
     status,
     retryCount,
+    schemaVersion:
+      typeof obj.schemaVersion === "number" && Number.isFinite(obj.schemaVersion)
+        ? obj.schemaVersion
+        : undefined,
     lastError: typeof obj.lastError === "string" ? obj.lastError : undefined,
     lastAttemptAt: typeof obj.lastAttemptAt === "string" ? obj.lastAttemptAt : undefined,
   };
@@ -462,6 +468,7 @@ export function coalesceOutboxEntries(
       mutation,
       status: "PENDING",
       retryCount: 0,
+      schemaVersion: CURRENT_OUTBOX_SCHEMA_VERSION,
     },
   ];
 
@@ -545,6 +552,22 @@ export async function flushOutboxEntriesPure(
   for (const entry of entries) {
     if (entry.status === "FAILED") {
       remainingEntries.push(entry);
+      continue;
+    }
+
+    if (
+      entry.schemaVersion !== undefined &&
+      entry.schemaVersion !== CURRENT_OUTBOX_SCHEMA_VERSION
+    ) {
+      const versionErr = `Phiên bản dữ liệu ngoại tuyến (v${entry.schemaVersion}) không tương thích với bản hiện tại (v${CURRENT_OUTBOX_SCHEMA_VERSION}). Vui lòng sao lưu JSON và hủy mục này.`;
+      lastError = versionErr;
+      deadLettered += 1;
+      remainingEntries.push({
+        ...entry,
+        status: "FAILED",
+        lastError: versionErr,
+        lastAttemptAt: nowIso,
+      });
       continue;
     }
 

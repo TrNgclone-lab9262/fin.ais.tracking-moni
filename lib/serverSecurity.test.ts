@@ -191,11 +191,17 @@ test('createSupabaseApprovalChecker + evaluateAiRouteAccess fail closed for PEND
     'uid-rejected-1234': { access_status: 'REJECTED', is_system_admin: false, household_id: null },
     'uid-suspended-1234': { access_status: 'SUSPENDED', is_system_admin: false, household_id: 'hh_1' },
     'uid-approved-1234': { access_status: 'APPROVED', is_system_admin: false, household_id: 'hh_1' },
+    'uid-admin-1234': { access_status: 'PENDING', is_system_admin: false, household_id: null },
   };
 
+  let failAdminDb = false;
   const approvalChecker = createSupabaseApprovalChecker(cfg, {
+    ttlMs: 0,
     fetchImpl: (async (url) => {
       const urlStr = String(url);
+      if (failAdminDb && urlStr.includes('uid-admin-1234')) {
+        return new Response('server error', { status: 500 });
+      }
       const matchedId = Object.keys(statusByUser).find((id) => urlStr.includes(id));
       if (!matchedId) {
         return new Response('server error', { status: 500 });
@@ -246,7 +252,7 @@ test('createSupabaseApprovalChecker + evaluateAiRouteAccess fail closed for PEND
   assert.equal(approvedRes.allowed, true);
   assert.equal(approvedRes.householdId, 'hh_1');
 
-  // APP_ADMIN_EMAIL override succeeds even if DB query returns non-200
+  // APP_ADMIN_EMAIL override succeeds when DB returns a non-blocked profile row
   const adminRes = await evaluateAiRouteAccess(
     { authorization: 'Bearer aaa.bbb.admin' },
     cfg,
@@ -256,6 +262,18 @@ test('createSupabaseApprovalChecker + evaluateAiRouteAccess fail closed for PEND
   assert.equal(adminRes.allowed, true);
   assert.equal(adminRes.isAdmin, true);
   assert.equal(adminRes.accessStatus, 'APPROVED');
+
+  // Fail-Closed: even APP_ADMIN_EMAIL is denied when DB profile verification errors out
+  failAdminDb = true;
+  const adminDbErrorRes = await evaluateAiRouteAccess(
+    { authorization: 'Bearer aaa.bbb.admin' },
+    cfg,
+    verifier,
+    approvalChecker
+  );
+  assert.equal(adminDbErrorRes.allowed, false);
+  assert.equal(adminDbErrorRes.isAdmin, false);
+  assert.equal(adminDbErrorRes.status, 403);
 });
 
 test('isValidProtectedAssetFilename & resolveProtectedAssetPath allow only allowlisted files and block traversal', () => {

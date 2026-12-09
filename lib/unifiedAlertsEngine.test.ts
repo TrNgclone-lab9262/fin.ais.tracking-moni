@@ -113,7 +113,7 @@ test("buildUnifiedNotificationInbox deduplicates overlapping alerts and excludes
   const accounts: Account[] = [
     {
       id: "acc_husband_bidv_credit",
-      name: "BIDV JCB Anh Chuột",
+      name: "BIDV JCB Thành viên 1",
       type: "CREDIT_CARD",
       owner: "HUSBAND",
       initialBalance: 0,
@@ -171,7 +171,7 @@ test("buildUnifiedNotificationInbox deduplicates overlapping alerts and excludes
   const notifications: AppNotification[] = [
     {
       id: "info_husband_credit_cycle",
-      title: "Chu kỳ thẻ tín dụng Anh Chuột",
+      title: "Chu kỳ thẻ tín dụng Thành viên 1",
       message: "Sao kê ngày 20, hạn trả 06/12. Tỷ lệ dùng 4% (An toàn ≤ 30%).",
       type: "info",
       date: "2026-12-03",

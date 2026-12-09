@@ -17,6 +17,26 @@ import {
 } from "@/lib/themeTransition";
 import { JsonbCasConflictError } from "@/lib/jsonbCasSync";
 import {
+  createKeyedAsyncQueue,
+  getCloudMutationLaneKey,
+} from "@/lib/cloudMutationQueue";
+import {
+  AutoPostNotice,
+  QuickRecordUndoEntry,
+  NavTab,
+  PerspectiveMode,
+  AuthGateStage,
+  TransactionInput,
+  MonthlyTrendItem,
+  BudgetSummary,
+  CreditCardInfo,
+  FinanceContextType,
+  createEntityId,
+} from "@/context/financeContextTypes";
+import { useSkyOneDomain } from "@/context/useSkyOneDomain";
+import { useGoldDomain } from "@/context/useGoldDomain";
+import { useInteriorDomain } from "@/context/useInteriorDomain";
+import {
   Category,
   Account,
   Transaction,
@@ -35,50 +55,19 @@ import {
   AuthMemberId,
   MemberAuthConfig,
   MortgageContract,
-  MortgagePaidInstallmentRecord,
-  MortgagePrepayStrategy,
-  MortgageRateAdjustment,
   ThemeMode,
   SubAppId,
   FinanceTab,
   SkyOneRouteTab,
   GoldRouteTab,
   InteriorRouteTab,
-  SkyOneTransactionLink,
   SystemHubTabId,
   DataAdminCollectionKey,
   BudgetProgressItem,
-  MortgagePeriodCashflowOverride,
   QuickAuthViewId,
   SavingsChallenge,
-  GoldAlertRule,
-  GoldCategory,
-  GoldDcaPlan,
-  GoldLot,
-  GoldMacroContext,
   GoldPortfolioState,
-  GoldPriceQuote,
-  GoldSaleAllocationMode,
-  GoldSaleEvent,
-  GoldSalePurpose,
-  GoldStorageLocation,
-  HandoverChecklistItem,
-  HandoverChecklistStatus,
-  InteriorBoqPaymentRecord,
-  InteriorBoqPaymentStage,
-  InteriorCameraBookmark,
-  InteriorDesignScenario,
-  InteriorDoorMode,
-  InteriorExecutionPhase,
-  InteriorExtraBoqItem,
-  InteriorFloorPattern,
-  InteriorFurnitureItem,
-  InteriorLightingZones,
-  InteriorMepPoint,
-  InteriorProcurementStatus,
   InteriorStudioState,
-  InteriorStylePreset,
-  InteriorWallOverride,
 } from "@/types/finance";
 import {
   createEmptyAppState,
@@ -111,7 +100,6 @@ import {
   matchesPerspectiveMember,
   shiftMonthKey,
   CoupleSettlementResult,
-  CreditCardCycleStatus,
   UnifiedHouseholdNetWorth,
 } from "@/lib/financeEngine";
 import { restoreDefaultCategoriesList } from "@/lib/categoryUtils";
@@ -125,15 +113,11 @@ import {
   getMemberAuthConfig,
 } from "@/lib/authSecurity";
 import {
-  MAX_MORTGAGE_TERM_MONTHS,
   SkyOneReminderItem,
-  applyActualPaymentDateOverrides,
   createDefaultSkyOneLoan,
   evaluateSkyOneReminders,
   generateMortgageSchedule,
   getTodayIsoDate,
-  simulatePrepayment,
-  togglePinkBook5PctDisbursement,
 } from "@/lib/mortgageEngine";
 import {
   FloatingToastItem,
@@ -147,25 +131,10 @@ import {
   snoozeToastIdInSession,
 } from "@/lib/toastSnooze";
 import {
-  allocateBatchGoldSale,
-  allocateFifoGoldSale,
-  allocateSpecificLotSale,
-  allocateWacGoldSale,
   computeGoldPortfolioMetrics,
-  createDefaultGoldAlerts,
   createDefaultGoldPortfolio,
-  createGoldPriceSnapshot,
-  reconcileGoldPortfolioIntegrity,
-  revertGoldSaleAllocation,
-  upsertGoldPriceSnapshot,
 } from "@/lib/goldEngine";
-import {
-  DEFAULT_LIGHTING_ZONES,
-  createDefaultInteriorStudio,
-  createDefaultSkyOneA2MepPoints,
-  resolveFinishForStylePreset,
-} from "@/lib/interiorFloorplan";
-import { calculateFurnitureItemCostVnd } from "@/lib/interiorBoqEngine";
+import { createDefaultInteriorStudio } from "@/lib/interiorFloorplan";
 import { isSupabaseConfigured } from "@/lib/supabaseClient";
 import {
   supabaseService,
@@ -204,7 +173,6 @@ import {
 import {
   clearAllCustomGlbBuffers,
   configureGlbCloudHousehold,
-  deleteCustomGlbBuffer,
 } from "@/lib/interiorGlbVault";
 import {
   buildUnifiedEcosystemAlerts,
@@ -239,550 +207,15 @@ import {
   evaluateAutoPostCandidates,
 } from "@/lib/recurringAutomation";
 
-export interface AutoPostNotice {
-  monthKey: string;
-  postedNames: string[];
-  skippedNames: string[];
-  postedCount: number;
-  skippedCount: number;
-}
-
-export interface QuickRecordUndoEntry {
-  id: string;
-  kind: "RECURRING_RULE" | "MORTGAGE_INSTALLMENT";
-  label: string;
-  amount: number;
-  monthKey: string;
-  ruleId?: string;
-  transactionId?: string;
-  previousLastAppliedMonth?: string;
-  installmentPeriod?: number;
-  createdAt: number;
-}
-
-export type NavTab = FinanceTab;
-
-export type PerspectiveMode = "ALL" | "HUSBAND" | "WIFE";
-
-export type AuthGateStage =
-  | "LOADING"
-  | "UNAUTHENTICATED"
-  | "PENDING_APPROVAL"
-  | "REJECTED"
-  | "SUSPENDED"
-  | "NEEDS_HOUSEHOLD"
-  | "READY";
-
-export interface TransactionInput {
-  amount: number;
-  date: string;
-  type: TransactionType;
-  categoryId: string;
-  accountId: string;
-  toAccountId?: string;
-  memberId: FamilyMember;
-  scope: ExpenseScope;
-  note?: string;
-  tag?: "NORMAL" | "DEBT" | "INVESTMENT" | "RECURRING";
-}
-
-interface MonthlyTrendItem {
-  month: string;
-  label: string;
-  income: number;
-  expense: number;
-}
-
-interface BudgetSummary {
-  totalBudget: number;
-  totalSpent: number;
-  remaining: number;
-  daysRemaining: number;
-  dailyAllowance: number;
-  items: BudgetProgressItem[];
-}
-
-export type CreditCardInfo = CreditCardCycleStatus;
-
-interface FinanceContextType {
-  isLoaded: boolean;
-  activeApp: SubAppId;
-  activeTab: NavTab;
-  setActiveTab: (tab: NavTab) => void;
-  skyoneTab: SkyOneRouteTab;
-  setSkyoneTab: (tab: SkyOneRouteTab, highlightPeriod?: number | null) => void;
-  skyoneHighlightPeriod: number | null;
-  clearSkyoneHighlightPeriod: () => void;
-  goldTab: GoldRouteTab;
-  setGoldTab: (tab: GoldRouteTab) => void;
-  interiorTab: InteriorRouteTab;
-  setInteriorTab: (tab: InteriorRouteTab) => void;
-  switchSubApp: (
-    app: SubAppId,
-    options?: {
-      financeTab?: FinanceTab;
-      skyoneTab?: SkyOneRouteTab;
-      goldTab?: GoldRouteTab;
-      interiorTab?: InteriorRouteTab;
-      highlightPeriod?: number | null;
-      goldTargetAmount?: number | null;
-      interiorScenarioId?: string | null;
-      restoreLastTab?: boolean;
-    }
-  ) => void;
-  openAppLauncher: () => void;
-  getSkyOneLinkForTransaction: (txId: string) => SkyOneTransactionLink | undefined;
-  systemHubState: {
-    isOpen: boolean;
-    activeTab: SystemHubTabId;
-    targetCollection?: DataAdminCollectionKey;
-  };
-  openSystemHub: (
-    tab?: SystemHubTabId,
-    options?: { collection?: DataAdminCollectionKey }
-  ) => void;
-  closeSystemHub: () => void;
-  setSystemHubTab: (
-    tab: SystemHubTabId,
-    options?: { collection?: DataAdminCollectionKey }
-  ) => void;
-
-  // Trạng thái Cloud Database, Phê duyệt RBAC, Tổ ấm & Realtime
-  isSupabaseEnvReady: boolean;
-  authGateStage: AuthGateStage;
-  cloudUser: CloudUser | null;
-  cloudProfile: CloudProfile | null;
-  household: HouseholdInfo | null;
-  accessRequests: AdminAccessRequestRow[];
-  isCloudConnected: boolean;
-  isSyncing: boolean;
-  lastSyncedAt: Date | null;
-  pendingOutboxCount: number;
-  failedOutboxCount: number;
-  outboxEntries: OutboxEntry[];
-  lastConflictNotice: string | null;
-  dismissConflictNotice: () => void;
-  retryOutboxEntry: (key: string) => Promise<void>;
-  retryAllFailedOutbox: () => Promise<void>;
-  discardOutboxEntry: (key: string) => void;
-  cloudError: string | null;
-  clearCloudError: () => void;
-  syncWithCloud: () => Promise<void>;
-  refreshAccessProfile: () => Promise<void>;
-  refreshAccessRequests: () => Promise<void>;
-  approveUserAccess: (targetUserId: string) => Promise<boolean>;
-  rejectOrSuspendUserAccess: (
-    targetUserId: string,
-    status: Extract<AccessStatus, "REJECTED" | "SUSPENDED">
-  ) => Promise<boolean>;
-  bootstrapFamilyDataToCloud: () => Promise<boolean>;
-  restoreSkyOneFromServerSeed: () => Promise<{ ok: boolean; error?: string }>;
-  signInCloud: (email: string, password: string) => Promise<boolean>;
-  signUpCloud: (
-    email: string,
-    password: string,
-    profileMeta?: { displayName?: string; memberSlot?: AuthMemberId }
-  ) => Promise<{ ok: boolean; needsEmailConfirm?: boolean; alreadyRegistered?: boolean }>;
-  resendSignupConfirmationCloud: (email: string) => Promise<boolean>;
-  updateCloudProfile: (patch: {
-    displayName?: string;
-    memberSlot?: AuthMemberId;
-  }) => Promise<boolean>;
-  sendMagicLinkCloud: (email: string) => Promise<boolean>;
-  isPasswordRecoveryMode: boolean;
-  requestPasswordResetCloud: (email: string) => Promise<boolean>;
-  completePasswordRecoveryCloud: (newPassword: string) => Promise<boolean>;
-  cancelPasswordRecoveryCloud: () => Promise<void>;
-  signOutCloud: (options?: { purgeLocalDeviceCache?: boolean }) => Promise<void>;
-  createCloudHousehold: (name: string, memberSlot: AuthMemberId) => Promise<boolean>;
-  joinCloudHousehold: (inviteCode: string, memberSlot: AuthMemberId) => Promise<boolean>;
-  rotateHouseholdInviteCode: () => Promise<string | null>;
-  leaveCloudHousehold: () => Promise<boolean>;
-  pushLocalStateToCloud: () => Promise<boolean>;
-
-  // Góc nhìn thành viên (Cả nhà / Chồng / Vợ)
-  activePerspective: PerspectiveMode;
-  setActivePerspective: (mode: PerspectiveMode) => void;
-
-  // Chế độ sáng/tối & Riêng tư, /login & Khóa bảo mật đa thành viên
-  themeMode: ThemeMode;
-  setThemeMode: (mode: ThemeMode, event?: ThemeTransitionTriggerEvent) => void;
-  toggleThemeMode: (event?: ThemeTransitionTriggerEvent) => void;
-  isPrivacyMode: boolean;
-  togglePrivacyMode: () => void;
-  isAppLocked: boolean;
-  hasPasscodeProtection: boolean;
-  hasAuthCredential: boolean;
-  unlockedProtectedViews: QuickAuthViewId[];
-  isViewProtectedByQuickAuth: (view: QuickAuthViewId) => boolean;
-  isViewUnlockedInSession: (view: QuickAuthViewId) => boolean;
-  unlockProtectedView: (view: QuickAuthViewId) => void;
-  toggleQuickAuthView: (view: QuickAuthViewId, enabled: boolean) => void;
-  verifyMemberPasscode: (member: AuthMemberId, code: string) => Promise<boolean>;
-  unlockWithPasscode: (member: AuthMemberId, code: string) => Promise<boolean>;
-  unlockWithBiometricSuccess: (member: AuthMemberId, switchPerspective?: boolean) => void;
-  setMemberPasscode: (
-    member: AuthMemberId,
-    newCode: string,
-    options?: { enableEntryLock?: boolean }
-  ) => Promise<void>;
-  clearMemberPasscode: (member: AuthMemberId) => void;
-  updateMemberAuthConfig: (member: AuthMemberId, patch: Partial<MemberAuthConfig>) => void;
-  lockApp: () => void;
-  bypassLockForFirstSetup: (member: AuthMemberId) => void;
-
-  categories: Category[];
-  accounts: Account[];
-  transactions: Transaction[];
-  budgets: CategoryBudget[];
-  goals: SavingsGoal[];
-  debts: DebtItem[];
-  investments: InvestmentItem[];
-  recurringRules: RecurringRule[];
-  savingsChallenges: SavingsChallenge[];
-  settings: AppSettings;
-  notifications: AppNotification[];
-  unifiedDueReminders: UnifiedDueReminder[];
-  skyoneReminders: SkyOneReminderItem[];
-  floatingToastItems: FloatingToastItem[];
-  snoozedToastIds: string[];
-  snoozeFloatingToast: (toastId: string) => void;
-  restoreSnoozedToasts: () => void;
-  quickRecordUndo: QuickRecordUndoEntry | null;
-  quickApplyRecurringNotification: (ruleId: string, monthKey?: string) => Transaction | null;
-  quickPayInstallmentNotification: (period: number) => boolean;
-  undoLastQuickRecord: () => boolean;
-  dismissQuickRecordUndo: () => void;
-  repayingCreditCardInfo: CreditCardInfo | null;
-  openCreditCardRepayment: (accountId: string) => void;
-  closeCreditCardRepayment: () => void;
-
-  // Browser Notifications (>80% hạn mức ngân sách tháng)
-  browserNotifStatus: BrowserNotificationStatus;
-  browserNotifEnabled: boolean;
-  enableBrowserNotifications: () => Promise<boolean>;
-  disableBrowserNotifications: () => void;
-
-  // Bộ lọc
-  selectedMonth: string;
-  selectedCategory: string;
-  selectedType: "ALL" | TransactionType;
-  selectedAccount: string;
-  searchQuery: string;
-
-  setSelectedMonth: (month: string) => void;
-  setSelectedCategory: (catId: string) => void;
-  setSelectedType: (type: "ALL" | TransactionType) => void;
-  setSelectedAccount: (accId: string) => void;
-  setSearchQuery: (query: string) => void;
-
-  // CRUD Danh mục
-  addCategory: (cat: Omit<Category, "id">) => Category;
-  updateCategory: (id: string, cat: Partial<Category>) => void;
-  deleteCategory: (id: string) => { ok: boolean; error?: string };
-  toggleCategoryVisibility: (id: string) => void;
-  restoreDefaultCategories: () => number;
-
-  // CRUD Giao dịch
-  addTransaction: (data: TransactionInput) => Transaction;
-  addTransactionsBatch: (items: TransactionInput[]) => Transaction[];
-  updateTransaction: (id: string, data: Partial<TransactionInput>) => void;
-  updateTransactionsBatch: (
-    ids: string[],
-    patch: Partial<Pick<Transaction, "categoryId" | "memberId" | "scope">>
-  ) => number;
-  deleteTransaction: (id: string) => void;
-  deleteTransactionsBatch: (ids: string[]) => void;
-
-  // Quản lý Tài khoản (Ví)
-  addAccount: (acc: Omit<Account, "id" | "currentBalance">) => void;
-  updateAccount: (id: string, acc: Partial<Account>) => void;
-  deleteAccount: (id: string) => { ok: boolean; error?: string };
-
-  // Quản lý Ngân sách & Mục tiêu
-  setCategoryBudget: (categoryId: string, limitAmount: number, month?: string) => void;
-  deleteBudget: (categoryId: string, month?: string) => void;
-  copyBudgetsFromMonth: (fromMonth: string, toMonth: string) => number;
-  addGoal: (goal: Omit<SavingsGoal, "id" | "isCompleted">) => void;
-  updateGoal: (id: string, goal: Partial<SavingsGoal>) => void;
-  deleteGoal: (id: string) => void;
-  depositGoal: (id: string, amount: number, sourceAccountId?: string) => void;
-  addSavingsChallenge: (
-    challenge: Omit<SavingsChallenge, "id" | "createdAt">
-  ) => SavingsChallenge;
-  updateSavingsChallenge: (id: string, patch: Partial<SavingsChallenge>) => void;
-  deleteSavingsChallenge: (id: string) => void;
-  contributeSavingsChallenge: (id: string, deltaAmount: number) => void;
-
-  // Quản lý Nợ & Đầu tư
-  addDebt: (debt: Omit<DebtItem, "id">) => void;
-  updateDebt: (id: string, debt: Partial<DebtItem>) => void;
-  payDebt: (id: string, amount: number, sourceAccountId?: string) => void;
-  deleteDebt: (id: string) => void;
-
-  addInvestment: (inv: Omit<InvestmentItem, "id">) => void;
-  updateInvestment: (id: string, inv: Partial<InvestmentItem>) => void;
-  deleteInvestment: (id: string) => void;
-
-  // Quản lý Giao dịch Định kỳ & Tự động ghi sổ
-  addRecurringRule: (rule: Omit<RecurringRule, "id">) => void;
-  updateRecurringRule: (id: string, rule: Partial<RecurringRule>) => void;
-  deleteRecurringRule: (id: string) => void;
-  applyRecurringRule: (id: string, targetMonth?: string) => Transaction | null;
-  applyAllPendingRecurringRules: (targetMonth?: string) => number;
-  autoPostNotice: AutoPostNotice | null;
-  dismissAutoPostNotice: () => void;
-  runAutoPostForDueRules: () => { postedCount: number; skippedCount: number };
-  recurringHistorySuggestions: RecurringHistorySuggestion[];
-  acceptRecurringSuggestion: (
-    suggestion: RecurringHistorySuggestion,
-    options?: { autoPost?: boolean }
-  ) => RecurringRule;
-  dismissRecurringSuggestion: (signature: string) => void;
-
-  // Quản lý Vay căn hộ Phú Đông SKYONE
-  skyoneLoan: MortgageContract;
-  skyoneAutoSyncedNotice: string | null;
-  dismissSkyoneAutoSyncedNotice: () => void;
-  updateSkyOneContract: (patch: Partial<MortgageContract>) => void;
-  confirmSkyOnePeriods: (
-    periods: number[],
-    options?: { linkAccountId?: string; paidAt?: string; note?: string }
-  ) => number;
-  undoSkyOnePeriod: (period: number) => void;
-  addSkyOnePrepayment: (input: {
-    amount: number;
-    afterPeriod?: number;
-    strategy: MortgagePrepayStrategy;
-    date: string;
-    note?: string;
-    linkAccountId?: string;
-  }) => void;
-  deleteSkyOnePrepayment: (id: string) => void;
-  addSkyOneRateAdjustment: (adj: Omit<MortgageRateAdjustment, "id">) => void;
-  deleteSkyOneRateAdjustment: (id: string) => void;
-  setSkyOneCashflowLocked: (locked: boolean) => void;
-  saveAndLockSkyOneCashflow: (input: {
-    contractPatch?: Partial<MortgageContract>;
-    periodOverrides: MortgagePeriodCashflowOverride[];
-  }) => void;
-  toggleSkyOnePinkBook5Pct: (enabled?: boolean) => void;
-  resetSkyOneLoan: () => void;
-
-  // Quản lý Kho Tích Sản Vàng (GOLD Sub-App)
-  goldPortfolio: GoldPortfolioState;
-  addGoldLot: (
-    lot: Omit<GoldLot, "id" | "remainingChi" | "status" | "createdAt" | "updatedAt">,
-    options?: { linkAccountId?: string }
-  ) => GoldLot;
-  updateGoldLot: (id: string, patch: Partial<GoldLot>) => void;
-  deleteGoldLot: (id: string) => void;
-  bulkUpdateGoldLots: (
-    ids: string[],
-    patch: Partial<Pick<GoldLot, "storageLocation">>
-  ) => number;
-  bulkDeleteGoldLots: (ids: string[]) => number;
-  recordGoldSale: (input: {
-    saleDate: string;
-    category: GoldCategory;
-    quantityChi: number;
-    unitSellPricePerChi: number;
-    mode: GoldSaleAllocationMode;
-    specificLotId?: string;
-    purpose: GoldSalePurpose;
-    note?: string;
-    linkAccountId?: string;
-  }) => { ok: boolean; saleEvent?: GoldSaleEvent; error?: string };
-  recordBatchGoldSale: (input: {
-    saleDate: string;
-    steps: Array<{
-      lotId: string;
-      category: GoldCategory;
-      sellChi: number;
-      unitSellPricePerChi: number;
-    }>;
-    purpose: GoldSalePurpose;
-    note?: string;
-    linkAccountId?: string;
-  }) => { ok: boolean; saleEvents?: GoldSaleEvent[]; error?: string };
-  undoGoldSale: (
-    saleId: string,
-    options?: { deleteLinkedFinanceTx?: boolean }
-  ) => { ok: boolean; error?: string };
-  updateGoldPriceQuote: (
-    category: GoldCategory,
-    patch: Partial<Pick<GoldPriceQuote, "brandLabel" | "buyPricePerChi" | "sellPricePerChi" | "source">>
-  ) => void;
-  updateGoldMacro: (patch: Partial<Pick<GoldMacroContext, "worldXauUsdPerOz" | "usdVndRate">>) => void;
-  updateGoldDcaPlan: (patch: Partial<GoldDcaPlan>) => void;
-  toggleGoldIncludeInNetWorth: (include: boolean) => void;
-  addGoldAlertRule: (rule: Omit<GoldAlertRule, "id" | "createdAt">) => void;
-  toggleGoldAlertRule: (id: string) => void;
-  deleteGoldAlertRule: (id: string) => void;
-  goldSimulatorPresetTarget: { amountVnd: number; label: string } | null;
-  setGoldSimulatorPresetTarget: (preset: { amountVnd: number; label: string } | null) => void;
-  fetchReferenceGoldPrices: (
-    force?: boolean,
-    calibration?: {
-      nhanPremiumPct?: number;
-      sjcPremiumPct?: number;
-      nhanSpreadVnd?: number;
-      sjcSpreadVnd?: number;
-    }
-  ) => Promise<{ ok: boolean; mode?: string; note?: string; error?: string }>;
-  reconcileGoldPortfolio: () => {
-    fixedLotIds: string[];
-    repairedQuoteCategories: GoldCategory[];
-    remainingIssuesCount: number;
-  };
-  resetGoldPortfolio: () => void;
-
-  // Quản lý Thiết kế Nội thất 3D & Dự toán BOQ (INTERIOR Sub-App)
-  interiorStudio: InteriorStudioState;
-  setActiveInteriorScenario: (scenarioId: string) => void;
-  updateInteriorScenarioMeta: (
-    scenarioId: string,
-    patch: Partial<
-      Pick<
-        InteriorDesignScenario,
-        "name" | "shortLabel" | "description" | "stylePreset" | "targetBudgetMinVnd" | "targetBudgetMaxVnd" | "contingencyPercent" | "lastCameraView"
-      >
-    >,
-    options?: { skipUndoHistory?: boolean }
-  ) => void;
-  duplicateInteriorScenario: (sourceScenarioId: string, newName?: string) => InteriorDesignScenario | null;
-  deleteInteriorScenario: (scenarioId: string) => boolean;
-  toggleInteriorScenarioBaselineLock: (scenarioId: string) => void;
-  addInteriorCameraBookmark: (
-    scenarioId: string,
-    bookmark: Omit<InteriorCameraBookmark, "id" | "createdAt">
-  ) => InteriorCameraBookmark | null;
-  deleteInteriorCameraBookmark: (scenarioId: string, bookmarkId: string) => void;
-  addInteriorFurnitureItem: (item: Omit<InteriorFurnitureItem, "id">) => InteriorFurnitureItem;
-  updateInteriorFurnitureItem: (
-    id: string,
-    patch: Partial<InteriorFurnitureItem>,
-    options?: { skipUndoHistory?: boolean }
-  ) => void;
-  relinkCustomGlbItem: (itemId: string, customGlbId: string, customGlbName: string) => void;
-  deleteInteriorFurnitureItem: (id: string) => void;
-  addInteriorExtraBoqItem: (item: Omit<InteriorExtraBoqItem, "id">) => InteriorExtraBoqItem;
-  addInteriorExtraBoqItemsBatch: (
-    items: Omit<InteriorExtraBoqItem, "id">[]
-  ) => InteriorExtraBoqItem[];
-  updateInteriorExtraBoqItem: (id: string, patch: Partial<InteriorExtraBoqItem>) => void;
-  deleteInteriorExtraBoqItem: (id: string) => void;
-  showAllHiddenInteriorItems: () => void;
-  updateBoqItemStatus: (
-    origin: "3D_ITEM" | "EXTRA_LINE",
-    id: string,
-    status: InteriorProcurementStatus
-  ) => void;
-  bulkUpdateBoqItems: (
-    items: Array<{ origin: "3D_ITEM" | "EXTRA_LINE"; id: string }>,
-    patch: {
-      procurementStatus?: InteriorProcurementStatus;
-      executionPhase?: InteriorExecutionPhase;
-    }
-  ) => number;
-  bulkDeleteExtraBoqItems: (ids: string[]) => number;
-  recordBoqPaymentToFinance: (input: {
-    origin: "3D_ITEM" | "EXTRA_LINE";
-    itemId: string;
-    itemName: string;
-    amountVnd: number;
-    accountId: string;
-    memberId: FamilyMember;
-    date: string;
-    stage?: InteriorBoqPaymentStage;
-    statusAfter?: "DEPOSITED" | "INSTALLED";
-    note?: string;
-  }) => Transaction;
-  deleteBoqPaymentRecord: (
-    origin: "3D_ITEM" | "EXTRA_LINE",
-    itemId: string,
-    paymentId: string,
-    options?: { deleteLinkedFinanceTx?: boolean }
-  ) => { ok: boolean };
-  applyInteriorStylePaletteToAllFurniture: (
-    scenarioId: string,
-    preset: InteriorStylePreset
-  ) => void;
-  addInteriorMepPoint: (point: Omit<InteriorMepPoint, "id">) => InteriorMepPoint;
-  updateInteriorMepPoint: (
-    id: string,
-    patch: Partial<InteriorMepPoint>,
-    options?: { skipUndoHistory?: boolean }
-  ) => void;
-  deleteInteriorMepPoint: (id: string) => void;
-  resetInteriorMepPoints: () => void;
-  updateInteriorWallOverride: (wallId: string, patch: Partial<InteriorWallOverride>) => void;
-  updateInteriorDoorOverride: (openingId: string, mode: InteriorDoorMode) => void;
-  updateInteriorFloorPattern: (roomId: string, pattern: InteriorFloorPattern) => void;
-  updateInteriorLightingZones: (patch: Partial<InteriorLightingZones>) => void;
-  updateInteriorCurtainOpenRatio: (ratio: number) => void;
-  commitInteriorUndoSnapshot: (snapshot: InteriorStudioState) => void;
-  toggleHandoverChecklistItem: (id: string) => void;
-  updateHandoverChecklistStatus: (id: string, status: HandoverChecklistStatus) => void;
-  updateHandoverChecklistNote: (id: string, note: string) => void;
-  updateHandoverChecklistPhoto: (id: string, localPhotoKey: string | undefined) => void;
-  addHandoverChecklistItem: (input: {
-    zoneCode: string;
-    zoneName: string;
-    title: string;
-    specDetail: string;
-    status?: HandoverChecklistStatus;
-    note?: string;
-  }) => HandoverChecklistItem;
-  deleteHandoverChecklistItem: (id: string) => void;
-  undoInteriorChange: () => void;
-  redoInteriorChange: () => void;
-  canUndoInterior: boolean;
-  canRedoInterior: boolean;
-  updateInteriorTargetHandoverDate: (targetHandoverDate: string) => void;
-  resetInteriorStudio: () => void;
-
-  // Cài đặt & Sao lưu
-  updateSettings: (settings: Partial<AppSettings>) => void;
-  markNotificationRead: (id: string, secondaryId?: string) => void;
-  resetToMockData: () => void;
-  exportBackup: () => void;
-  exportCsvReport: () => void;
-  importBackup: (file: File) => Promise<{ success: boolean; error?: string }>;
-  getSyncBundleJson: () => string;
-  previewSyncBundle: (rawText: string) => {
-    success: boolean;
-    preview?: MergeDiffPreview;
-    parsedState?: StoredAppStateV3;
-    error?: string;
-  };
-  importSyncBundle: (
-    incoming: StoredAppStateV3,
-    options: MergeOptions
-  ) => { success: boolean; diff: MergeDiffPreview };
-
-  // Dữ liệu tính toán & Helpers
-  availableMonths: string[];
-  summary: FinancialSummary;
-  budgetSummary: BudgetSummary;
-  todaySpentInfo: { amount: number; referenceDate: string; isCurrentDay: boolean };
-  coupleSettlement: CoupleSettlementResult;
-  filteredTransactions: Transaction[];
-  categoryExpenseStats: CategoryExpenseStat[];
-  monthlyTrendData: MonthlyTrendItem[];
-  getCategoryById: (id: string) => Category | undefined;
-  getAccountById: (id: string) => Account | undefined;
-
-  // Thông tin 2 thẻ BIDV Credit
-  husbandCreditCard: CreditCardInfo | null;
-  wifeCreditCard: CreditCardInfo | null;
-
-  // Hệ sinh thái hợp nhất 4 Sub-App (Wave 4)
-  unifiedNetWorth: UnifiedHouseholdNetWorth;
-  unifiedEcosystemAlerts: UnifiedEcosystemAlert[];
-  unifiedInbox: UnifiedInboxSummary;
-  navigateToEcosystemAlert: (alert: UnifiedEcosystemAlert) => void;
-}
+export type {
+  AutoPostNotice,
+  QuickRecordUndoEntry,
+  NavTab,
+  PerspectiveMode,
+  AuthGateStage,
+  TransactionInput,
+  CreditCardInfo,
+};
 
 const FinanceContext = createContext<FinanceContextType | undefined>(undefined);
 
@@ -790,14 +223,6 @@ function createTxId(): string {
   const datePart = new Date().toISOString().slice(2, 10).replace(/-/g, "");
   const randPart = Math.floor(100000 + Math.random() * 900000);
   return `TX${datePart}${randPart}`;
-}
-
-function createEntityId(prefix: string): string {
-  const rand =
-    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-      ? crypto.randomUUID().slice(0, 8)
-      : Math.random().toString(36).slice(2, 8);
-  return `${prefix}_${Date.now()}_${rand}`;
 }
 
 function getDefaultDataAdminCollectionForApp(app: SubAppId): DataAdminCollectionKey {
@@ -858,6 +283,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const authGateStage = useMemo<AuthGateStage>(() => {
     if (!isLoaded || !authInitialized) return "LOADING";
+    if (!isSupabaseConfigured) return "LOCAL_ONLY_MODE";
     if (!cloudUser) return "UNAUTHENTICATED";
     if (!accessProfileLoaded || !cloudProfile) return "LOADING";
     if (cloudProfile.accessStatus === "REJECTED") return "REJECTED";
@@ -866,6 +292,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     if (!household) return "NEEDS_HOUSEHOLD";
     return "READY";
   }, [isLoaded, authInitialized, cloudUser, accessProfileLoaded, cloudProfile, household]);
+
+  const isWorkspaceAccessible =
+    authGateStage === "READY" || authGateStage === "LOCAL_ONLY_MODE";
 
   const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -947,6 +376,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, [activeUserKey, loginSessionId]);
 
   const householdRef = useRef<HouseholdInfo | null>(null);
+  const cloudMutationQueueRef = useRef(createKeyedAsyncQueue());
   const ignoreRealtimeTableUntilRef = useRef<Map<string, number>>(new Map());
   const syncDebounceRef = useRef<number | null>(null);
   const pendingRealtimeTablesRef = useRef<Set<string>>(new Set());
@@ -1326,13 +756,13 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
       suppressRealtimeTables(getTablesForCloudMutation(mutation), 2500);
 
-      void supabaseService
-        .executeMutation(hh.id, mutation)
-        .then((res) => {
+      const laneKey = getCloudMutationLaneKey(mutation);
+      void cloudMutationQueueRef.current.enqueue(laneKey, async () => {
+        try {
+          const res = await supabaseService.executeMutation(hh.id, mutation);
           applyMutationConflictResult(res);
           setLastSyncedAt(new Date());
-        })
-        .catch((err: unknown) => {
+        } catch (err: unknown) {
           let mutationToQueue: CloudMutation = mutation;
           if (err instanceof JsonbCasConflictError) {
             if (mutation.type === "UPSERT_SKYONE_LOAN") {
@@ -1355,7 +785,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           }
           const next = enqueueOutboxMutation(mutationToQueue);
           syncOutboxState(next);
-        });
+        }
+      });
     },
     [
       syncOutboxState,
@@ -1641,192 +1072,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     },
     [refreshAccessRequests]
   );
-
-  const bootstrapFamilyDataToCloud = useCallback(async (): Promise<boolean> => {
-    const hh = householdRef.current;
-    if (!isSupabaseConfigured || !hh || !cloudUser) {
-      setCloudError("Cần đăng nhập và tham gia Tổ ấm trước khi nạp dữ liệu gia đình.");
-      return false;
-    }
-    setIsSyncing(true);
-    setCloudError(null);
-    try {
-      const response = await fetchWithCloudAuth("/api/admin/bootstrap-family-seed", {
-        method: "GET",
-      });
-      if (!response.ok) {
-        const errBody = await response.json().catch(() => ({}));
-        throw new Error(
-          errBody?.error || "Chỉ Quản trị viên đã được phê duyệt mới có quyền nạp dữ liệu chuẩn."
-        );
-      }
-      const payload = (await response.json()) as {
-        seed?: Partial<StoredAppStateV3> & { settings?: Partial<AppSettings> };
-        data?: Partial<StoredAppStateV3> & { settings?: Partial<AppSettings> };
-      };
-      const seed = payload?.seed ?? payload?.data;
-      if (!seed) {
-        throw new Error("Không nhận được dữ liệu khởi tạo từ máy chủ.");
-      }
-
-      const currentSnapshot = stateSnapshotRef.current;
-      const mergedCategories =
-        seed.categories && seed.categories.length > 0
-          ? seed.categories
-          : currentSnapshot.categories;
-      const seedAccounts = seed.accounts || [];
-      const seedAccountIds = new Set(seedAccounts.map((a) => a.id));
-      const mergedRawAccounts = [
-        ...seedAccounts,
-        ...currentSnapshot.accounts.filter((a) => !seedAccountIds.has(a.id)),
-      ];
-      const mergedTransactions =
-        seed.transactions && seed.transactions.length > 0
-          ? seed.transactions
-          : currentSnapshot.transactions;
-      const mergedBudgets =
-        seed.budgets && seed.budgets.length > 0 ? seed.budgets : currentSnapshot.budgets;
-      const mergedGoals =
-        seed.goals && seed.goals.length > 0 ? seed.goals : currentSnapshot.goals;
-      const mergedDebts =
-        seed.debts && seed.debts.length > 0 ? seed.debts : currentSnapshot.debts;
-      const mergedInvestments =
-        seed.investments && seed.investments.length > 0
-          ? seed.investments
-          : currentSnapshot.investments;
-      const mergedRecurringRules =
-        seed.recurringRules && seed.recurringRules.length > 0
-          ? seed.recurringRules
-          : currentSnapshot.recurringRules;
-      const mergedChallenges =
-        seed.savingsChallenges && seed.savingsChallenges.length > 0
-          ? seed.savingsChallenges
-          : currentSnapshot.savingsChallenges || [];
-      const mergedSettings: AppSettings = {
-        ...DEFAULT_SETTINGS,
-        ...currentSnapshot.settings,
-        ...(seed.settings || {}),
-      };
-      const normalizedAccounts = recalculateAccountBalances(
-        mergedRawAccounts,
-        mergedTransactions
-      );
-      const nextState: StoredAppStateV3 = {
-        categories: mergedCategories,
-        accounts: normalizedAccounts,
-        transactions: mergedTransactions,
-        budgets: mergedBudgets,
-        goals: mergedGoals,
-        debts: mergedDebts,
-        investments: mergedInvestments,
-        recurringRules: mergedRecurringRules,
-        savingsChallenges: mergedChallenges,
-        settings: mergedSettings,
-        skyoneLoan: seed.skyoneLoan || currentSnapshot.skyoneLoan,
-        goldPortfolio: seed.goldPortfolio || currentSnapshot.goldPortfolio,
-        interiorStudio: seed.interiorStudio || currentSnapshot.interiorStudio,
-      };
-
-      setActiveStorageScope({ userId: cloudUser.id, householdId: hh.id });
-      stateSnapshotRef.current = nextState;
-      interiorUndoStackRef.current = [];
-      interiorRedoStackRef.current = [];
-      setCategories(nextState.categories);
-      setAccounts(nextState.accounts);
-      setTransactions(nextState.transactions);
-      setBudgets(nextState.budgets);
-      setGoals(nextState.goals);
-      setDebts(nextState.debts);
-      setInvestments(nextState.investments);
-      setRecurringRules(nextState.recurringRules);
-      setSavingsChallenges(nextState.savingsChallenges || []);
-      setSettings(nextState.settings);
-      setSkyoneLoan(nextState.skyoneLoan);
-      setGoldPortfolio(nextState.goldPortfolio);
-      setInteriorStudio(nextState.interiorStudio);
-      setInteriorUndoStack([]);
-      setInteriorRedoStack([]);
-      saveStoredDataV3(nextState);
-
-      suppressRealtimeTables(ALL_DATA_REALTIME_TABLES, 3000);
-      await supabaseService.pushFullState(hh.id, nextState);
-      clearOutboxQueue();
-      setOutboxEntries([]);
-      setPendingOutboxCount(0);
-      setLastSyncedAt(new Date());
-      return true;
-    } catch (err) {
-      setCloudError(err instanceof Error ? err.message : "Lỗi nạp dữ liệu gia đình từ máy chủ.");
-      return false;
-    } finally {
-      setIsSyncing(false);
-    }
-  }, [cloudUser, ALL_DATA_REALTIME_TABLES, suppressRealtimeTables]);
-
-  const restoreSkyOneFromServerSeed = useCallback(async (): Promise<{
-    ok: boolean;
-    error?: string;
-  }> => {
-    setIsSyncing(true);
-    setCloudError(null);
-    try {
-      const response = await fetchWithCloudAuth("/api/admin/bootstrap-family-seed", {
-        method: "GET",
-      });
-      if (!response.ok) {
-        const errBody = await response.json().catch(() => ({}));
-        const msg =
-          errBody?.error ||
-          "Chỉ Quản trị viên đã được phê duyệt mới có quyền khôi phục lịch sử SKYONE từ máy chủ.";
-        setCloudError(msg);
-        return { ok: false, error: msg };
-      }
-      const payload = (await response.json()) as {
-        seed?: Partial<StoredAppStateV3>;
-        data?: Partial<StoredAppStateV3>;
-      };
-      const seed = payload?.seed ?? payload?.data;
-      if (!seed?.skyoneLoan) {
-        const msg = "Không tìm thấy dữ liệu hợp đồng SKYONE trên máy chủ.";
-        setCloudError(msg);
-        return { ok: false, error: msg };
-      }
-
-      const nextContract: MortgageContract = {
-        ...seed.skyoneLoan,
-        updatedAt: new Date().toISOString(),
-      };
-      const nextState: StoredAppStateV3 = {
-        ...stateSnapshotRef.current,
-        skyoneLoan: nextContract,
-      };
-      stateSnapshotRef.current = nextState;
-      setSkyoneLoan(nextContract);
-      if (cloudUser?.id) {
-        setActiveStorageScope({
-          userId: cloudUser.id,
-          householdId: householdRef.current?.id ?? null,
-        });
-      }
-      saveStoredDataV3(nextState);
-
-      const hh = householdRef.current;
-      if (isSupabaseConfigured && hh) {
-        suppressRealtimeTables(["skyone_loans"], 3000);
-        queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: nextContract });
-        await flushOutboxQueue(hh.id);
-        setLastSyncedAt(new Date());
-      }
-      return { ok: true };
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Lỗi khôi phục lịch sử khoản vay từ máy chủ.";
-      setCloudError(msg);
-      return { ok: false, error: msg };
-    } finally {
-      setIsSyncing(false);
-    }
-  }, [cloudUser?.id, flushOutboxQueue, queueCloudMutation, suppressRealtimeTables]);
 
   const signOutCloud = useCallback(
     async (options?: { purgeLocalDeviceCache?: boolean }) => {
@@ -2137,9 +1382,66 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Khởi tạo phiên Supabase Auth & theo dõi trạng thái đăng nhập
+  // Khởi tạo phiên Supabase Auth hoặc nạp dữ liệu Cục bộ (LOCAL_ONLY_MODE) nếu chưa cấu hình Supabase
   useEffect(() => {
     if (!isSupabaseConfigured) {
+      setActiveStorageScope({ userId: "local_device", householdId: "local_household" });
+      const localData = loadStoredDataV3();
+      const recalcLocalAccounts = recalculateAccountBalances(
+        localData.accounts,
+        localData.transactions
+      );
+      const nextLocalSnap: StoredAppStateV3 = {
+        ...localData,
+        accounts: recalcLocalAccounts,
+        recurringRules: localData.recurringRules || [],
+        savingsChallenges: localData.savingsChallenges || [],
+        goldPortfolio: localData.goldPortfolio || createDefaultGoldPortfolio(),
+        interiorStudio: localData.interiorStudio || createDefaultInteriorStudio(),
+      };
+      stateSnapshotRef.current = nextLocalSnap;
+      setCategories(nextLocalSnap.categories);
+      setTransactions(nextLocalSnap.transactions);
+      setBudgets(nextLocalSnap.budgets);
+      setGoals(nextLocalSnap.goals);
+      setDebts(nextLocalSnap.debts);
+      setInvestments(nextLocalSnap.investments);
+      setRecurringRules(nextLocalSnap.recurringRules);
+      setSavingsChallenges(nextLocalSnap.savingsChallenges || []);
+      setSettings(nextLocalSnap.settings);
+      setSkyoneLoan(nextLocalSnap.skyoneLoan);
+      setGoldPortfolio(nextLocalSnap.goldPortfolio);
+      setInteriorStudio(nextLocalSnap.interiorStudio);
+      setAccounts(recalcLocalAccounts);
+
+      const currentKey = getCurrentMonthKey();
+      const hasCurrentData =
+        localData.transactions.some((tx) => tx.date.startsWith(currentKey)) ||
+        localData.budgets.some((b) => b.month === currentKey);
+      if (hasCurrentData) {
+        setSelectedMonth(currentKey);
+      } else if (localData.transactions.length > 0) {
+        const sortedMonths = localData.transactions
+          .map((tx) => tx.date.slice(0, 7))
+          .filter((m) => /^\d{4}-\d{2}$/.test(m))
+          .sort((a, b) => b.localeCompare(a));
+        if (sortedMonths[0]) {
+          setSelectedMonth(sortedMonths[0]);
+        }
+      }
+
+      const currentRoute =
+        typeof window !== "undefined"
+          ? parseAppRoute(window.location.pathname, window.location.search)
+          : null;
+      const isDirectLoginRoute = Boolean(currentRoute?.isLoginRoute);
+      const hasConfiguredCredential = hasAnyAuthCredential(localData.settings);
+      const shouldLockOnStartup =
+        localData.settings.requireAuthOnOpen !== undefined
+          ? Boolean(localData.settings.requireAuthOnOpen) && hasConfiguredCredential
+          : hasAnyAppPasscode(localData.settings);
+      setIsAppLocked(shouldLockOnStartup || isDirectLoginRoute);
+
       setAuthInitialized(true);
       return;
     }
@@ -2182,7 +1484,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   // Nạp trạng thái phê duyệt Admin + Profile + Tổ ấm (fail-closed) khi có Cloud User
   useEffect(() => {
-    if (!isSupabaseConfigured || !cloudUser) {
+    if (!isSupabaseConfigured) {
+      return;
+    }
+    if (!cloudUser) {
       setActiveStorageScope(null);
       setCloudProfile(null);
       setHousehold(null);
@@ -2689,7 +1994,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   // Tự động lưu vào LocalStorage phân vùng (debounce 350ms + flush khi đóng/ẩn tab)
   useEffect(() => {
-    if (!isLoaded || authGateStage !== "READY") return;
+    if (!isLoaded || !isWorkspaceAccessible) return;
     if (localSaveTimerRef.current !== null) {
       window.clearTimeout(localSaveTimerRef.current);
     }
@@ -2724,7 +2029,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       }
     };
   }, [
-    authGateStage,
+    isWorkspaceAccessible,
     categories,
     accounts,
     transactions,
@@ -2744,7 +2049,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const flushOnLeave = () => {
-      if (isLoaded && authGateStage === "READY" && localSaveTimerRef.current !== null) {
+      if (isLoaded && isWorkspaceAccessible && localSaveTimerRef.current !== null) {
         window.clearTimeout(localSaveTimerRef.current);
         localSaveTimerRef.current = null;
         saveStoredDataV3(stateSnapshotRef.current);
@@ -2765,7 +2070,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", handleVisibility);
       flushOnLeave();
     };
-  }, [isLoaded, authGateStage, flushPendingInteriorCloudMutation]);
+  }, [isLoaded, isWorkspaceAccessible, flushPendingInteriorCloudMutation]);
 
   const availableMonths = useMemo(() => {
     const set = new Set<string>();
@@ -4065,410 +3370,29 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [selectedMonth, applyRecurringRule, scheduleUndoAutoDismiss]
   );
 
-  const updateSkyOneContract = useCallback(
-    (patch: Partial<MortgageContract>) => {
-      const prev = stateSnapshotRef.current.skyoneLoan;
-      const rawTerm = patch.termMonths ?? prev.termMonths;
-      const cleanTerm = Math.max(12, Math.min(MAX_MORTGAGE_TERM_MONTHS, Math.round(rawTerm)));
-      const rawFixed = patch.fixedRateMonths ?? prev.fixedRateMonths;
-      const cleanFixed = Math.max(0, Math.min(cleanTerm, Math.round(rawFixed)));
-      const next: MortgageContract = {
-        ...prev,
-        ...patch,
-        termMonths: cleanTerm,
-        fixedRateMonths: cleanFixed,
-        updatedAt: new Date().toISOString(),
-      };
-      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
-      setSkyoneLoan(next);
-      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-    },
-    [queueCloudMutation]
-  );
-
-  const setSkyOneCashflowLocked = useCallback(
-    (locked: boolean) => {
-      const prev = stateSnapshotRef.current.skyoneLoan;
-      const next: MortgageContract = {
-        ...prev,
-        cashflowLocked: locked,
-        updatedAt: new Date().toISOString(),
-      };
-      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
-      setSkyoneLoan(next);
-      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-    },
-    [queueCloudMutation]
-  );
-
-  const saveAndLockSkyOneCashflow = useCallback(
-    (input: {
-      contractPatch?: Partial<MortgageContract>;
-      periodOverrides: MortgagePeriodCashflowOverride[];
-    }) => {
-      const cleanedOverrides = input.periodOverrides
-        .filter(
-          (ov) =>
-            ov.principal !== undefined ||
-            ov.interest !== undefined ||
-            ov.appliedRate !== undefined ||
-            ov.paidAt !== undefined ||
-            (ov.note !== undefined && ov.note.trim().length > 0)
-        )
-        .sort((a, b) => a.period - b.period);
-
-      const overrideByPeriod = new Map(cleanedOverrides.map((ov) => [ov.period, ov]));
-      const currentLoan = stateSnapshotRef.current.skyoneLoan;
-
-      // Sync linked HOME MONI transactions if any paid record changed principal/interest
-      currentLoan.paidRecords.forEach((rec) => {
-        const ov = overrideByPeriod.get(rec.period);
-        if (!ov || !rec.linkedTransactionId) return;
-        const nextPrincipal =
-          ov.principal !== undefined ? Math.max(0, Math.round(ov.principal)) : rec.paidPrincipal;
-        const nextInterest =
-          ov.interest !== undefined ? Math.max(0, Math.round(ov.interest)) : rec.paidInterest;
-        updateTransaction(rec.linkedTransactionId, {
-          amount: nextPrincipal + nextInterest,
-          date: ov.paidAt || rec.paidAt,
-          note: `${currentLoan.projectName} · Kỳ #${rec.period} (Gốc ${nextPrincipal.toLocaleString(
-            "vi-VN"
-          )}đ + Lãi ${nextInterest.toLocaleString("vi-VN")}đ${ov.note ? ` · ${ov.note}` : ""})`,
-        });
-      });
-
-      const prev = stateSnapshotRef.current.skyoneLoan;
-      const patch = input.contractPatch || {};
-      const rawTerm = patch.termMonths ?? prev.termMonths;
-      const cleanTerm = Math.max(12, Math.min(MAX_MORTGAGE_TERM_MONTHS, Math.round(rawTerm)));
-      const rawFixed = patch.fixedRateMonths ?? prev.fixedRateMonths;
-      const cleanFixed = Math.max(0, Math.min(cleanTerm, Math.round(rawFixed)));
-
-      const updatedPaidRecords = prev.paidRecords.map((rec) => {
-        const ov = overrideByPeriod.get(rec.period);
-        if (!ov) return rec;
-        return {
-          ...rec,
-          paidPrincipal:
-            ov.principal !== undefined ? Math.max(0, Math.round(ov.principal)) : rec.paidPrincipal,
-          paidInterest:
-            ov.interest !== undefined ? Math.max(0, Math.round(ov.interest)) : rec.paidInterest,
-          appliedRate: ov.appliedRate !== undefined ? ov.appliedRate : rec.appliedRate,
-          paidAt: ov.paidAt || rec.paidAt,
-          note: ov.note !== undefined ? ov.note : rec.note,
-        };
-      });
-
-      const next: MortgageContract = {
-        ...prev,
-        ...patch,
-        termMonths: cleanTerm,
-        fixedRateMonths: cleanFixed,
-        paidRecords: updatedPaidRecords,
-        periodOverrides: cleanedOverrides,
-        cashflowLocked: true,
-        updatedAt: new Date().toISOString(),
-      };
-      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
-      setSkyoneLoan(next);
-      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-    },
-    [updateTransaction, queueCloudMutation]
-  );
-
-  const confirmSkyOnePeriods = useCallback(
-    (
-      periods: number[],
-      options?: { linkAccountId?: string; paidAt?: string; note?: string }
-    ): number => {
-      if (periods.length === 0) return 0;
-      const currentLoan = stateSnapshotRef.current.skyoneLoan;
-      const periodSet = new Set(periods);
-      const paidDate = options?.paidAt || getTodayIsoDate();
-      // Tái lập lịch với Ngày trả thực tế để đảm bảo tiền lãi Actual/365 khớp tuyệt đối 100%
-      const effectiveContract = applyActualPaymentDateOverrides(
-        currentLoan,
-        periods,
-        paidDate
-      );
-      const schedule = generateMortgageSchedule(effectiveContract);
-      const targets = schedule.rows.filter(
-        (r) => periodSet.has(r.period) && r.status !== "PAID"
-      );
-      if (targets.length === 0) return 0;
-
-      let createdTxs: Transaction[] = [];
-
-      if (options?.linkAccountId) {
-        const srcAcc = stateSnapshotRef.current.accounts.find((a) => a.id === options.linkAccountId);
-        const ownerMember: FamilyMember =
-          srcAcc?.owner && srcAcc.owner !== "SHARED" ? srcAcc.owner : "HUSBAND";
-        const txInputs: TransactionInput[] = targets.map((row) => ({
-          amount: row.totalPayment,
-          date: row.dueDate,
-          type: "EXPENSE",
-          categoryId: "cat_expense_rent",
-          accountId: options.linkAccountId!,
-          memberId: ownerMember,
-          scope: "FAMILY",
-          tag: "DEBT",
-          note: `${currentLoan.projectName} · Kỳ #${row.period} (Gốc ${row.principal.toLocaleString(
-            "vi-VN"
-          )}đ + Lãi ${row.interest.toLocaleString("vi-VN")}đ · ${row.dayCountUsed} ngày Actual/365)`,
-        }));
-        createdTxs = addTransactionsBatch(txInputs);
-      }
-
-      const newRecords: MortgagePaidInstallmentRecord[] = targets.map((row, idx) => ({
-        period: row.period,
-        paidAt: row.dueDate,
-        paidPrincipal: row.principal,
-        paidInterest: row.interest,
-        appliedRate: row.appliedRate,
-        linkedTransactionId: createdTxs[idx]?.id,
-        note: options?.note,
-      }));
-
-      const prev = stateSnapshotRef.current.skyoneLoan;
-      const existingPeriods = new Set(prev.paidRecords.map((r) => r.period));
-      const merged = [
-        ...prev.paidRecords,
-        ...newRecords.filter((r) => !existingPeriods.has(r.period)),
-      ].sort((a, b) => a.period - b.period);
-
-      // Làm sạch override paidAt/interest thừa trên các kỳ vừa chốt (vì đã lưu cứng vào paidRecords)
-      const confirmedSet = new Set(newRecords.map((r) => r.period));
-      const cleanedOverrides = (prev.periodOverrides || [])
-        .map((ov) => {
-          if (confirmedSet.has(ov.period)) {
-            return { ...ov, paidAt: undefined, interest: undefined };
-          }
-          if (confirmedSet.has(ov.period - 1) && ov.interest !== undefined) {
-            return { ...ov, interest: undefined };
-          }
-          return ov;
-        })
-        .filter(
-          (ov) =>
-            ov.principal !== undefined ||
-            ov.interest !== undefined ||
-            ov.appliedRate !== undefined ||
-            Boolean(ov.paidAt) ||
-            Boolean(ov.note)
-        );
-
-      const next: MortgageContract = {
-        ...prev,
-        paidRecords: merged,
-        periodOverrides: cleanedOverrides,
-        updatedAt: new Date().toISOString(),
-      };
-      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
-      setSkyoneLoan(next);
-      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-
-      return newRecords.length;
-    },
-    [addTransactionsBatch, queueCloudMutation]
-  );
-
-  const undoSkyOnePeriod = useCallback(
-    (period: number) => {
-      const targetRecord = stateSnapshotRef.current.skyoneLoan.paidRecords.find(
-        (r) => r.period === period
-      );
-      if (targetRecord?.linkedTransactionId) {
-        deleteTransaction(targetRecord.linkedTransactionId);
-      }
-      const prev = stateSnapshotRef.current.skyoneLoan;
-      const next: MortgageContract = {
-        ...prev,
-        paidRecords: prev.paidRecords.filter((r) => r.period !== period),
-        updatedAt: new Date().toISOString(),
-      };
-      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
-      setSkyoneLoan(next);
-      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-    },
-    [deleteTransaction, queueCloudMutation]
-  );
-
-  const addSkyOnePrepayment = useCallback(
-    (input: {
-      amount: number;
-      afterPeriod?: number;
-      strategy: MortgagePrepayStrategy;
-      date: string;
-      note?: string;
-      linkAccountId?: string;
-    }) => {
-      const currentLoan = stateSnapshotRef.current.skyoneLoan;
-      const sim = simulatePrepayment(currentLoan, {
-        amount: input.amount,
-        afterPeriod: input.afterPeriod,
-        strategy: input.strategy,
-        referenceDate: input.date,
-      });
-
-      const appliedAmount = Math.min(
-        Math.max(0, Math.round(input.amount)),
-        sim.remainingBalanceBefore
-      );
-      if (appliedAmount <= 0) return;
-
-      let linkedTransactionId: string | undefined;
-      if (input.linkAccountId) {
-        const srcAcc = stateSnapshotRef.current.accounts.find((a) => a.id === input.linkAccountId);
-        const totalOutflow = appliedAmount + sim.penaltyAmount;
-        const tx = addTransaction({
-          amount: totalOutflow,
-          date: input.date,
-          type: "EXPENSE",
-          categoryId: "cat_expense_rent",
-          accountId: input.linkAccountId,
-          memberId: srcAcc?.owner && srcAcc.owner !== "SHARED" ? srcAcc.owner : "HUSBAND",
-          scope: "FAMILY",
-          tag: "DEBT",
-          note: `Trả gốc trước hạn ${currentLoan.projectName}${
-            sim.penaltyAmount > 0
-              ? ` (gồm phí phạt ${sim.penaltyAmount.toLocaleString("vi-VN")}đ)`
-              : ""
-          }${input.note ? ` · ${input.note}` : ""}`,
-        });
-        linkedTransactionId = tx.id;
-      }
-
-      const prev = stateSnapshotRef.current.skyoneLoan;
-      const next: MortgageContract = {
-        ...prev,
-        prepayments: [
-          ...prev.prepayments,
-          {
-            id: createEntityId("prepay"),
-            date: input.date,
-            afterPeriod: sim.appliedAfterPeriod,
-            amount: appliedAmount,
-            penaltyAmount: sim.penaltyAmount,
-            feePercent: sim.penaltyFeePercent,
-            strategy: input.strategy,
-            linkedTransactionId,
-            note: input.note?.trim() || undefined,
-          },
-        ].sort((a, b) => a.afterPeriod - b.afterPeriod || a.date.localeCompare(b.date)),
-        updatedAt: new Date().toISOString(),
-      };
-      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
-      setSkyoneLoan(next);
-      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-    },
-    [addTransaction, queueCloudMutation]
-  );
-
-  const deleteSkyOnePrepayment = useCallback(
-    (id: string) => {
-      const targetPrepay = stateSnapshotRef.current.skyoneLoan.prepayments.find(
-        (p) => p.id === id
-      );
-      if (targetPrepay?.linkedTransactionId) {
-        deleteTransaction(targetPrepay.linkedTransactionId);
-      }
-      const prev = stateSnapshotRef.current.skyoneLoan;
-      const next: MortgageContract = {
-        ...prev,
-        prepayments: prev.prepayments.filter((p) => p.id !== id),
-        updatedAt: new Date().toISOString(),
-      };
-      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
-      setSkyoneLoan(next);
-      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-    },
-    [deleteTransaction, queueCloudMutation]
-  );
-
-  const skyoneLinkedTxMap = useMemo(() => {
-    const map = new Map<string, SkyOneTransactionLink>();
-    skyoneLoan.paidRecords.forEach((rec) => {
-      if (rec.linkedTransactionId) {
-        map.set(rec.linkedTransactionId, {
-          kind: "INSTALLMENT",
-          period: rec.period,
-          label: `Xem kỳ #${rec.period} trong SKYONE`,
-        });
-      }
-    });
-    skyoneLoan.prepayments.forEach((prep) => {
-      if (prep.linkedTransactionId) {
-        map.set(prep.linkedTransactionId, {
-          kind: "PREPAYMENT",
-          prepaymentId: prep.id,
-          label: "Xem trả trước hạn SKYONE",
-        });
-      }
-    });
-    return map;
-  }, [skyoneLoan.paidRecords, skyoneLoan.prepayments]);
-
-  const getSkyOneLinkForTransaction = useCallback(
-    (txId: string) => skyoneLinkedTxMap.get(txId),
-    [skyoneLinkedTxMap]
-  );
-
-  const addSkyOneRateAdjustment = useCallback(
-    (adj: Omit<MortgageRateAdjustment, "id">) => {
-      const prev = stateSnapshotRef.current.skyoneLoan;
-      const next: MortgageContract = {
-        ...prev,
-        rateAdjustments: [
-          ...prev.rateAdjustments,
-          {
-            ...adj,
-            id: createEntityId("rate_adj"),
-          },
-        ].sort((a, b) => a.effectiveFromPeriod - b.effectiveFromPeriod),
-        updatedAt: new Date().toISOString(),
-      };
-      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
-      setSkyoneLoan(next);
-      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-    },
-    [queueCloudMutation]
-  );
-
-  const deleteSkyOneRateAdjustment = useCallback(
-    (id: string) => {
-      const prev = stateSnapshotRef.current.skyoneLoan;
-      const next: MortgageContract = {
-        ...prev,
-        rateAdjustments: prev.rateAdjustments.filter((r) => r.id !== id),
-        updatedAt: new Date().toISOString(),
-      };
-      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
-      setSkyoneLoan(next);
-      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-    },
-    [queueCloudMutation]
-  );
-
-  const toggleSkyOnePinkBook5Pct = useCallback(
-    (enabled?: boolean) => {
-      const prev = stateSnapshotRef.current.skyoneLoan;
-      const next: MortgageContract = {
-        ...togglePinkBook5PctDisbursement(prev, enabled),
-        updatedAt: new Date().toISOString(),
-      };
-      stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
-      setSkyoneLoan(next);
-      queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-    },
-    [queueCloudMutation]
-  );
-
-  const resetSkyOneLoan = useCallback(() => {
-    const next = createDefaultSkyOneLoan();
-    stateSnapshotRef.current = { ...stateSnapshotRef.current, skyoneLoan: next };
-    setSkyoneLoan(next);
-    queueCloudMutation({ type: "UPSERT_SKYONE_LOAN", payload: next });
-  }, [queueCloudMutation]);
+  const {
+    updateSkyOneContract,
+    setSkyOneCashflowLocked,
+    saveAndLockSkyOneCashflow,
+    confirmSkyOnePeriods,
+    undoSkyOnePeriod,
+    addSkyOnePrepayment,
+    deleteSkyOnePrepayment,
+    getSkyOneLinkForTransaction,
+    addSkyOneRateAdjustment,
+    deleteSkyOneRateAdjustment,
+    toggleSkyOnePinkBook5Pct,
+    resetSkyOneLoan,
+  } = useSkyOneDomain({
+    skyoneLoan,
+    setSkyoneLoan,
+    stateSnapshotRef,
+    queueCloudMutation,
+    addTransaction,
+    addTransactionsBatch,
+    updateTransaction,
+    deleteTransaction,
+  });
 
   const updateSettings = useCallback(
     (newSettings: Partial<AppSettings>) => {
@@ -4666,1763 +3590,93 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [settings.dismissedRecurringSuggestionKeys, updateSettings]
   );
 
-  // =========================================================================
-  // KHO TÍCH SẢN VÀNG (GOLD SUB-APP) ACTIONS
-  // =========================================================================
-  const updateGoldPortfolioState = useCallback(
-    (
-      updater: (prev: GoldPortfolioState) => GoldPortfolioState,
-      options?: { recordSnapshot?: boolean }
-    ) => {
-      const prev = stateSnapshotRef.current.goldPortfolio;
-      const nowIso = new Date().toISOString();
-      const draft: GoldPortfolioState = {
-        ...updater(prev),
-        updatedAt: nowIso,
-      };
-      const shouldSnap = options?.recordSnapshot !== false;
-      const next: GoldPortfolioState = shouldSnap
-        ? {
-            ...draft,
-            priceHistory: upsertGoldPriceSnapshot(
-              draft.priceHistory,
-              createGoldPriceSnapshot(draft, nowIso)
-            ),
-          }
-        : draft;
-      stateSnapshotRef.current = { ...stateSnapshotRef.current, goldPortfolio: next };
-      setGoldPortfolio(next);
-      queueCloudMutation({ type: "UPSERT_GOLD_PORTFOLIO", payload: next });
-    },
-    [queueCloudMutation]
-  );
-
-  const addGoldLot = useCallback(
-    (
-      lot: Omit<GoldLot, "id" | "remainingChi" | "status" | "createdAt" | "updatedAt">,
-      options?: { linkAccountId?: string }
-    ): GoldLot => {
-      const nowIso = new Date().toISOString();
-      let linkedTransactionId = lot.linkedTransactionId;
-      const totalBuyCost = Math.round(lot.quantityChi * lot.unitBuyPricePerChi + lot.makingFee);
-
-      if (options?.linkAccountId && totalBuyCost > 0) {
-        const tx = addTransaction({
-          amount: totalBuyCost,
-          date: lot.purchaseDate,
-          type: "EXPENSE",
-          categoryId:
-            categories.find((c) => c.type === "EXPENSE" && c.name.toLowerCase().includes("đầu tư"))?.id ||
-            "cat_expense_other",
-          accountId: options.linkAccountId,
-          memberId: lot.memberId,
-          scope: "FAMILY",
-          tag: "INVESTMENT",
-          note: `Mua ${lot.quantityChi} chỉ ${lot.brand} (${lot.category})${lot.invoiceNote ? ` · ${lot.invoiceNote}` : ""}`,
-        });
-        linkedTransactionId = tx.id;
-      }
-
-      const newLot: GoldLot = {
-        ...lot,
-        id: `gold_lot_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-        remainingChi: lot.quantityChi,
-        status: "HOLDING",
-        linkedTransactionId,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      };
-
-      updateGoldPortfolioState((prev) => ({
-        ...prev,
-        lots: [newLot, ...prev.lots],
-      }));
-      return newLot;
-    },
-    [addTransaction, categories, updateGoldPortfolioState]
-  );
-
-  const updateGoldLot = useCallback(
-    (id: string, patch: Partial<GoldLot>) => {
-      updateGoldPortfolioState((prev) => ({
-        ...prev,
-        lots: prev.lots.map((l) =>
-          l.id === id ? { ...l, ...patch, updatedAt: new Date().toISOString() } : l
-        ),
-      }));
-    },
-    [updateGoldPortfolioState]
-  );
-
-  const deleteGoldLot = useCallback(
-    (id: string) => {
-      updateGoldPortfolioState((prev) => ({
-        ...prev,
-        lots: prev.lots.filter((l) => l.id !== id),
-      }));
-    },
-    [updateGoldPortfolioState]
-  );
-
-  const bulkUpdateGoldLots = useCallback(
-    (
-      ids: string[],
-      patch: Partial<Pick<GoldLot, "storageLocation">>
-    ): number => {
-      if (ids.length === 0) return 0;
-      const idSet = new Set(ids);
-      const nowIso = new Date().toISOString();
-      let updatedCount = 0;
-      updateGoldPortfolioState((prev) => ({
-        ...prev,
-        lots: prev.lots.map((l) => {
-          if (!idSet.has(l.id)) return l;
-          updatedCount += 1;
-          return { ...l, ...patch, updatedAt: nowIso };
-        }),
-      }));
-      return updatedCount;
-    },
-    [updateGoldPortfolioState]
-  );
-
-  const bulkDeleteGoldLots = useCallback(
-    (ids: string[]): number => {
-      if (ids.length === 0) return 0;
-      const idSet = new Set(ids);
-      let deletedCount = 0;
-      updateGoldPortfolioState((prev) => {
-        const nextLots = prev.lots.filter((l) => {
-          if (idSet.has(l.id)) {
-            deletedCount += 1;
-            return false;
-          }
-          return true;
-        });
-        return {
-          ...prev,
-          lots: nextLots,
-        };
-      });
-      return deletedCount;
-    },
-    [updateGoldPortfolioState]
-  );
-
-  const recordGoldSale = useCallback(
-    (input: {
-      saleDate: string;
-      category: GoldCategory;
-      quantityChi: number;
-      unitSellPricePerChi: number;
-      mode: GoldSaleAllocationMode;
-      specificLotId?: string;
-      purpose: GoldSalePurpose;
-      note?: string;
-      linkAccountId?: string;
-    }): { ok: boolean; saleEvent?: GoldSaleEvent; error?: string } => {
-      const allocationResult =
-        input.mode === "SPECIFIC_LOT" && input.specificLotId
-          ? allocateSpecificLotSale(goldPortfolio.lots, input.specificLotId, input.quantityChi)
-          : input.mode === "WAC"
-            ? allocateWacGoldSale(goldPortfolio.lots, input.category, input.quantityChi)
-            : allocateFifoGoldSale(goldPortfolio.lots, input.category, input.quantityChi);
-
-      if (!allocationResult.ok) {
-        return { ok: false, error: allocationResult.error };
-      }
-
-      const totalCostBasis = allocationResult.allocations.reduce(
-        (sum, alloc) => sum + alloc.costBasisAllocated,
-        0
-      );
-      const totalProceeds = Math.round(input.quantityChi * input.unitSellPricePerChi);
-      const realizedPnl = totalProceeds - totalCostBasis;
-
-      let linkedTransactionId: string | undefined;
-      if (input.linkAccountId && totalProceeds > 0) {
-        const tx = addTransaction({
-          amount: totalProceeds,
-          date: input.saleDate,
-          type: "INCOME",
-          categoryId:
-            categories.find((c) => c.type === "INCOME" && c.name.toLowerCase().includes("đầu tư"))?.id ||
-            categories.find((c) => c.type === "INCOME")?.id ||
-            "cat_income_other",
-          accountId: input.linkAccountId,
-          memberId: "SHARED",
-          scope: "FAMILY",
-          tag: "INVESTMENT",
-          note: `Bán ${input.quantityChi} chỉ vàng (${input.category} · ${input.mode}) · ${input.purpose}${input.note ? ` · ${input.note}` : ""}`,
-        });
-        linkedTransactionId = tx.id;
-      }
-
-      const saleEvent: GoldSaleEvent = {
-        id: createEntityId("gold_sale"),
-        saleDate: input.saleDate,
-        category: input.category,
-        allocationMode: input.mode,
-        allocations: allocationResult.allocations,
-        totalSoldChi: input.quantityChi,
-        unitSellPricePerChi: input.unitSellPricePerChi,
-        totalProceeds,
-        costBasisAllocated: totalCostBasis,
-        realizedPnl,
-        purpose: input.purpose,
-        linkedTransactionId,
-        note: input.note,
-        createdAt: new Date().toISOString(),
-      };
-
-      updateGoldPortfolioState((prev) => ({
-        ...prev,
-        lots: allocationResult.updatedLots,
-        sales: [saleEvent, ...prev.sales],
-      }));
-
-      return { ok: true, saleEvent };
-    },
-    [goldPortfolio.lots, addTransaction, categories, updateGoldPortfolioState]
-  );
-
-  const recordBatchGoldSale = useCallback(
-    (input: {
-      saleDate: string;
-      steps: Array<{
-        lotId: string;
-        category: GoldCategory;
-        sellChi: number;
-        unitSellPricePerChi: number;
-      }>;
-      purpose: GoldSalePurpose;
-      note?: string;
-      linkAccountId?: string;
-    }): { ok: boolean; saleEvents?: GoldSaleEvent[]; error?: string } => {
-      if (!input.steps.length) {
-        return { ok: false, error: "Chưa có lô vàng nào trong kế hoạch bán hàng loạt." };
-      }
-
-      const batchRes = allocateBatchGoldSale(
-        goldPortfolio.lots,
-        input.steps.map((s) => ({ lotId: s.lotId, sellChi: s.sellChi }))
-      );
-      if (!batchRes.ok) {
-        return { ok: false, error: batchRes.error };
-      }
-
-      // Group allocations by GoldCategory so each GoldSaleEvent retains exact category & Bid unit price
-      const groups = new Map<
-        GoldCategory,
-        {
-          allocations: GoldSaleEvent["allocations"];
-          totalSoldChi: number;
-          totalProceeds: number;
-          costBasisAllocated: number;
-        }
-      >();
-
-      input.steps.forEach((step, idx) => {
-        const alloc = batchRes.allocations[idx];
-        if (!alloc) return;
-        const current = groups.get(step.category) || {
-          allocations: [],
-          totalSoldChi: 0,
-          totalProceeds: 0,
-          costBasisAllocated: 0,
-        };
-        current.allocations.push(alloc);
-        current.totalSoldChi = Number((current.totalSoldChi + alloc.soldChi).toFixed(4));
-        current.totalProceeds += Math.round(alloc.soldChi * step.unitSellPricePerChi);
-        current.costBasisAllocated += alloc.costBasisAllocated;
-        groups.set(step.category, current);
-      });
-
-      const nowMs = Date.now();
-      const nowIso = new Date().toISOString();
-      const createdEvents: GoldSaleEvent[] = [];
-      const incomeCatId =
-        categories.find((c) => c.type === "INCOME" && c.name.toLowerCase().includes("đầu tư"))?.id ||
-        categories.find((c) => c.type === "INCOME")?.id ||
-        "cat_income_other";
-
-      let groupIdx = 0;
-      groups.forEach((grp, category) => {
-        const unitSellPricePerChi =
-          grp.totalSoldChi > 0 ? Math.round(grp.totalProceeds / grp.totalSoldChi) : 0;
-        const realizedPnl = grp.totalProceeds - grp.costBasisAllocated;
-
-        let linkedTransactionId: string | undefined;
-        if (input.linkAccountId && grp.totalProceeds > 0) {
-          const tx = addTransaction({
-            amount: grp.totalProceeds,
-            date: input.saleDate,
-            type: "INCOME",
-            categoryId: incomeCatId,
-            accountId: input.linkAccountId,
-            memberId: "SHARED",
-            scope: "FAMILY",
-            tag: "INVESTMENT",
-            note: `Chốt bán ${grp.totalSoldChi} chỉ (${category} · ${grp.allocations.length} lô)${input.note ? ` · ${input.note}` : ""}`,
-          });
-          linkedTransactionId = tx.id;
-        }
-
-        createdEvents.push({
-          id: `gold_sale_${nowMs}_${groupIdx++}`,
-          saleDate: input.saleDate,
-          category,
-          allocationMode: "SPECIFIC_LOT",
-          allocations: grp.allocations,
-          totalSoldChi: grp.totalSoldChi,
-          unitSellPricePerChi,
-          totalProceeds: grp.totalProceeds,
-          costBasisAllocated: grp.costBasisAllocated,
-          realizedPnl,
-          purpose: input.purpose,
-          linkedTransactionId,
-          note: input.note,
-          createdAt: nowIso,
-        });
-      });
-
-      updateGoldPortfolioState((prev) => ({
-        ...prev,
-        lots: batchRes.updatedLots,
-        sales: [...createdEvents, ...prev.sales],
-      }));
-
-      return { ok: true, saleEvents: createdEvents };
-    },
-    [goldPortfolio.lots, addTransaction, categories, updateGoldPortfolioState]
-  );
-
-  const undoGoldSale = useCallback(
-    (
-      saleId: string,
-      options?: { deleteLinkedFinanceTx?: boolean }
-    ): { ok: boolean; error?: string } => {
-      const targetSale = goldPortfolio.sales.find((s) => s.id === saleId);
-      if (!targetSale) {
-        return { ok: false, error: "Không tìm thấy giao dịch bán vàng cần hoàn tác." };
-      }
-
-      const restoredLots = revertGoldSaleAllocation(goldPortfolio.lots, targetSale);
-      updateGoldPortfolioState((prev) => ({
-        ...prev,
-        lots: restoredLots,
-        sales: prev.sales.filter((s) => s.id !== saleId),
-      }));
-
-      if (options?.deleteLinkedFinanceTx && targetSale.linkedTransactionId) {
-        deleteTransaction(targetSale.linkedTransactionId);
-      }
-
-      return { ok: true };
-    },
-    [goldPortfolio.lots, goldPortfolio.sales, updateGoldPortfolioState, deleteTransaction]
-  );
-
-  const updateGoldPriceQuote = useCallback(
-    (
-      category: GoldCategory,
-      patch: Partial<Pick<GoldPriceQuote, "brandLabel" | "buyPricePerChi" | "sellPricePerChi" | "source">>
-    ) => {
-      updateGoldPortfolioState((prev) => {
-        const current = prev.quotes[category];
-        let nextBid =
-          patch.buyPricePerChi !== undefined && Number.isFinite(patch.buyPricePerChi) && patch.buyPricePerChi > 0
-            ? patch.buyPricePerChi
-            : current.buyPricePerChi;
-        let nextAsk =
-          patch.sellPricePerChi !== undefined && Number.isFinite(patch.sellPricePerChi) && patch.sellPricePerChi > 0
-            ? patch.sellPricePerChi
-            : current.sellPricePerChi;
-
-        // Chặn tuyệt đối trạng thái nghịch lý Bid > Ask khi nhập mới
-        if (nextBid > nextAsk) {
-          if (patch.buyPricePerChi !== undefined && patch.sellPricePerChi === undefined) {
-            nextAsk = nextBid;
-          } else if (patch.sellPricePerChi !== undefined && patch.buyPricePerChi === undefined) {
-            nextAsk = nextBid;
-          } else {
-            nextAsk = nextBid;
-          }
-        }
-
-        return {
-          ...prev,
-          quotes: {
-            ...prev.quotes,
-            [category]: {
-              ...current,
-              ...patch,
-              buyPricePerChi: nextBid,
-              sellPricePerChi: nextAsk,
-              source: patch.source ?? "MANUAL",
-              updatedAt: new Date().toISOString(),
-            },
-          },
-        };
-      });
-    },
-    [updateGoldPortfolioState]
-  );
-
-  const updateGoldMacro = useCallback(
-    (patch: Partial<Pick<GoldMacroContext, "worldXauUsdPerOz" | "usdVndRate">>) => {
-      updateGoldPortfolioState((prev) => ({
-        ...prev,
-        macro: {
-          ...prev.macro,
-          ...patch,
-          updatedAt: new Date().toISOString(),
-        },
-      }));
-    },
-    [updateGoldPortfolioState]
-  );
-
-  const updateGoldDcaPlan = useCallback(
-    (patch: Partial<GoldDcaPlan>) => {
-      updateGoldPortfolioState((prev) => ({
-        ...prev,
-        dcaPlan: {
-          ...prev.dcaPlan,
-          ...patch,
-        },
-      }));
-    },
-    [updateGoldPortfolioState]
-  );
-
-  const toggleGoldIncludeInNetWorth = useCallback(
-    (include: boolean) => {
-      updateGoldPortfolioState(
-        (prev) => ({
-          ...prev,
-          includeInNetWorth: include,
-        }),
-        { recordSnapshot: false }
-      );
-    },
-    [updateGoldPortfolioState]
-  );
-
-  const addGoldAlertRule = useCallback(
-    (rule: Omit<GoldAlertRule, "id" | "createdAt">) => {
-      const nowIso = new Date().toISOString();
-      const created: GoldAlertRule = {
-        ...rule,
-        id: `gold_alert_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-        createdAt: nowIso,
-      };
-      updateGoldPortfolioState(
-        (prev) => ({
-          ...prev,
-          alerts: [created, ...(prev.alerts ?? createDefaultGoldAlerts(prev.updatedAt))],
-        }),
-        { recordSnapshot: false }
-      );
-    },
-    [updateGoldPortfolioState]
-  );
-
-  const toggleGoldAlertRule = useCallback(
-    (id: string) => {
-      updateGoldPortfolioState(
-        (prev) => {
-          const base = prev.alerts ?? createDefaultGoldAlerts(prev.updatedAt);
-          return {
-            ...prev,
-            alerts: base.map((a) => (a.id === id ? { ...a, enabled: !a.enabled } : a)),
-          };
-        },
-        { recordSnapshot: false }
-      );
-    },
-    [updateGoldPortfolioState]
-  );
-
-  const deleteGoldAlertRule = useCallback(
-    (id: string) => {
-      updateGoldPortfolioState(
-        (prev) => {
-          const base = prev.alerts ?? createDefaultGoldAlerts(prev.updatedAt);
-          return {
-            ...prev,
-            alerts: base.filter((a) => a.id !== id),
-          };
-        },
-        { recordSnapshot: false }
-      );
-    },
-    [updateGoldPortfolioState]
-  );
-
-  const fetchReferenceGoldPrices = useCallback(
-    async (
-      force = false,
-      calibration?: {
-        nhanPremiumPct?: number;
-        sjcPremiumPct?: number;
-        nhanSpreadVnd?: number;
-        sjcSpreadVnd?: number;
-      }
-    ): Promise<{ ok: boolean; mode?: string; note?: string; error?: string }> => {
-      try {
-        const params = new URLSearchParams();
-        if (force) params.set("force", "1");
-        if (calibration?.nhanPremiumPct !== undefined) {
-          params.set("nhanPremiumPct", String(calibration.nhanPremiumPct));
-        }
-        if (calibration?.sjcPremiumPct !== undefined) {
-          params.set("sjcPremiumPct", String(calibration.sjcPremiumPct));
-        }
-        if (calibration?.nhanSpreadVnd !== undefined) {
-          params.set("nhanSpreadVnd", String(calibration.nhanSpreadVnd));
-        }
-        if (calibration?.sjcSpreadVnd !== undefined) {
-          params.set("sjcSpreadVnd", String(calibration.sjcSpreadVnd));
-        }
-        const qs = params.toString();
-        const res = await fetch(`/api/gold/reference-prices${qs ? `?${qs}` : ""}`);
-        if (!res.ok) {
-          const errBody = (await res.json().catch(() => null)) as {
-            error?: string;
-            message?: string;
-          } | null;
-          return {
-            ok: false,
-            error:
-              errBody?.error ||
-              errBody?.message ||
-              `Không thể lấy giá tham khảo từ máy chủ (HTTP ${res.status}).`,
-          };
-        }
-        const data = (await res.json()) as {
-          mode?: string;
-          fetchedAt?: string;
-          note?: string;
-          macro?: { worldXauUsdPerOz: number; usdVndRate: number };
-          quotes?: Record<
-            GoldCategory,
-            { brandLabel: string; buyPricePerChi: number; sellPricePerChi: number }
-          >;
-        };
-        const ts = data.fetchedAt || new Date().toISOString();
-        updateGoldPortfolioState((prev) => {
-          const nextQuotes = { ...prev.quotes };
-          if (data.quotes) {
-            (Object.keys(data.quotes) as GoldCategory[]).forEach((cat) => {
-              const incoming = data.quotes![cat];
-              if (incoming) {
-                nextQuotes[cat] = {
-                  category: cat,
-                  brandLabel: incoming.brandLabel,
-                  buyPricePerChi: incoming.buyPricePerChi,
-                  sellPricePerChi: incoming.sellPricePerChi,
-                  updatedAt: ts,
-                  source: "SERVER_REFERENCE",
-                };
-              }
-            });
-          }
-          return {
-            ...prev,
-            quotes: nextQuotes,
-            macro: data.macro
-              ? {
-                  worldXauUsdPerOz: data.macro.worldXauUsdPerOz,
-                  usdVndRate: data.macro.usdVndRate,
-                  updatedAt: ts,
-                }
-              : prev.macro,
-          };
-        });
-        return { ok: true, mode: data.mode, note: data.note };
-      } catch {
-        return { ok: false, error: "Đang ngoại tuyến hoặc máy chủ không phản hồi." };
-      }
-    },
-    [updateGoldPortfolioState]
-  );
-
-  const reconcileGoldPortfolio = useCallback((): {
-    fixedLotIds: string[];
-    repairedQuoteCategories: GoldCategory[];
-    remainingIssuesCount: number;
-  } => {
-    const result = reconcileGoldPortfolioIntegrity(goldPortfolio);
-    if (
-      result.fixedLotIds.length > 0 ||
-      result.repairedQuoteCategories.length > 0 ||
-      result.reconciledPortfolio.priceHistory?.length !== goldPortfolio.priceHistory?.length
-    ) {
-      updateGoldPortfolioState(() => result.reconciledPortfolio, { recordSnapshot: false });
-    }
-    return {
-      fixedLotIds: result.fixedLotIds,
-      repairedQuoteCategories: result.repairedQuoteCategories,
-      remainingIssuesCount: result.remainingIssues.length,
-    };
-  }, [goldPortfolio, updateGoldPortfolioState]);
-
-  const resetGoldPortfolio = useCallback(() => {
-    const fresh = createDefaultGoldPortfolio();
-    stateSnapshotRef.current = { ...stateSnapshotRef.current, goldPortfolio: fresh };
-    setGoldPortfolio(fresh);
-    queueCloudMutation({ type: "UPSERT_GOLD_PORTFOLIO", payload: fresh });
-  }, [queueCloudMutation]);
-
-  // =========================================================================
-  // SKYONE 3D INTERIOR STUDIO ACTIONS (WITH UNDO / REDO)
-  // =========================================================================
-  const cleanupUnusedGlbIds = useCallback(
-    (candidateIds: Array<string | undefined>, remainingScenarios: InteriorDesignScenario[]) => {
-      const uniqueCandidates = Array.from(
-        new Set(candidateIds.filter((id): id is string => Boolean(id)))
-      );
-      if (uniqueCandidates.length === 0) return;
-      const stillReferenced = new Set<string>();
-      for (const sc of remainingScenarios) {
-        for (const item of sc.items) {
-          if (item.customGlbId) stillReferenced.add(item.customGlbId);
-        }
-      }
-      for (const glbId of uniqueCandidates) {
-        if (!stillReferenced.has(glbId)) {
-          void deleteCustomGlbBuffer(glbId);
-        }
-      }
-    },
-    []
-  );
-
-  const updateInteriorState = useCallback(
-    (
-      updater: (prev: InteriorStudioState) => InteriorStudioState,
-      options?: { skipUndoHistory?: boolean; debounceCloudMs?: number }
-    ): InteriorStudioState => {
-      const prev = stateSnapshotRef.current.interiorStudio;
-      if (!options?.skipUndoHistory) {
-        const nextUndo = [...interiorUndoStackRef.current.slice(-24), prev];
-        interiorUndoStackRef.current = nextUndo;
-        interiorRedoStackRef.current = [];
-        setInteriorUndoStack(nextUndo);
-        setInteriorRedoStack([]);
-      }
-      const next: InteriorStudioState = {
-        ...updater(prev),
-        updatedAt: new Date().toISOString(),
-      };
-      stateSnapshotRef.current = { ...stateSnapshotRef.current, interiorStudio: next };
-      setInteriorStudio(next);
-
-      const debounceMs = options?.debounceCloudMs ?? 0;
-      if (debounceMs > 0 && typeof window !== "undefined") {
-        pendingInteriorCloudStateRef.current = next;
-        if (interiorCloudDebounceRef.current !== null) {
-          window.clearTimeout(interiorCloudDebounceRef.current);
-        }
-        interiorCloudDebounceRef.current = window.setTimeout(() => {
-          interiorCloudDebounceRef.current = null;
-          const latestPending = pendingInteriorCloudStateRef.current;
-          pendingInteriorCloudStateRef.current = null;
-          if (latestPending) {
-            queueCloudMutation({ type: "UPSERT_INTERIOR_STUDIO", payload: latestPending });
-          }
-        }, debounceMs);
-      } else {
-        if (interiorCloudDebounceRef.current !== null && typeof window !== "undefined") {
-          window.clearTimeout(interiorCloudDebounceRef.current);
-          interiorCloudDebounceRef.current = null;
-        }
-        pendingInteriorCloudStateRef.current = null;
-        queueCloudMutation({ type: "UPSERT_INTERIOR_STUDIO", payload: next });
-      }
-      return next;
-    },
-    [queueCloudMutation]
-  );
-
-  const setActiveInteriorScenario = useCallback(
-    (scenarioId: string) => {
-      updateInteriorState(
-        (prev) => ({
-          ...prev,
-          activeScenarioId: prev.scenarios.some((s) => s.id === scenarioId)
-            ? scenarioId
-            : prev.activeScenarioId,
-        }),
-        { skipUndoHistory: true }
-      );
-    },
-    [updateInteriorState]
-  );
-
-  const updateInteriorScenarioMeta = useCallback(
-    (
-      scenarioId: string,
-      patch: Partial<
-        Pick<
-          InteriorDesignScenario,
-          "name" | "shortLabel" | "description" | "stylePreset" | "targetBudgetMinVnd" | "targetBudgetMaxVnd" | "contingencyPercent" | "lastCameraView"
-        >
-      >,
-      options?: { skipUndoHistory?: boolean }
-    ) => {
-      updateInteriorState(
-        (prev) => ({
-          ...prev,
-          scenarios: prev.scenarios.map((sc) =>
-            sc.id === scenarioId
-              ? { ...sc, ...patch, updatedAt: new Date().toISOString() }
-              : sc
-          ),
-        }),
-        options
-      );
-    },
-    [updateInteriorState]
-  );
-
-  const duplicateInteriorScenario = useCallback(
-    (sourceScenarioId: string, newName?: string): InteriorDesignScenario | null => {
-      const source = interiorStudio.scenarios.find((s) => s.id === sourceScenarioId);
-      if (!source) return null;
-      const nowIso = new Date().toISOString();
-      const nextCode = String.fromCharCode(65 + interiorStudio.scenarios.length);
-      const clone: InteriorDesignScenario = {
-        ...source,
-        id: createEntityId("scenario"),
-        code: nextCode,
-        name: newName?.trim() || `${source.name} (Bản sao)`,
-        shortLabel: `Phương án ${nextCode}`,
-        items: source.items.map((it) => ({
-          ...it,
-          position: { ...it.position },
-          dimensionsCm: { ...it.dimensionsCm },
-          payments: it.payments ? it.payments.map((p) => ({ ...p })) : undefined,
-        })),
-        extraBoqItems: source.extraBoqItems.map((ex) => ({
-          ...ex,
-          payments: ex.payments ? ex.payments.map((p) => ({ ...p })) : undefined,
-        })),
-        mepPoints: (source.mepPoints ?? createDefaultSkyOneA2MepPoints()).map((m) => ({ ...m })),
-        wallOverrides: source.wallOverrides
-          ? Object.fromEntries(
-              Object.entries(source.wallOverrides).map(([k, v]) => [k, { ...v }])
-            )
-          : undefined,
-        doorOverrides: source.doorOverrides ? { ...source.doorOverrides } : undefined,
-        roomFloorOverrides: source.roomFloorOverrides ? { ...source.roomFloorOverrides } : undefined,
-        lightingZones: source.lightingZones ? { ...source.lightingZones } : undefined,
-        curtainOpenRatio: source.curtainOpenRatio,
-        isLockedBaseline: false,
-        cameraBookmarks: source.cameraBookmarks ? source.cameraBookmarks.map((b) => ({ ...b })) : undefined,
-        updatedAt: nowIso,
-      };
-      updateInteriorState((prev) => ({
-        ...prev,
-        activeScenarioId: clone.id,
-        scenarios: [...prev.scenarios, clone],
-      }));
-      return clone;
-    },
-    [interiorStudio.scenarios, updateInteriorState]
-  );
-
-  const deleteInteriorScenario = useCallback(
-    (scenarioId: string): boolean => {
-      if (interiorStudio.scenarios.length <= 1) return false;
-      const target = interiorStudio.scenarios.find((s) => s.id === scenarioId);
-      if (!target || target.isLockedBaseline) return false;
-      const candidateGlbIds = target.items.map((it) => it.customGlbId);
-      const nextState = updateInteriorState((prev) => {
-        if (prev.scenarios.length <= 1) return prev;
-        const remaining = prev.scenarios.filter((s) => s.id !== scenarioId);
-        const nextActiveId =
-          prev.activeScenarioId === scenarioId ? remaining[0].id : prev.activeScenarioId;
-        return {
-          ...prev,
-          activeScenarioId: nextActiveId,
-          scenarios: remaining,
-        };
-      });
-      cleanupUnusedGlbIds(candidateGlbIds, nextState.scenarios);
-      return true;
-    },
-    [interiorStudio.scenarios, updateInteriorState, cleanupUnusedGlbIds]
-  );
-
-  const toggleInteriorScenarioBaselineLock = useCallback(
-    (scenarioId: string) => {
-      updateInteriorState((prev) => ({
-        ...prev,
-        scenarios: prev.scenarios.map((sc) =>
-          sc.id === scenarioId
-            ? {
-                ...sc,
-                isLockedBaseline: !sc.isLockedBaseline,
-                updatedAt: new Date().toISOString(),
-              }
-            : sc
-        ),
-      }));
-    },
-    [updateInteriorState]
-  );
-
-  const addInteriorCameraBookmark = useCallback(
-    (
-      scenarioId: string,
-      bookmark: Omit<InteriorCameraBookmark, "id" | "createdAt">
-    ): InteriorCameraBookmark | null => {
-      const targetScenario = interiorStudio.scenarios.find((s) => s.id === scenarioId);
-      if (!targetScenario) return null;
-      const existing = targetScenario.cameraBookmarks ?? [];
-      if (existing.length >= 6) return null;
-      const created: InteriorCameraBookmark = {
-        ...bookmark,
-        id: `cam_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-        name: bookmark.name.trim() || `Góc nhìn ${existing.length + 1}`,
-        createdAt: new Date().toISOString(),
-      };
-      updateInteriorState(
-        (prev) => ({
-          ...prev,
-          scenarios: prev.scenarios.map((sc) =>
-            sc.id === scenarioId
-              ? {
-                  ...sc,
-                  cameraBookmarks: [...(sc.cameraBookmarks ?? []).slice(0, 5), created],
-                  updatedAt: new Date().toISOString(),
-                }
-              : sc
-          ),
-        }),
-        { skipUndoHistory: true }
-      );
-      return created;
-    },
-    [interiorStudio.scenarios, updateInteriorState]
-  );
-
-  const deleteInteriorCameraBookmark = useCallback(
-    (scenarioId: string, bookmarkId: string) => {
-      updateInteriorState(
-        (prev) => ({
-          ...prev,
-          scenarios: prev.scenarios.map((sc) =>
-            sc.id === scenarioId
-              ? {
-                  ...sc,
-                  cameraBookmarks: (sc.cameraBookmarks ?? []).filter((b) => b.id !== bookmarkId),
-                  updatedAt: new Date().toISOString(),
-                }
-              : sc
-          ),
-        }),
-        { skipUndoHistory: true }
-      );
-    },
-    [updateInteriorState]
-  );
-
-  const addInteriorFurnitureItem = useCallback(
-    (item: Omit<InteriorFurnitureItem, "id">): InteriorFurnitureItem => {
-      const created: InteriorFurnitureItem = {
-        ...item,
-        id: `furn_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-      };
-      updateInteriorState((prev) => ({
-        ...prev,
-        scenarios: prev.scenarios.map((sc) =>
-          sc.id === prev.activeScenarioId
-            ? { ...sc, items: [...sc.items, created], updatedAt: new Date().toISOString() }
-            : sc
-        ),
-      }));
-      return created;
-    },
-    [updateInteriorState]
-  );
-
-  const updateInteriorFurnitureItem = useCallback(
-    (
-      id: string,
-      patch: Partial<InteriorFurnitureItem>,
-      options?: { skipUndoHistory?: boolean }
-    ) => {
-      updateInteriorState(
-        (prev) => ({
-          ...prev,
-          scenarios: prev.scenarios.map((sc) =>
-            sc.id === prev.activeScenarioId
-              ? {
-                  ...sc,
-                  items: sc.items.map((it) => (it.id === id ? { ...it, ...patch } : it)),
-                  updatedAt: new Date().toISOString(),
-                }
-              : sc
-          ),
-        }),
-        {
-          ...options,
-          debounceCloudMs: options?.skipUndoHistory ? 800 : 0,
-        }
-      );
-    },
-    [updateInteriorState]
-  );
-
-  const relinkCustomGlbItem = useCallback(
-    (itemId: string, customGlbId: string, customGlbName: string) => {
-      updateInteriorState((prev) => ({
-        ...prev,
-        scenarios: prev.scenarios.map((sc) =>
-          sc.id === prev.activeScenarioId
-            ? {
-                ...sc,
-                items: sc.items.map((it) =>
-                  it.id === itemId
-                    ? { ...it, customGlbId, customGlbName }
-                    : it
-                ),
-                updatedAt: new Date().toISOString(),
-              }
-            : sc
-        ),
-      }));
-    },
-    [updateInteriorState]
-  );
-
-  const deleteInteriorFurnitureItem = useCallback(
-    (id: string) => {
-      const activeScenario = stateSnapshotRef.current.interiorStudio.scenarios.find(
-        (sc) => sc.id === stateSnapshotRef.current.interiorStudio.activeScenarioId
-      );
-      const removedItem = activeScenario?.items.find((it) => it.id === id);
-      const nextState = updateInteriorState((prev) => ({
-        ...prev,
-        scenarios: prev.scenarios.map((sc) =>
-          sc.id === prev.activeScenarioId
-            ? {
-                ...sc,
-                items: sc.items.filter((it) => it.id !== id),
-                updatedAt: new Date().toISOString(),
-              }
-            : sc
-        ),
-      }));
-      if (removedItem?.customGlbId) {
-        cleanupUnusedGlbIds([removedItem.customGlbId], nextState.scenarios);
-      }
-    },
-    [updateInteriorState, cleanupUnusedGlbIds]
-  );
-
-  const addInteriorExtraBoqItem = useCallback(
-    (item: Omit<InteriorExtraBoqItem, "id">): InteriorExtraBoqItem => {
-      const created: InteriorExtraBoqItem = {
-        ...item,
-        id: `boq_extra_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-      };
-      updateInteriorState((prev) => ({
-        ...prev,
-        scenarios: prev.scenarios.map((sc) =>
-          sc.id === prev.activeScenarioId
-            ? {
-                ...sc,
-                extraBoqItems: [...sc.extraBoqItems, created],
-                updatedAt: new Date().toISOString(),
-              }
-            : sc
-        ),
-      }));
-      return created;
-    },
-    [updateInteriorState]
-  );
-
-  const addInteriorExtraBoqItemsBatch = useCallback(
-    (items: Omit<InteriorExtraBoqItem, "id">[]): InteriorExtraBoqItem[] => {
-      if (items.length === 0) return [];
-      const baseTs = Date.now();
-      const createdList: InteriorExtraBoqItem[] = items.map((item, idx) => ({
-        ...item,
-        id: `boq_extra_${baseTs}_${idx}_${Math.floor(Math.random() * 1000)}`,
-      }));
-      updateInteriorState((prev) => ({
-        ...prev,
-        scenarios: prev.scenarios.map((sc) =>
-          sc.id === prev.activeScenarioId
-            ? {
-                ...sc,
-                extraBoqItems: [...sc.extraBoqItems, ...createdList],
-                updatedAt: new Date().toISOString(),
-              }
-            : sc
-        ),
-      }));
-      return createdList;
-    },
-    [updateInteriorState]
-  );
-
-  const updateInteriorExtraBoqItem = useCallback(
-    (id: string, patch: Partial<InteriorExtraBoqItem>) => {
-      updateInteriorState((prev) => ({
-        ...prev,
-        scenarios: prev.scenarios.map((sc) =>
-          sc.id === prev.activeScenarioId
-            ? {
-                ...sc,
-                extraBoqItems: sc.extraBoqItems.map((ex) =>
-                  ex.id === id ? { ...ex, ...patch } : ex
-                ),
-                updatedAt: new Date().toISOString(),
-              }
-            : sc
-        ),
-      }));
-    },
-    [updateInteriorState]
-  );
-
-  const deleteInteriorExtraBoqItem = useCallback(
-    (id: string) => {
-      updateInteriorState((prev) => ({
-        ...prev,
-        scenarios: prev.scenarios.map((sc) =>
-          sc.id === prev.activeScenarioId
-            ? {
-                ...sc,
-                extraBoqItems: sc.extraBoqItems.filter((ex) => ex.id !== id),
-                updatedAt: new Date().toISOString(),
-              }
-            : sc
-        ),
-      }));
-    },
-    [updateInteriorState]
-  );
-
-  const showAllHiddenInteriorItems = useCallback(() => {
-    updateInteriorState((prev) => ({
-      ...prev,
-      scenarios: prev.scenarios.map((sc) =>
-        sc.id === prev.activeScenarioId
-          ? {
-              ...sc,
-              items: sc.items.map((it) => (it.isHidden ? { ...it, isHidden: false } : it)),
-              updatedAt: new Date().toISOString(),
-            }
-          : sc
-      ),
-    }));
-  }, [updateInteriorState]);
-
-  const updateBoqItemStatus = useCallback(
-    (origin: "3D_ITEM" | "EXTRA_LINE", id: string, status: InteriorProcurementStatus) => {
-      if (origin === "3D_ITEM") {
-        updateInteriorFurnitureItem(id, { procurementStatus: status });
-      } else {
-        updateInteriorExtraBoqItem(id, { procurementStatus: status });
-      }
-    },
-    [updateInteriorFurnitureItem, updateInteriorExtraBoqItem]
-  );
-
-  const bulkUpdateBoqItems = useCallback(
-    (
-      items: Array<{ origin: "3D_ITEM" | "EXTRA_LINE"; id: string }>,
-      patch: {
-        procurementStatus?: InteriorProcurementStatus;
-        executionPhase?: InteriorExecutionPhase;
-      }
-    ): number => {
-      if (items.length === 0) return 0;
-      const furnitureIds = new Set(
-        items.filter((i) => i.origin === "3D_ITEM").map((i) => i.id)
-      );
-      const extraIds = new Set(
-        items.filter((i) => i.origin === "EXTRA_LINE").map((i) => i.id)
-      );
-      let updatedCount = 0;
-
-      updateInteriorState((prev) => ({
-        ...prev,
-        scenarios: prev.scenarios.map((sc) => {
-          if (sc.id !== prev.activeScenarioId) return sc;
-          const nextItems = sc.items.map((it) => {
-            if (!furnitureIds.has(it.id) || it.source === "DEVELOPER_INCLUDED") {
-              return it;
-            }
-            updatedCount += 1;
-            return { ...it, ...patch };
-          });
-          const nextExtras = sc.extraBoqItems.map((ex) => {
-            if (!extraIds.has(ex.id) || ex.source === "DEVELOPER_INCLUDED") {
-              return ex;
-            }
-            updatedCount += 1;
-            return { ...ex, ...patch };
-          });
-          return {
-            ...sc,
-            items: nextItems,
-            extraBoqItems: nextExtras,
-            updatedAt: new Date().toISOString(),
-          };
-        }),
-      }));
-
-      return updatedCount;
-    },
-    [updateInteriorState]
-  );
-
-  const bulkDeleteExtraBoqItems = useCallback(
-    (ids: string[]): number => {
-      if (ids.length === 0) return 0;
-      const idSet = new Set(ids);
-      let deletedCount = 0;
-      updateInteriorState((prev) => ({
-        ...prev,
-        scenarios: prev.scenarios.map((sc) => {
-          if (sc.id !== prev.activeScenarioId || sc.isLockedBaseline) return sc;
-          const nextExtras = sc.extraBoqItems.filter((ex) => {
-            if (idSet.has(ex.id)) {
-              deletedCount += 1;
-              return false;
-            }
-            return true;
-          });
-          return {
-            ...sc,
-            extraBoqItems: nextExtras,
-            updatedAt: new Date().toISOString(),
-          };
-        }),
-      }));
-      return deletedCount;
-    },
-    [updateInteriorState]
-  );
-
-  const recordBoqPaymentToFinance = useCallback(
-    (input: {
-      origin: "3D_ITEM" | "EXTRA_LINE";
-      itemId: string;
-      itemName: string;
-      amountVnd: number;
-      accountId: string;
-      memberId: FamilyMember;
-      date: string;
-      stage?: InteriorBoqPaymentStage;
-      statusAfter?: "DEPOSITED" | "INSTALLED";
-      note?: string;
-    }): Transaction => {
-      const stage: InteriorBoqPaymentStage = input.stage ?? "DEPOSIT";
-      const stagePrefix =
-        stage === "DEPOSIT"
-          ? "Đặt cọc"
-          : stage === "DELIVERY"
-            ? "Giao hàng"
-            : stage === "ACCEPTANCE"
-              ? "Nghiệm thu"
-              : "Thanh toán";
-
-      const tx = addTransaction({
-        amount: input.amountVnd,
-        date: input.date,
-        type: "EXPENSE",
-        categoryId:
-          categories.find((c) => c.type === "EXPENSE" && c.name.toLowerCase().includes("mua sắm"))?.id ||
-          "cat_expense_shopping",
-        accountId: input.accountId,
-        memberId: input.memberId,
-        scope: "FAMILY",
-        tag: "NORMAL",
-        note: `[Nội thất ${interiorStudio.apartmentCode || "căn hộ"} · ${stagePrefix}] ${input.itemName}${input.note ? ` · ${input.note}` : ""}`,
-      });
-
-      const paymentRecord: InteriorBoqPaymentRecord = {
-        id: `boq_pay_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-        stage,
-        amountVnd: input.amountVnd,
-        date: input.date,
-        accountId: input.accountId,
-        memberId: input.memberId,
-        linkedTransactionId: tx.id,
-        note: input.note,
-      };
-
-      updateInteriorState((prev) => ({
-        ...prev,
-        scenarios: prev.scenarios.map((sc) => {
-          if (sc.id !== prev.activeScenarioId) return sc;
-          if (input.origin === "3D_ITEM") {
-            return {
-              ...sc,
-              items: sc.items.map((it) => {
-                if (it.id !== input.itemId) return it;
-                const nextPayments = [...(it.payments ?? []), paymentRecord];
-                const totalPaid = nextPayments.reduce((s, p) => s + p.amountVnd, 0);
-                const rowTotal = calculateFurnitureItemCostVnd(it);
-                const computedStatus: InteriorProcurementStatus =
-                  input.statusAfter ??
-                  (rowTotal > 0 && totalPaid >= rowTotal ? "INSTALLED" : "DEPOSITED");
-                return {
-                  ...it,
-                  payments: nextPayments,
-                  linkedTransactionId: tx.id,
-                  procurementStatus: computedStatus,
-                };
-              }),
-              updatedAt: new Date().toISOString(),
-            };
-          }
-          return {
-            ...sc,
-            extraBoqItems: sc.extraBoqItems.map((ex) => {
-              if (ex.id !== input.itemId) return ex;
-              const nextPayments = [...(ex.payments ?? []), paymentRecord];
-              const totalPaid = nextPayments.reduce((s, p) => s + p.amountVnd, 0);
-              const rowTotal = Math.round(ex.quantity * ex.unitPriceVnd);
-              const computedStatus: InteriorProcurementStatus =
-                input.statusAfter ??
-                (rowTotal > 0 && totalPaid >= rowTotal ? "INSTALLED" : "DEPOSITED");
-              return {
-                ...ex,
-                payments: nextPayments,
-                linkedTransactionId: tx.id,
-                procurementStatus: computedStatus,
-              };
-            }),
-            updatedAt: new Date().toISOString(),
-          };
-        }),
-      }));
-
-      return tx;
-    },
-    [addTransaction, categories, interiorStudio.apartmentCode, updateInteriorState]
-  );
-
-  const deleteBoqPaymentRecord = useCallback(
-    (
-      origin: "3D_ITEM" | "EXTRA_LINE",
-      itemId: string,
-      paymentId: string,
-      options?: { deleteLinkedFinanceTx?: boolean }
-    ): { ok: boolean } => {
-      const activeScenario = interiorStudio.scenarios.find(
-        (sc) => sc.id === interiorStudio.activeScenarioId
-      );
-      if (!activeScenario) return { ok: false };
-
-      let targetPayment: InteriorBoqPaymentRecord | undefined;
-      if (origin === "3D_ITEM") {
-        const item = activeScenario.items.find((it) => it.id === itemId);
-        targetPayment = item?.payments?.find((p) => p.id === paymentId);
-      } else {
-        const ex = activeScenario.extraBoqItems.find((e) => e.id === itemId);
-        targetPayment = ex?.payments?.find((p) => p.id === paymentId);
-      }
-      if (!targetPayment) return { ok: false };
-
-      if (options?.deleteLinkedFinanceTx && targetPayment.linkedTransactionId) {
-        deleteTransaction(targetPayment.linkedTransactionId);
-      }
-
-      updateInteriorState((prev) => ({
-        ...prev,
-        scenarios: prev.scenarios.map((sc) => {
-          if (sc.id !== prev.activeScenarioId) return sc;
-          if (origin === "3D_ITEM") {
-            return {
-              ...sc,
-              items: sc.items.map((it) => {
-                if (it.id !== itemId) return it;
-                const remainingPayments = (it.payments ?? []).filter((p) => p.id !== paymentId);
-                const totalPaid = remainingPayments.reduce((s, p) => s + p.amountVnd, 0);
-                const rowTotal = calculateFurnitureItemCostVnd(it);
-                const nextStatus: InteriorProcurementStatus =
-                  totalPaid <= 0
-                    ? "QUOTED"
-                    : rowTotal > 0 && totalPaid >= rowTotal
-                      ? "INSTALLED"
-                      : "DEPOSITED";
-                return {
-                  ...it,
-                  payments: remainingPayments,
-                  linkedTransactionId:
-                    remainingPayments[remainingPayments.length - 1]?.linkedTransactionId,
-                  procurementStatus: nextStatus,
-                };
-              }),
-              updatedAt: new Date().toISOString(),
-            };
-          }
-          return {
-            ...sc,
-            extraBoqItems: sc.extraBoqItems.map((ex) => {
-              if (ex.id !== itemId) return ex;
-              const remainingPayments = (ex.payments ?? []).filter((p) => p.id !== paymentId);
-              const totalPaid = remainingPayments.reduce((s, p) => s + p.amountVnd, 0);
-              const rowTotal = Math.round(ex.quantity * ex.unitPriceVnd);
-              const nextStatus: InteriorProcurementStatus =
-                totalPaid <= 0
-                  ? "QUOTED"
-                  : rowTotal > 0 && totalPaid >= rowTotal
-                    ? "INSTALLED"
-                    : "DEPOSITED";
-              return {
-                ...ex,
-                payments: remainingPayments,
-                linkedTransactionId:
-                  remainingPayments[remainingPayments.length - 1]?.linkedTransactionId,
-                procurementStatus: nextStatus,
-              };
-            }),
-            updatedAt: new Date().toISOString(),
-          };
-        }),
-      }));
-
-      return { ok: true };
-    },
-    [interiorStudio.scenarios, interiorStudio.activeScenarioId, deleteTransaction, updateInteriorState]
-  );
-
-  const applyInteriorStylePaletteToAllFurniture = useCallback(
-    (scenarioId: string, preset: InteriorStylePreset) => {
-      updateInteriorState((prev) => ({
-        ...prev,
-        scenarios: prev.scenarios.map((sc) =>
-          sc.id === scenarioId
-            ? {
-                ...sc,
-                stylePreset: preset,
-                items: sc.items.map((it) => ({
-                  ...it,
-                  materialFinish: resolveFinishForStylePreset(it, preset),
-                })),
-                updatedAt: new Date().toISOString(),
-              }
-            : sc
-        ),
-      }));
-    },
-    [updateInteriorState]
-  );
-
-  const addInteriorMepPoint = useCallback(
-    (point: Omit<InteriorMepPoint, "id">): InteriorMepPoint => {
-      const created: InteriorMepPoint = {
-        ...point,
-        id: `mep_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-      };
-      updateInteriorState((prev) => ({
-        ...prev,
-        scenarios: prev.scenarios.map((sc) =>
-          sc.id === prev.activeScenarioId
-            ? {
-                ...sc,
-                mepPoints: [...(sc.mepPoints ?? createDefaultSkyOneA2MepPoints()), created],
-                updatedAt: new Date().toISOString(),
-              }
-            : sc
-        ),
-      }));
-      return created;
-    },
-    [updateInteriorState]
-  );
-
-  const updateInteriorMepPoint = useCallback(
-    (
-      id: string,
-      patch: Partial<InteriorMepPoint>,
-      options?: { skipUndoHistory?: boolean }
-    ) => {
-      updateInteriorState(
-        (prev) => ({
-          ...prev,
-          scenarios: prev.scenarios.map((sc) => {
-            if (sc.id !== prev.activeScenarioId) return sc;
-            const currentMep = sc.mepPoints ?? createDefaultSkyOneA2MepPoints();
-            return {
-              ...sc,
-              mepPoints: currentMep.map((m) => (m.id === id ? { ...m, ...patch } : m)),
-              updatedAt: new Date().toISOString(),
-            };
-          }),
-        }),
-        {
-          ...options,
-          debounceCloudMs: options?.skipUndoHistory ? 800 : 0,
-        }
-      );
-    },
-    [updateInteriorState]
-  );
-
-  const deleteInteriorMepPoint = useCallback(
-    (id: string) => {
-      updateInteriorState((prev) => ({
-        ...prev,
-        scenarios: prev.scenarios.map((sc) => {
-          if (sc.id !== prev.activeScenarioId) return sc;
-          const currentMep = sc.mepPoints ?? createDefaultSkyOneA2MepPoints();
-          return {
-            ...sc,
-            mepPoints: currentMep.filter((m) => m.id !== id),
-            updatedAt: new Date().toISOString(),
-          };
-        }),
-      }));
-    },
-    [updateInteriorState]
-  );
-
-  const resetInteriorMepPoints = useCallback(() => {
-    updateInteriorState((prev) => ({
-      ...prev,
-      scenarios: prev.scenarios.map((sc) =>
-        sc.id === prev.activeScenarioId
-          ? {
-              ...sc,
-              mepPoints: createDefaultSkyOneA2MepPoints(),
-              updatedAt: new Date().toISOString(),
-            }
-          : sc
-      ),
-    }));
-  }, [updateInteriorState]);
-
-  const updateInteriorWallOverride = useCallback(
-    (wallId: string, patch: Partial<InteriorWallOverride>) => {
-      updateInteriorState((prev) => ({
-        ...prev,
-        scenarios: prev.scenarios.map((sc) => {
-          if (sc.id !== prev.activeScenarioId) return sc;
-          const currentMap = sc.wallOverrides ?? {};
-          const existing = currentMap[wallId] ?? { mode: "SOLID" as const, accentFinish: "DEFAULT" as const };
-          const nextEntry: InteriorWallOverride = {
-            mode: patch.mode ?? existing.mode,
-            accentFinish: patch.accentFinish ?? existing.accentFinish,
-          };
-          const nextMap = { ...currentMap };
-          if (nextEntry.mode === "SOLID" && (!nextEntry.accentFinish || nextEntry.accentFinish === "DEFAULT")) {
-            delete nextMap[wallId];
-          } else {
-            nextMap[wallId] = nextEntry;
-          }
-          return {
-            ...sc,
-            wallOverrides: Object.keys(nextMap).length > 0 ? nextMap : undefined,
-            updatedAt: new Date().toISOString(),
-          };
-        }),
-      }));
-    },
-    [updateInteriorState]
-  );
-
-  const updateInteriorDoorOverride = useCallback(
-    (openingId: string, mode: InteriorDoorMode) => {
-      updateInteriorState((prev) => ({
-        ...prev,
-        scenarios: prev.scenarios.map((sc) => {
-          if (sc.id !== prev.activeScenarioId) return sc;
-          const nextMap = { ...(sc.doorOverrides ?? {}) };
-          if (mode === "SWING_90") {
-            delete nextMap[openingId];
-          } else {
-            nextMap[openingId] = mode;
-          }
-          return {
-            ...sc,
-            doorOverrides: Object.keys(nextMap).length > 0 ? nextMap : undefined,
-            updatedAt: new Date().toISOString(),
-          };
-        }),
-      }));
-    },
-    [updateInteriorState]
-  );
-
-  const updateInteriorFloorPattern = useCallback(
-    (roomId: string, pattern: InteriorFloorPattern) => {
-      updateInteriorState((prev) => ({
-        ...prev,
-        scenarios: prev.scenarios.map((sc) => {
-          if (sc.id !== prev.activeScenarioId) return sc;
-          const nextMap = { ...(sc.roomFloorOverrides ?? {}) };
-          if (pattern === "STRAIGHT") {
-            delete nextMap[roomId];
-          } else {
-            nextMap[roomId] = pattern;
-          }
-          return {
-            ...sc,
-            roomFloorOverrides: Object.keys(nextMap).length > 0 ? nextMap : undefined,
-            updatedAt: new Date().toISOString(),
-          };
-        }),
-      }));
-    },
-    [updateInteriorState]
-  );
-
-  const updateInteriorLightingZones = useCallback(
-    (patch: Partial<InteriorLightingZones>) => {
-      updateInteriorState(
-        (prev) => ({
-          ...prev,
-          scenarios: prev.scenarios.map((sc) => {
-            if (sc.id !== prev.activeScenarioId) return sc;
-            return {
-              ...sc,
-              lightingZones: {
-                ...(sc.lightingZones ?? DEFAULT_LIGHTING_ZONES),
-                ...patch,
-              },
-              updatedAt: new Date().toISOString(),
-            };
-          }),
-        }),
-        { skipUndoHistory: true, debounceCloudMs: 900 }
-      );
-    },
-    [updateInteriorState]
-  );
-
-  const updateInteriorCurtainOpenRatio = useCallback(
-    (ratio: number) => {
-      const clamped = Math.max(0, Math.min(1, Number(ratio.toFixed(2))));
-      updateInteriorState(
-        (prev) => ({
-          ...prev,
-          scenarios: prev.scenarios.map((sc) =>
-            sc.id === prev.activeScenarioId
-              ? { ...sc, curtainOpenRatio: clamped, updatedAt: new Date().toISOString() }
-              : sc
-          ),
-        }),
-        { skipUndoHistory: true, debounceCloudMs: 900 }
-      );
-    },
-    [updateInteriorState]
-  );
-
-  const commitInteriorUndoSnapshot = useCallback((snapshot: InteriorStudioState) => {
-    const nextUndo = [...interiorUndoStackRef.current.slice(-24), snapshot];
-    interiorUndoStackRef.current = nextUndo;
-    interiorRedoStackRef.current = [];
-    setInteriorUndoStack(nextUndo);
-    setInteriorRedoStack([]);
-  }, []);
-
-  const toggleHandoverChecklistItem = useCallback(
-    (id: string) => {
-      const nowIso = new Date().toISOString();
-      updateInteriorState(
-        (prev) => ({
-          ...prev,
-          handoverChecklist: prev.handoverChecklist.map((it) => {
-            if (it.id !== id) return it;
-            const nextChecked = !it.checked;
-            return {
-              ...it,
-              checked: nextChecked,
-              status: nextChecked ? "PASSED" : "PENDING",
-              updatedAt: nowIso,
-            };
-          }),
-        }),
-        { skipUndoHistory: true }
-      );
-    },
-    [updateInteriorState]
-  );
-
-  const updateHandoverChecklistStatus = useCallback(
-    (id: string, status: HandoverChecklistStatus) => {
-      const nowIso = new Date().toISOString();
-      updateInteriorState(
-        (prev) => ({
-          ...prev,
-          handoverChecklist: prev.handoverChecklist.map((it) =>
-            it.id === id
-              ? {
-                  ...it,
-                  status,
-                  checked: status === "PASSED",
-                  updatedAt: nowIso,
-                }
-              : it
-          ),
-        }),
-        { skipUndoHistory: true }
-      );
-    },
-    [updateInteriorState]
-  );
-
-  const updateHandoverChecklistNote = useCallback(
-    (id: string, note: string) => {
-      const nowIso = new Date().toISOString();
-      updateInteriorState(
-        (prev) => ({
-          ...prev,
-          handoverChecklist: prev.handoverChecklist.map((it) =>
-            it.id === id ? { ...it, note, updatedAt: nowIso } : it
-          ),
-        }),
-        { skipUndoHistory: true, debounceCloudMs: 900 }
-      );
-    },
-    [updateInteriorState]
-  );
-
-  const updateHandoverChecklistPhoto = useCallback(
-    (id: string, localPhotoKey: string | undefined) => {
-      const nowIso = new Date().toISOString();
-      updateInteriorState(
-        (prev) => ({
-          ...prev,
-          handoverChecklist: prev.handoverChecklist.map((it) =>
-            it.id === id ? { ...it, localPhotoKey, updatedAt: nowIso } : it
-          ),
-        }),
-        { skipUndoHistory: true }
-      );
-    },
-    [updateInteriorState]
-  );
-
-  const addHandoverChecklistItem = useCallback(
-    (input: {
-      zoneCode: string;
-      zoneName: string;
-      title: string;
-      specDetail: string;
-      status?: HandoverChecklistStatus;
-      note?: string;
-    }): HandoverChecklistItem => {
-      const nowIso = new Date().toISOString();
-      const status: HandoverChecklistStatus = input.status ?? "DEFECT_MINOR";
-      const created: HandoverChecklistItem = {
-        id: `snag_custom_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-        zoneCode: input.zoneCode,
-        zoneName: input.zoneName,
-        title: input.title.trim(),
-        specDetail: input.specDetail.trim() || "Hạng mục phát sinh kiểm tra tại hiện trường",
-        checked: status === "PASSED",
-        status,
-        isCustom: true,
-        note: input.note?.trim() || undefined,
-        updatedAt: nowIso,
-      };
-      updateInteriorState(
-        (prev) => ({
-          ...prev,
-          handoverChecklist: [created, ...prev.handoverChecklist],
-        }),
-        { skipUndoHistory: true }
-      );
-      return created;
-    },
-    [updateInteriorState]
-  );
-
-  const deleteHandoverChecklistItem = useCallback(
-    (id: string) => {
-      updateInteriorState(
-        (prev) => ({
-          ...prev,
-          handoverChecklist: prev.handoverChecklist.filter((it) => !(it.id === id && it.isCustom)),
-        }),
-        { skipUndoHistory: true }
-      );
-    },
-    [updateInteriorState]
-  );
-
-  const undoInteriorChange = useCallback(() => {
-    const currentStack = interiorUndoStackRef.current;
-    if (currentStack.length === 0) return;
-    const previous = currentStack[currentStack.length - 1];
-    const nextUndo = currentStack.slice(0, -1);
-    const nextRedo = [...interiorRedoStackRef.current.slice(-24), stateSnapshotRef.current.interiorStudio];
-
-    interiorUndoStackRef.current = nextUndo;
-    interiorRedoStackRef.current = nextRedo;
-    stateSnapshotRef.current = { ...stateSnapshotRef.current, interiorStudio: previous };
-
-    setInteriorUndoStack(nextUndo);
-    setInteriorRedoStack(nextRedo);
-    setInteriorStudio(previous);
-    queueCloudMutation({ type: "UPSERT_INTERIOR_STUDIO", payload: previous });
-  }, [queueCloudMutation]);
-
-  const redoInteriorChange = useCallback(() => {
-    const currentRedo = interiorRedoStackRef.current;
-    if (currentRedo.length === 0) return;
-    const next = currentRedo[currentRedo.length - 1];
-    const nextRedo = currentRedo.slice(0, -1);
-    const nextUndo = [...interiorUndoStackRef.current.slice(-24), stateSnapshotRef.current.interiorStudio];
-
-    interiorRedoStackRef.current = nextRedo;
-    interiorUndoStackRef.current = nextUndo;
-    stateSnapshotRef.current = { ...stateSnapshotRef.current, interiorStudio: next };
-
-    setInteriorRedoStack(nextRedo);
-    setInteriorUndoStack(nextUndo);
-    setInteriorStudio(next);
-    queueCloudMutation({ type: "UPSERT_INTERIOR_STUDIO", payload: next });
-  }, [queueCloudMutation]);
-
-  const updateInteriorTargetHandoverDate = useCallback(
-    (targetHandoverDate: string) => {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(targetHandoverDate)) return;
-      updateInteriorState(
-        (prev) => ({
-          ...prev,
-          targetHandoverDate,
-        }),
-        { skipUndoHistory: true }
-      );
-    },
-    [updateInteriorState]
-  );
-
-  const resetInteriorStudio = useCallback(() => {
-    const previousScenarios = stateSnapshotRef.current.interiorStudio.scenarios;
-    const candidateGlbIds = previousScenarios.flatMap((sc) =>
-      sc.items.map((it) => it.customGlbId)
-    );
-    const fresh = createDefaultInteriorStudio();
-    if (interiorCloudDebounceRef.current !== null && typeof window !== "undefined") {
-      window.clearTimeout(interiorCloudDebounceRef.current);
-      interiorCloudDebounceRef.current = null;
-    }
-    pendingInteriorCloudStateRef.current = null;
-    interiorUndoStackRef.current = [];
-    interiorRedoStackRef.current = [];
-    stateSnapshotRef.current = { ...stateSnapshotRef.current, interiorStudio: fresh };
-    setInteriorUndoStack([]);
-    setInteriorRedoStack([]);
-    setInteriorStudio(fresh);
-    queueCloudMutation({ type: "UPSERT_INTERIOR_STUDIO", payload: fresh });
-    cleanupUnusedGlbIds(candidateGlbIds, fresh.scenarios);
-  }, [queueCloudMutation, cleanupUnusedGlbIds]);
+  const {
+    addGoldLot,
+    updateGoldLot,
+    deleteGoldLot,
+    bulkUpdateGoldLots,
+    bulkDeleteGoldLots,
+    recordGoldSale,
+    recordBatchGoldSale,
+    undoGoldSale,
+    updateGoldPriceQuote,
+    updateGoldMacro,
+    updateGoldDcaPlan,
+    toggleGoldIncludeInNetWorth,
+    addGoldAlertRule,
+    toggleGoldAlertRule,
+    deleteGoldAlertRule,
+    fetchReferenceGoldPrices,
+    reconcileGoldPortfolio,
+    resetGoldPortfolio,
+  } = useGoldDomain({
+    goldPortfolio,
+    setGoldPortfolio,
+    categories,
+    stateSnapshotRef,
+    queueCloudMutation,
+    addTransaction,
+    deleteTransaction,
+  });
+
+  const {
+    setActiveInteriorScenario,
+    updateInteriorScenarioMeta,
+    duplicateInteriorScenario,
+    deleteInteriorScenario,
+    toggleInteriorScenarioBaselineLock,
+    addInteriorCameraBookmark,
+    deleteInteriorCameraBookmark,
+    addInteriorFurnitureItem,
+    updateInteriorFurnitureItem,
+    relinkCustomGlbItem,
+    deleteInteriorFurnitureItem,
+    addInteriorExtraBoqItem,
+    addInteriorExtraBoqItemsBatch,
+    updateInteriorExtraBoqItem,
+    deleteInteriorExtraBoqItem,
+    showAllHiddenInteriorItems,
+    updateBoqItemStatus,
+    bulkUpdateBoqItems,
+    bulkDeleteExtraBoqItems,
+    recordBoqPaymentToFinance,
+    deleteBoqPaymentRecord,
+    applyInteriorStylePaletteToAllFurniture,
+    addInteriorMepPoint,
+    updateInteriorMepPoint,
+    deleteInteriorMepPoint,
+    resetInteriorMepPoints,
+    updateInteriorWallOverride,
+    updateInteriorDoorOverride,
+    updateInteriorFloorPattern,
+    updateInteriorLightingZones,
+    updateInteriorCurtainOpenRatio,
+    commitInteriorUndoSnapshot,
+    toggleHandoverChecklistItem,
+    updateHandoverChecklistStatus,
+    updateHandoverChecklistNote,
+    updateHandoverChecklistPhoto,
+    addHandoverChecklistItem,
+    deleteHandoverChecklistItem,
+    undoInteriorChange,
+    redoInteriorChange,
+    updateInteriorTargetHandoverDate,
+    resetInteriorStudio,
+  } = useInteriorDomain({
+    interiorStudio,
+    setInteriorStudio,
+    setInteriorUndoStack,
+    setInteriorRedoStack,
+    interiorUndoStackRef,
+    interiorRedoStackRef,
+    interiorCloudDebounceRef,
+    pendingInteriorCloudStateRef,
+    stateSnapshotRef,
+    categories,
+    queueCloudMutation,
+    addTransaction,
+    deleteTransaction,
+  });
 
   const resetToMockData = useCallback(() => {
     const empty = createEmptyAppState();
@@ -7508,8 +4762,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     refreshAccessRequests,
     approveUserAccess,
     rejectOrSuspendUserAccess,
-    bootstrapFamilyDataToCloud,
-    restoreSkyOneFromServerSeed,
     signInCloud,
     signUpCloud,
     resendSignupConfirmationCloud,

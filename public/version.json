@@ -1,13 +1,13 @@
 {
-  "version": "1.9.0",
-  "buildId": "v1.9.0-fullstack-ecosystem",
-  "releasedAt": "2026-11-22",
-  "title": "Hoàn thiện Full-Stack Bảo mật, Đồng bộ Đa thiết bị & Liên thông 4 Sub-App",
+  "version": "1.9.2",
+  "buildId": "v1.9.2-security-sync-hardening",
+  "releasedAt": "2026-12-09",
+  "title": "Siết chặt Bảo mật Production, Đồng bộ Tuần tự & Chế độ Cục bộ Linh hoạt",
   "mandatory": false,
   "highlights": [
-    "Khóa chuẩn Express Backend với Zod validation toàn diện cho 9 tuyến API, Rate Limiter tách luồng AI/đọc nhẹ, Timeout bảo vệ Gemini và chuẩn lỗi HTTP thống nhất.",
-    "Nâng cấp đồng bộ Supabase chống ghi đè bằng Revision Optimistic Locking + Smart Merge tự động cho SKYONE/GOLD/INTERIOR, Dead-Letter Outbox không chặn hàng đợi và đồng bộ ảnh Snag List / file 3D GLB qua Supabase Storage.",
-    "Bổ sung AI OCR sao kê vay BIDV & cố vấn chiến lược trả trước hạn cho SKYONE, AI quét báo giá nhà thầu BOQ & cầu nối quyết toán 1 chạm sang FINANCE cho INTERIOR, cùng hiệu chỉnh biên độ giá vàng nội địa.",
-    "Hợp nhất Tổng Gia Sản Hộ Gia Đình (Tiền + Đầu tư + Kho Vàng Bid + Vốn chủ SKYONE - Dư nợ), Trung tâm Thông báo 4 Sub-App và mở rộng Data Studio kiểm toán toàn hệ sinh thái."
+    "Khóa chặt phân quyền Supabase RPC với advisory lock atomic, audit log quản trị, search_path an toàn và fail-closed hoàn toàn trên máy chủ.",
+    "Loại bỏ toàn bộ dữ liệu mẫu riêng tư, bổ sung Chế độ Cục bộ (Local-Only Mode) cho phép dùng ngay kèm sao lưu JSON khi chưa kết nối Cloud.",
+    "Tuần tự hóa hàng đợi ghi Cloud theo thực thể, bổ sung RPC khôi phục nguyên tử toàn bộ trạng thái và kiểm tra phiên bản Outbox khi đồng bộ.",
+    "Chuẩn hóa vòng đời cập nhật Service Worker trạng thái waiting, đồng bộ SSOT phiên bản và loại bỏ inline script ở production CSP."
   ]
 }

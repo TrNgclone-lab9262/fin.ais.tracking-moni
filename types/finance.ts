@@ -159,8 +159,8 @@ export interface AppSettings {
   autoLockMinutes?: number;         // Tự động khóa sau X phút không thao tác (0 = tắt)
   lockOnBackground?: boolean;       // Tự động khóa khi ẩn ứng dụng xuống nền
   authActiveProfile?: AuthMemberId; // Hồ sơ đăng nhập gần nhất trên /login
-  husbandAuth?: MemberAuthConfig;   // Cấu hình Code, Face ID & nền khóa của Anh Chuột
-  wifeAuth?: MemberAuthConfig;      // Cấu hình Code, Face ID & nền khóa của Bé Mèo
+  husbandAuth?: MemberAuthConfig;   // Cấu hình Code, Face ID & nền khóa của Thành viên 1
+  wifeAuth?: MemberAuthConfig;      // Cấu hình Code, Face ID & nền khóa của Thành viên 2
   requireAuthForDangerActions?: boolean; // Hỏi mã Code / Face ID cho thao tác nguy hiểm (Reset, xóa hàng loạt, ghi đè)
   quickAuth?: QuickAuthSettings;    // Xác thực nhanh Face ID / Mã Code độc lập cho các mục nhạy cảm
   dismissedRecurringSuggestionKeys?: string[]; // Các mẫu gợi ý định kỳ từ lịch sử đã ẩn
@@ -690,7 +690,7 @@ export interface HandoverChecklistItem {
 }
 
 export interface InteriorStudioState {
-  apartmentCode: string;         // 'A.12A.07 · Loại A2 (2PN 1WC)'
+  apartmentCode: string;         // Mã căn hộ do người dùng thiết lập (VD: 'Loại A2 (2PN 1WC)')
   usableAreaSqm: number;         // 51.0 (CAD A2) / 51.9 (HĐMB)
   builtUpAreaSqm: number;        // 55.3 (CAD A2)
   orientation: 'EAST_SOUTHEAST' | 'EAST' | 'SOUTH' | 'WEST';

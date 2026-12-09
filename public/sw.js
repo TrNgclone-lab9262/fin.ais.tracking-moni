@@ -6,7 +6,7 @@
  * - Bỏ qua cache cho `/api/*`, `/version.json`, `/sw.js` và dùng Network-First cho HTML điều hướng để tránh lỗi màn hình trắng sau khi nâng cấp.
  */
 
-const SW_VERSION = '1.9.1';
+const SW_VERSION = '1.9.2';
 const CACHE_PREFIX = 'homemoni-pwa-';
 const CACHE_NAME = `${CACHE_PREFIX}v${SW_VERSION}`;
 const STATIC_ASSETS = [
@@ -55,9 +55,8 @@ self.addEventListener('install', (event) => {
       return cache.addAll(STATIC_ASSETS).catch(() => undefined);
     })
   );
-
-  // Kích hoạt ngay ở lần đầu hoặc khi vá lỗi cache cũ để loại bỏ module hỏng tức thì
-  self.skipWaiting();
+  // Giữ Service Worker mới ở trạng thái `waiting` nếu đang có controller hoạt động,
+  // chỉ kích hoạt qua message `{ type: 'SKIP_WAITING' }` khi người dùng xác nhận cập nhật.
 });
 
 // 2. Kích hoạt & Dọn bộ nhớ đệm vỏ ứng dụng của các phiên bản cũ

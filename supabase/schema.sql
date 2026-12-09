@@ -84,6 +84,21 @@ CREATE INDEX IF NOT EXISTS idx_household_members_user ON public.household_member
 CREATE INDEX IF NOT EXISTS idx_profiles_household_id ON public.profiles(household_id);
 CREATE INDEX IF NOT EXISTS idx_profiles_access_status ON public.profiles(access_status);
 
+CREATE TABLE IF NOT EXISTS public.admin_audit_logs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  actor_user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  target_user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  action text NOT NULL,
+  previous_status text NOT NULL,
+  new_status text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_created_at
+  ON public.admin_audit_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_target_user
+  ON public.admin_audit_logs(target_user_id, created_at DESC);
+
 -- ============================================================================
 -- 2. SCOPED DATA TABLES (4 SUB-APPS: FINANCE, SKYONE, GOLD, INTERIOR)
 -- ============================================================================
@@ -417,7 +432,7 @@ CREATE OR REPLACE FUNCTION public.handle_new_user_profile()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_slot text;
@@ -435,6 +450,8 @@ BEGIN
     split_part(coalesce(NEW.email, ''), '@', 1),
     ''
   );
+
+  PERFORM pg_advisory_xact_lock(hashtext('home_moni_initial_admin_bootstrap'));
 
   SELECT EXISTS (
     SELECT 1 FROM public.profiles WHERE is_system_admin = true
@@ -476,7 +493,25 @@ CREATE TRIGGER on_auth_user_created_profile
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user_profile();
 
 -- Backfill existing users safely:
--- Existing OWNERs become APPROVED + System Admin; existing PARTNERs stay APPROVED.
+-- Only promote at most the single earliest legacy OWNER if NO system admin exists yet.
+WITH admin_check AS (
+  SELECT EXISTS (SELECT 1 FROM public.profiles WHERE is_system_admin = true) AS has_admin
+),
+ranked_users AS (
+  SELECT
+    u.id,
+    u.email,
+    coalesce(nullif(hm.display_name, ''), split_part(coalesce(u.email, ''), '@', 1), '') AS display_name,
+    coalesce(hm.member_slot, 'HUSBAND') AS member_slot,
+    hm.household_id,
+    hm.role,
+    hm.joined_at,
+    row_number() OVER (
+      ORDER BY CASE WHEN hm.role = 'OWNER' THEN 0 ELSE 1 END, coalesce(hm.joined_at, u.created_at) ASC, u.id ASC
+    ) AS owner_rank
+  FROM auth.users u
+  LEFT JOIN public.household_members hm ON hm.user_id = u.id
+)
 INSERT INTO public.profiles (
   id,
   email,
@@ -489,28 +524,27 @@ INSERT INTO public.profiles (
   approved_at
 )
 SELECT
-  u.id,
-  u.email,
-  coalesce(nullif(hm.display_name, ''), split_part(coalesce(u.email, ''), '@', 1), ''),
-  coalesce(hm.member_slot, 'HUSBAND'),
-  hm.household_id,
-  hm.role,
-  CASE WHEN hm.household_id IS NOT NULL THEN 'APPROVED' ELSE 'PENDING' END,
-  CASE WHEN hm.role = 'OWNER' THEN true ELSE false END,
-  CASE WHEN hm.household_id IS NOT NULL THEN coalesce(hm.joined_at, now()) ELSE NULL END
-FROM auth.users u
-LEFT JOIN public.household_members hm ON hm.user_id = u.id
+  ru.id,
+  ru.email,
+  ru.display_name,
+  ru.member_slot,
+  ru.household_id,
+  ru.role,
+  CASE WHEN ru.household_id IS NOT NULL THEN 'APPROVED' ELSE 'PENDING' END,
+  CASE WHEN NOT ac.has_admin AND ru.role = 'OWNER' AND ru.owner_rank = 1 THEN true ELSE false END,
+  CASE WHEN ru.household_id IS NOT NULL THEN coalesce(ru.joined_at, now()) ELSE NULL END
+FROM ranked_users ru
+CROSS JOIN admin_check ac
 ON CONFLICT (id) DO UPDATE
   SET email = coalesce(EXCLUDED.email, public.profiles.email),
       household_id = coalesce(public.profiles.household_id, EXCLUDED.household_id),
       role = coalesce(public.profiles.role, EXCLUDED.role),
       access_status = CASE
         WHEN public.profiles.access_status IN ('REJECTED', 'SUSPENDED') THEN public.profiles.access_status
-        WHEN public.profiles.is_system_admin = true OR EXCLUDED.is_system_admin = true THEN 'APPROVED'
+        WHEN public.profiles.is_system_admin = true THEN 'APPROVED'
         WHEN coalesce(public.profiles.household_id, EXCLUDED.household_id) IS NOT NULL THEN 'APPROVED'
         ELSE public.profiles.access_status
       END,
-      is_system_admin = (public.profiles.is_system_admin OR EXCLUDED.is_system_admin),
       approved_at = coalesce(public.profiles.approved_at, EXCLUDED.approved_at);
 
 -- ============================================================================
@@ -522,7 +556,7 @@ RETURNS uuid
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT coalesce(
     (SELECT p.household_id FROM public.profiles p WHERE p.id = auth.uid() LIMIT 1),
@@ -535,7 +569,7 @@ RETURNS text
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT coalesce(
     (SELECT p.role FROM public.profiles p WHERE p.id = auth.uid() LIMIT 1),
@@ -548,7 +582,7 @@ RETURNS text
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT coalesce(
     (SELECT p.access_status FROM public.profiles p WHERE p.id = auth.uid() LIMIT 1),
@@ -561,7 +595,7 @@ RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT coalesce(
     (SELECT p.is_system_admin FROM public.profiles p WHERE p.id = auth.uid() LIMIT 1),
@@ -574,7 +608,7 @@ RETURNS uuid
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT p.approved_by FROM public.profiles p WHERE p.id = auth.uid() LIMIT 1;
 $$;
@@ -584,7 +618,7 @@ RETURNS timestamptz
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT p.approved_at FROM public.profiles p WHERE p.id = auth.uid() LIMIT 1;
 $$;
@@ -594,7 +628,7 @@ RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT EXISTS (
     SELECT 1
@@ -609,7 +643,7 @@ RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT public.is_approved_user()
   AND (
@@ -643,7 +677,7 @@ CREATE OR REPLACE FUNCTION public.generate_household_invite_code()
 RETURNS text
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   chars text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -670,7 +704,7 @@ CREATE OR REPLACE FUNCTION public.create_household(
 RETURNS public.households
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_uid uuid := auth.uid();
@@ -746,7 +780,7 @@ CREATE OR REPLACE FUNCTION public.join_household_by_code(
 RETURNS public.households
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_uid uuid := auth.uid();
@@ -848,7 +882,7 @@ CREATE OR REPLACE FUNCTION public.regenerate_invite_code(p_household_id uuid)
 RETURNS text
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_uid uuid := auth.uid();
@@ -879,7 +913,7 @@ CREATE OR REPLACE FUNCTION public.leave_household(p_household_id uuid)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_uid uuid := auth.uid();
@@ -925,7 +959,7 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_uid uuid := auth.uid();
@@ -965,7 +999,7 @@ CREATE OR REPLACE FUNCTION public.admin_set_user_access_status(
 RETURNS public.profiles
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_uid uuid := auth.uid();
@@ -1002,6 +1036,21 @@ BEGIN
   WHERE id = p_target_user_id
   RETURNING * INTO v_updated;
 
+  INSERT INTO public.admin_audit_logs (
+    actor_user_id,
+    target_user_id,
+    action,
+    previous_status,
+    new_status
+  )
+  VALUES (
+    v_uid,
+    p_target_user_id,
+    'SET_ACCESS_STATUS',
+    v_target.access_status,
+    v_status
+  );
+
   RETURN v_updated;
 END;
 $$;
@@ -1010,27 +1059,29 @@ CREATE OR REPLACE FUNCTION public.claim_initial_admin_if_eligible()
 RETURNS public.profiles
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_uid uuid := auth.uid();
   v_has_admin boolean;
-  v_is_owner boolean;
   v_profile public.profiles;
 BEGIN
   IF v_uid IS NULL THEN
     RAISE EXCEPTION 'Unauthorized';
   END IF;
 
+  PERFORM pg_advisory_xact_lock(hashtext('home_moni_initial_admin_bootstrap'));
+
+  SELECT * INTO v_profile FROM public.profiles WHERE id = v_uid LIMIT 1;
+  IF v_profile.id IS NOT NULL AND v_profile.access_status IN ('REJECTED', 'SUSPENDED') THEN
+    RETURN v_profile;
+  END IF;
+
   SELECT EXISTS (
     SELECT 1 FROM public.profiles WHERE is_system_admin = true AND id <> v_uid
   ) INTO v_has_admin;
 
-  SELECT EXISTS (
-    SELECT 1 FROM public.household_members WHERE user_id = v_uid AND role = 'OWNER'
-  ) INTO v_is_owner;
-
-  IF NOT v_has_admin OR v_is_owner THEN
+  IF NOT v_has_admin THEN
     UPDATE public.profiles
     SET is_system_admin = true,
         access_status = 'APPROVED',
@@ -1042,8 +1093,415 @@ BEGIN
     RETURN v_profile;
   END IF;
 
-  SELECT * INTO v_profile FROM public.profiles WHERE id = v_uid LIMIT 1;
   RETURN v_profile;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.push_full_household_state(
+  p_household_id uuid,
+  p_payload jsonb
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_skyone_rev bigint := NULL;
+  v_gold_rev bigint := NULL;
+  v_interior_rev bigint := NULL;
+  v_skyone jsonb;
+  v_gold jsonb;
+  v_interior jsonb;
+  v_settings jsonb;
+BEGIN
+  IF v_uid IS NULL OR NOT public.is_approved_user() OR NOT public.is_household_member(p_household_id) THEN
+    RAISE EXCEPTION 'Không có quyền đồng bộ toàn bộ dữ liệu cho Tổ ấm này.';
+  END IF;
+
+  IF p_payload IS NULL OR jsonb_typeof(p_payload) <> 'object' THEN
+    RAISE EXCEPTION 'Dữ liệu đồng bộ không hợp lệ.';
+  END IF;
+
+  -- Replace collection tables atomically inside this single PostgreSQL transaction
+  DELETE FROM public.categories WHERE household_id = p_household_id;
+  IF jsonb_typeof(p_payload->'categories') = 'array' AND jsonb_array_length(p_payload->'categories') > 0 THEN
+    INSERT INTO public.categories (
+      household_id, id, name, type, color, icon, is_default, is_hidden, updated_at
+    )
+    SELECT
+      p_household_id,
+      x.id,
+      x.name,
+      x.type,
+      x.color,
+      x.icon,
+      coalesce(x.is_default, false),
+      coalesce(x.is_hidden, false),
+      coalesce(x.updated_at, now())
+    FROM jsonb_to_recordset(p_payload->'categories') AS x(
+      id text,
+      name text,
+      type text,
+      color text,
+      icon text,
+      is_default boolean,
+      is_hidden boolean,
+      updated_at timestamptz
+    );
+  END IF;
+
+  DELETE FROM public.accounts WHERE household_id = p_household_id;
+  IF jsonb_typeof(p_payload->'accounts') = 'array' AND jsonb_array_length(p_payload->'accounts') > 0 THEN
+    INSERT INTO public.accounts (
+      household_id, id, name, type, owner, is_salary_account, credit_limit,
+      statement_day, due_day, initial_balance, current_balance, account_number,
+      color, icon, updated_at
+    )
+    SELECT
+      p_household_id,
+      x.id,
+      x.name,
+      x.type,
+      x.owner,
+      coalesce(x.is_salary_account, false),
+      coalesce(x.credit_limit, 0),
+      x.statement_day,
+      x.due_day,
+      coalesce(x.initial_balance, 0),
+      coalesce(x.current_balance, 0),
+      x.account_number,
+      x.color,
+      x.icon,
+      coalesce(x.updated_at, now())
+    FROM jsonb_to_recordset(p_payload->'accounts') AS x(
+      id text,
+      name text,
+      type text,
+      owner text,
+      is_salary_account boolean,
+      credit_limit numeric,
+      statement_day int,
+      due_day int,
+      initial_balance numeric,
+      current_balance numeric,
+      account_number text,
+      color text,
+      icon text,
+      updated_at timestamptz
+    );
+  END IF;
+
+  DELETE FROM public.transactions WHERE household_id = p_household_id;
+  IF jsonb_typeof(p_payload->'transactions') = 'array' AND jsonb_array_length(p_payload->'transactions') > 0 THEN
+    INSERT INTO public.transactions (
+      household_id, id, amount, date, type, category_id, account_id,
+      to_account_id, member_id, scope, note, tag, created_at, updated_at
+    )
+    SELECT
+      p_household_id,
+      x.id,
+      x.amount,
+      x.date,
+      x.type,
+      x.category_id,
+      x.account_id,
+      x.to_account_id,
+      x.member_id,
+      x.scope,
+      x.note,
+      coalesce(x.tag, 'NORMAL'),
+      coalesce(x.created_at, now()::text),
+      coalesce(x.updated_at, now()::text)
+    FROM jsonb_to_recordset(p_payload->'transactions') AS x(
+      id text,
+      amount numeric,
+      date text,
+      type text,
+      category_id text,
+      account_id text,
+      to_account_id text,
+      member_id text,
+      scope text,
+      note text,
+      tag text,
+      created_at text,
+      updated_at text
+    );
+  END IF;
+
+  DELETE FROM public.category_budgets WHERE household_id = p_household_id;
+  IF jsonb_typeof(p_payload->'budgets') = 'array' AND jsonb_array_length(p_payload->'budgets') > 0 THEN
+    INSERT INTO public.category_budgets (
+      household_id, category_id, month, limit_amount, updated_at
+    )
+    SELECT
+      p_household_id,
+      x.category_id,
+      x.month,
+      x.limit_amount,
+      coalesce(x.updated_at, now())
+    FROM jsonb_to_recordset(p_payload->'budgets') AS x(
+      category_id text,
+      month text,
+      limit_amount numeric,
+      updated_at timestamptz
+    );
+  END IF;
+
+  DELETE FROM public.savings_goals WHERE household_id = p_household_id;
+  IF jsonb_typeof(p_payload->'goals') = 'array' AND jsonb_array_length(p_payload->'goals') > 0 THEN
+    INSERT INTO public.savings_goals (
+      household_id, id, name, target_amount, current_amount, deadline,
+      icon, is_completed, member_id, updated_at
+    )
+    SELECT
+      p_household_id,
+      x.id,
+      x.name,
+      x.target_amount,
+      coalesce(x.current_amount, 0),
+      x.deadline,
+      x.icon,
+      coalesce(x.is_completed, false),
+      coalesce(x.member_id, 'SHARED'),
+      coalesce(x.updated_at, now())
+    FROM jsonb_to_recordset(p_payload->'goals') AS x(
+      id text,
+      name text,
+      target_amount numeric,
+      current_amount numeric,
+      deadline text,
+      icon text,
+      is_completed boolean,
+      member_id text,
+      updated_at timestamptz
+    );
+  END IF;
+
+  DELETE FROM public.debts WHERE household_id = p_household_id;
+  IF jsonb_typeof(p_payload->'debts') = 'array' AND jsonb_array_length(p_payload->'debts') > 0 THEN
+    INSERT INTO public.debts (
+      household_id, id, name, type, total_amount, paid_amount, interest_rate,
+      start_date, due_date, status, member_id, updated_at
+    )
+    SELECT
+      p_household_id,
+      x.id,
+      x.name,
+      x.type,
+      x.total_amount,
+      coalesce(x.paid_amount, 0),
+      coalesce(x.interest_rate, 0),
+      x.start_date,
+      x.due_date,
+      coalesce(x.status, 'ACTIVE'),
+      coalesce(x.member_id, 'SHARED'),
+      coalesce(x.updated_at, now())
+    FROM jsonb_to_recordset(p_payload->'debts') AS x(
+      id text,
+      name text,
+      type text,
+      total_amount numeric,
+      paid_amount numeric,
+      interest_rate numeric,
+      start_date text,
+      due_date text,
+      status text,
+      member_id text,
+      updated_at timestamptz
+    );
+  END IF;
+
+  DELETE FROM public.investments WHERE household_id = p_household_id;
+  IF jsonb_typeof(p_payload->'investments') = 'array' AND jsonb_array_length(p_payload->'investments') > 0 THEN
+    INSERT INTO public.investments (
+      household_id, id, name, type, amount, current_value, expected_profit_rate,
+      start_date, status, member_id, updated_at
+    )
+    SELECT
+      p_household_id,
+      x.id,
+      x.name,
+      x.type,
+      x.amount,
+      x.current_value,
+      coalesce(x.expected_profit_rate, 0),
+      x.start_date,
+      coalesce(x.status, 'ACTIVE'),
+      coalesce(x.member_id, 'SHARED'),
+      coalesce(x.updated_at, now())
+    FROM jsonb_to_recordset(p_payload->'investments') AS x(
+      id text,
+      name text,
+      type text,
+      amount numeric,
+      current_value numeric,
+      expected_profit_rate numeric,
+      start_date text,
+      status text,
+      member_id text,
+      updated_at timestamptz
+    );
+  END IF;
+
+  DELETE FROM public.recurring_rules WHERE household_id = p_household_id;
+  IF jsonb_typeof(p_payload->'recurringRules') = 'array' AND jsonb_array_length(p_payload->'recurringRules') > 0 THEN
+    INSERT INTO public.recurring_rules (
+      household_id, id, name, amount, type, category_id, account_id,
+      to_account_id, member_id, scope, day_of_month, is_active, auto_post,
+      last_applied_month, last_skipped_duplicate_month, note, updated_at
+    )
+    SELECT
+      p_household_id,
+      x.id,
+      x.name,
+      x.amount,
+      x.type,
+      x.category_id,
+      x.account_id,
+      x.to_account_id,
+      x.member_id,
+      x.scope,
+      x.day_of_month,
+      coalesce(x.is_active, true),
+      coalesce(x.auto_post, false),
+      x.last_applied_month,
+      x.last_skipped_duplicate_month,
+      x.note,
+      coalesce(x.updated_at, now())
+    FROM jsonb_to_recordset(p_payload->'recurringRules') AS x(
+      id text,
+      name text,
+      amount numeric,
+      type text,
+      category_id text,
+      account_id text,
+      to_account_id text,
+      member_id text,
+      scope text,
+      day_of_month int,
+      is_active boolean,
+      auto_post boolean,
+      last_applied_month text,
+      last_skipped_duplicate_month text,
+      note text,
+      updated_at timestamptz
+    );
+  END IF;
+
+  DELETE FROM public.savings_challenges WHERE household_id = p_household_id;
+  IF jsonb_typeof(p_payload->'savingsChallenges') = 'array' AND jsonb_array_length(p_payload->'savingsChallenges') > 0 THEN
+    INSERT INTO public.savings_challenges (
+      household_id, id, name, month, target_amount, manual_saved_amount,
+      tracking_mode, color, member_id, icon, created_at, updated_at
+    )
+    SELECT
+      p_household_id,
+      x.id,
+      x.name,
+      x.month,
+      x.target_amount,
+      coalesce(x.manual_saved_amount, 0),
+      coalesce(x.tracking_mode, 'AUTO_SURPLUS'),
+      coalesce(x.color, '#0ea5e9'),
+      coalesce(x.member_id, 'SHARED'),
+      x.icon,
+      coalesce(x.created_at, now()::text),
+      coalesce(x.updated_at, now())
+    FROM jsonb_to_recordset(p_payload->'savingsChallenges') AS x(
+      id text,
+      name text,
+      month text,
+      target_amount numeric,
+      manual_saved_amount numeric,
+      tracking_mode text,
+      color text,
+      member_id text,
+      icon text,
+      created_at text,
+      updated_at timestamptz
+    );
+  END IF;
+
+  v_settings := p_payload->'settings';
+  IF jsonb_typeof(v_settings) = 'object' THEN
+    INSERT INTO public.household_settings (
+      household_id, theme_color, currency, notifications_enabled,
+      husband_name, wife_name, shared_split_ratio_husband, updated_at
+    )
+    VALUES (
+      p_household_id,
+      coalesce(v_settings->>'theme_color', 'blue'),
+      coalesce(v_settings->>'currency', 'VND'),
+      coalesce((v_settings->>'notifications_enabled')::boolean, true),
+      coalesce(nullif(v_settings->>'husband_name', ''), 'Thành viên 1'),
+      coalesce(nullif(v_settings->>'wife_name', ''), 'Thành viên 2'),
+      coalesce((v_settings->>'shared_split_ratio_husband')::numeric, 50),
+      now()
+    )
+    ON CONFLICT (household_id) DO UPDATE
+      SET theme_color = EXCLUDED.theme_color,
+          currency = EXCLUDED.currency,
+          notifications_enabled = EXCLUDED.notifications_enabled,
+          husband_name = EXCLUDED.husband_name,
+          wife_name = EXCLUDED.wife_name,
+          shared_split_ratio_husband = EXCLUDED.shared_split_ratio_husband,
+          updated_at = now();
+  END IF;
+
+  v_skyone := p_payload->'skyoneLoan';
+  IF jsonb_typeof(v_skyone) = 'object' AND v_skyone ? 'contract_data' THEN
+    INSERT INTO public.skyone_loans (household_id, id, contract_data, updated_at)
+    VALUES (
+      p_household_id,
+      coalesce(nullif(v_skyone->>'id', ''), 'skyone_default'),
+      v_skyone->'contract_data',
+      now()
+    )
+    ON CONFLICT (household_id, id) DO UPDATE
+      SET contract_data = EXCLUDED.contract_data,
+          updated_at = now()
+    RETURNING revision INTO v_skyone_rev;
+  END IF;
+
+  v_gold := p_payload->'goldPortfolio';
+  IF jsonb_typeof(v_gold) = 'object' AND v_gold ? 'portfolio_data' THEN
+    INSERT INTO public.gold_portfolios (household_id, id, portfolio_data, updated_at)
+    VALUES (
+      p_household_id,
+      coalesce(nullif(v_gold->>'id', ''), 'gold_default'),
+      v_gold->'portfolio_data',
+      now()
+    )
+    ON CONFLICT (household_id, id) DO UPDATE
+      SET portfolio_data = EXCLUDED.portfolio_data,
+          updated_at = now()
+    RETURNING revision INTO v_gold_rev;
+  END IF;
+
+  v_interior := p_payload->'interiorStudio';
+  IF jsonb_typeof(v_interior) = 'object' AND v_interior ? 'studio_data' THEN
+    INSERT INTO public.interior_studios (household_id, id, studio_data, updated_at)
+    VALUES (
+      p_household_id,
+      coalesce(nullif(v_interior->>'id', ''), 'interior_a12a07'),
+      v_interior->'studio_data',
+      now()
+    )
+    ON CONFLICT (household_id, id) DO UPDATE
+      SET studio_data = EXCLUDED.studio_data,
+          updated_at = now()
+    RETURNING revision INTO v_interior_rev;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'skyoneRevision', v_skyone_rev,
+    'goldRevision', v_gold_rev,
+    'interiorRevision', v_interior_rev
+  );
 END;
 $$;
 
@@ -1054,7 +1512,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.bump_jsonb_revision()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
 BEGIN
   NEW.revision := coalesce(OLD.revision, 1) + 1;
@@ -1083,6 +1541,7 @@ CREATE TRIGGER trg_bump_revision_interior_studios
 -- ============================================================================
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.admin_audit_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.households ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.household_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
@@ -1203,6 +1662,17 @@ END $$;
 -- 8. EXPLICIT GRANTS FOR AUTHENTICATED & REVOKE ANON ON RPCS
 -- ============================================================================
 
+DROP POLICY IF EXISTS admin_audit_logs_admin_select ON public.admin_audit_logs;
+CREATE POLICY admin_audit_logs_admin_select ON public.admin_audit_logs
+  FOR SELECT TO authenticated
+  USING (
+    public.is_approved_user()
+    AND public.current_user_is_system_admin()
+  );
+
+REVOKE ALL ON TABLE public.admin_audit_logs FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON TABLE public.admin_audit_logs TO authenticated;
+
 GRANT USAGE ON SCHEMA public TO authenticated;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
@@ -1239,6 +1709,7 @@ REVOKE ALL ON FUNCTION public.current_user_approved_at() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.admin_list_access_requests() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.admin_set_user_access_status(uuid, text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.claim_initial_admin_if_eligible() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.push_full_household_state(uuid, jsonb) FROM PUBLIC, anon;
 
 GRANT EXECUTE ON FUNCTION public.create_household(text, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.join_household_by_code(text, text, text) TO authenticated;
@@ -1255,6 +1726,7 @@ GRANT EXECUTE ON FUNCTION public.current_user_approved_at() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_list_access_requests() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_set_user_access_status(uuid, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_initial_admin_if_eligible() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.push_full_household_state(uuid, jsonb) TO authenticated;
 
 -- ============================================================================
 -- 9. SUPABASE REALTIME PUBLICATION & REPLICA IDENTITY FULL

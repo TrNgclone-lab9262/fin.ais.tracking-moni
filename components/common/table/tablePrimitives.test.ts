@@ -24,12 +24,12 @@ import { Category, Transaction } from "@/types/finance";
 describe("HighlightText Vietnamese matching", () => {
   it("matches Vietnamese diacritics and đ/Đ insensitively while preserving original slices", () => {
     const segs = splitHighlightedSegments(
-      "Đóng tiền điện căn A.12A.07",
+      "Đóng tiền điện căn B.08.02",
       "dong tien dien"
     );
     assert.deepEqual(segs, [
       { text: "Đóng tiền điện", highlighted: true },
-      { text: " căn A.12A.07", highlighted: false },
+      { text: " căn B.08.02", highlighted: false },
     ]);
   });
 

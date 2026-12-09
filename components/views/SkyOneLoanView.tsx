@@ -62,10 +62,6 @@ export function SkyOneLoanView() {
     addSkyOneRateAdjustment,
     deleteSkyOneRateAdjustment,
     resetSkyOneLoan,
-    cloudProfile,
-    household,
-    isSupabaseEnvReady,
-    restoreSkyOneFromServerSeed,
   } = useFinance();
   const { startTask, finishTask } = useActiveTasks();
 
@@ -103,11 +99,6 @@ export function SkyOneLoanView() {
 
   // Single Contract Reset Confirmation Modal (triggered from Contract tab)
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
-  const [isRestoringSkyOneSeed, setIsRestoringSkyOneSeed] = useState(false);
-
-  const canRestoreSkyOneSeed = Boolean(
-    !isSupabaseEnvReady || cloudProfile?.isSystemAdmin || household?.myRole === "OWNER"
-  );
 
   const nonCreditAccounts = useMemo(
     () => accounts.filter((a) => a.type !== "CREDIT_CARD"),
@@ -158,34 +149,6 @@ export function SkyOneLoanView() {
       setStatusFeedback(null);
       toastTimerRef.current = null;
     }, 4500);
-  };
-
-  const handleRestoreSkyOneSeed = async () => {
-    setIsRestoringSkyOneSeed(true);
-    startTask("skyone-seed-restore", "Đang khôi phục lịch SKYONE…", "skyone");
-    try {
-      const res = await restoreSkyOneFromServerSeed();
-      if (res.ok) {
-        finishTask("skyone-seed-restore", "Đã khôi phục lịch SKYONE");
-        showToast(
-          "Đã khôi phục toàn bộ lịch sử 15 kỳ BIDV & 360 kỳ dòng tiền SKYONE lên Cloud!",
-          "success"
-        );
-      } else {
-        finishTask("skyone-seed-restore");
-        showToast(res.error || "Không thể khôi phục dữ liệu SKYONE từ máy chủ.", "error");
-      }
-    } catch (err) {
-      finishTask("skyone-seed-restore");
-      showToast(
-        err instanceof Error
-          ? err.message
-          : "Lỗi kết nối khi khôi phục dữ liệu SKYONE từ máy chủ.",
-        "error"
-      );
-    } finally {
-      setIsRestoringSkyOneSeed(false);
-    }
   };
 
   const openConfirmPeriodsModal = (periods: number[]) => {
@@ -407,9 +370,6 @@ export function SkyOneLoanView() {
           }}
           onOpenConfirmPeriods={openConfirmPeriodsModal}
           onUndoPeriod={undoSkyOnePeriod}
-          canRestoreServerSeed={canRestoreSkyOneSeed}
-          isRestoringSeed={isRestoringSkyOneSeed}
-          onRestoreServerSeed={handleRestoreSkyOneSeed}
           onOpenContractTab={() => setSkyoneTab("CONTRACT")}
         />
       )}

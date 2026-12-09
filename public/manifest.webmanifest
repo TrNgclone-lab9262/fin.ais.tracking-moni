@@ -1,7 +1,7 @@
 {
   "name": "HOME MONI - Quản Lý Tài Chính Tổ Ấm",
   "short_name": "HOME MONI",
-  "description": "Nền tảng quản trị tài chính tổ ấm thông minh, bảo mật cho 2 vợ chồng (Anh Chuột & Bé Mèo).",
+  "description": "Nền tảng quản trị tài chính tổ ấm thông minh, bảo mật đa thành viên.",
   "start_url": "/",
   "id": "/",
   "scope": "/",

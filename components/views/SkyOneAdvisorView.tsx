@@ -885,7 +885,7 @@ export function SkyOneAdvisorView({
           </div>
 
           <div className="h-[300px] sm:h-[330px] w-full min-w-0">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <ComposedChart
                 data={strategy.timelinePoints}
                 margin={{ top: 10, right: 12, left: 0, bottom: 0 }}

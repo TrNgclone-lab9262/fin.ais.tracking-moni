@@ -27,6 +27,8 @@ const IGNORED_FILES = new Set<string>([
   'src/index.css',
 ]);
 
+const IGNORED_ASSET_EXTENSIONS = /\.(?:png|jpe?g|webp|svg|ico|woff2?)$/i;
+
 function getAllFiles(dir: string, baseDir = dir): string[] {
   const fullPath = path.join(ROOT_DIR, dir);
   if (!fs.existsSync(fullPath)) return [];
@@ -115,7 +117,7 @@ function verifyProjectState() {
   const unindexedFiles: string[] = [];
 
   for (const file of actualFiles) {
-    if (IGNORED_FILES.has(file)) continue;
+    if (IGNORED_FILES.has(file) || IGNORED_ASSET_EXTENSIONS.test(file)) continue;
 
     // Kiểm tra xem file có được ghi nhận trong PROJECT_STATE.md không (bằng full path hoặc basename)
     const baseName = path.basename(file);
@@ -145,10 +147,10 @@ function verifyProjectState() {
     console.log('========================================================\n');
     process.exit(0);
   } else {
-    console.warn(`⚠️ Có ${errorCount} tệp chưa được ghi danh trong Component Matrix.`);
+    console.warn(`❌ Có ${errorCount} tệp chưa được ghi danh trong Component Matrix.`);
     console.warn('   Hãy bổ sung các tệp trên vào PROJECT_STATE.md để đảm bảo tính toàn vẹn SSOT.');
     console.log('========================================================\n');
-    process.exit(0);
+    process.exit(1);
   }
 }
 
