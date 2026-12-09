@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { motion } from "motion/react";
+import React, { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -255,6 +255,19 @@ const COMPACT_PILLAR_ICONS = [
 
 const LOGIN_ARTWORK_INDEX_KEY = "HOME_MONI_LOGIN_ARTWORK_IDX_V1";
 const LOGIN_QUOTE_INDEX_KEY = "HOME_MONI_LOGIN_QUOTE_IDX_V1";
+const AUTO_ROTATE_INTERVAL_MS = 14_000;
+const BLUR_DISSOLVE_DURATION_S = 0.55;
+const CALM_EASE = [0.22, 1, 0.36, 1] as const;
+const TACTILE_TRANSITION = { duration: 0.14, ease: CALM_EASE } as const;
+
+function persistRotatingIndex(storageKey: string, next: number): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(storageKey, String(next));
+  } catch {
+    // ignore storage error
+  }
+}
 
 function pickNextRotatingIndex(storageKey: string, length: number): number {
   if (length <= 1 || typeof window === "undefined") return 0;
@@ -282,6 +295,8 @@ export function CloudGateScreen() {
     settings,
   } = useFinance();
 
+  const prefersReducedMotion = useReducedMotion() ?? false;
+
   const [householdMode, setHouseholdMode] = useState<"JOIN" | "CREATE">("JOIN");
   const [inviteCode, setInviteCode] = useState("");
   const [householdName, setHouseholdName] = useState("");
@@ -293,11 +308,61 @@ export function CloudGateScreen() {
   const [artworkIndex, setArtworkIndex] = useState(0);
   const [quoteIndex, setQuoteIndex] = useState(0);
   const [artworkFailed, setArtworkFailed] = useState(false);
+  const [spinCount, setSpinCount] = useState(0);
+
+  const [isFormInteracting, setIsFormInteracting] = useState(false);
+  const [isArtworkHovered, setIsArtworkHovered] = useState(false);
+  const [isTabHidden, setIsTabHidden] = useState(false);
+
+  const authPanelRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     setArtworkIndex(pickNextRotatingIndex(LOGIN_ARTWORK_INDEX_KEY, LOGIN_ARTWORKS.length));
     setQuoteIndex(pickNextRotatingIndex(LOGIN_QUOTE_INDEX_KEY, LOGIN_QUOTES.length));
   }, []);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const handleVisibility = () => {
+      setIsTabHidden(document.visibilityState === "hidden");
+    };
+    handleVisibility();
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  }, []);
+
+  // Preload next artwork in browser cache for 0ms crossfade
+  useEffect(() => {
+    if (typeof window === "undefined" || LOGIN_ARTWORKS.length <= 1) return;
+    const nextArtwork = LOGIN_ARTWORKS[(artworkIndex + 1) % LOGIN_ARTWORKS.length];
+    if (nextArtwork?.kind === "image") {
+      const preloadImg = new window.Image();
+      preloadImg.referrerPolicy = "no-referrer";
+      preloadImg.src = nextArtwork.imageUrl;
+    }
+  }, [artworkIndex]);
+
+  const isAutoRotatePaused =
+    isFormInteracting || isArtworkHovered || isTabHidden || isBusy;
+
+  // Auto-rotate gently every 14s and reset countdown after any index change
+  useEffect(() => {
+    if (isAutoRotatePaused) return;
+    const timer = window.setTimeout(() => {
+      setArtworkFailed(false);
+      setArtworkIndex((prev) => {
+        const next = (prev + 1) % LOGIN_ARTWORKS.length;
+        persistRotatingIndex(LOGIN_ARTWORK_INDEX_KEY, next);
+        return next;
+      });
+      setQuoteIndex((prev) => {
+        const next = (prev + 1) % LOGIN_QUOTES.length;
+        persistRotatingIndex(LOGIN_QUOTE_INDEX_KEY, next);
+        return next;
+      });
+    }, AUTO_ROTATE_INTERVAL_MS);
+    return () => window.clearTimeout(timer);
+  }, [isAutoRotatePaused, artworkIndex, quoteIndex]);
 
   const activeArtwork = LOGIN_ARTWORKS[artworkIndex] || LOGIN_ARTWORKS[0];
   const activeQuote = LOGIN_QUOTES[quoteIndex] || LOGIN_QUOTES[0];
@@ -306,23 +371,28 @@ export function CloudGateScreen() {
 
   const handleCycleVisual = () => {
     setArtworkFailed(false);
+    setSpinCount((prev) => prev + 1);
     setArtworkIndex((prev) => {
       const next = (prev + 1) % LOGIN_ARTWORKS.length;
-      try {
-        window.localStorage.setItem(LOGIN_ARTWORK_INDEX_KEY, String(next));
-      } catch {
-        // ignore storage error
-      }
+      persistRotatingIndex(LOGIN_ARTWORK_INDEX_KEY, next);
       return next;
     });
     setQuoteIndex((prev) => {
       const next = (prev + 1) % LOGIN_QUOTES.length;
-      try {
-        window.localStorage.setItem(LOGIN_QUOTE_INDEX_KEY, String(next));
-      } catch {
-        // ignore storage error
-      }
+      persistRotatingIndex(LOGIN_QUOTE_INDEX_KEY, next);
       return next;
+    });
+  };
+
+  const handleAuthPanelBlur = () => {
+    if (typeof window === "undefined") return;
+    window.requestAnimationFrame(() => {
+      if (
+        authPanelRef.current &&
+        !authPanelRef.current.contains(document.activeElement)
+      ) {
+        setIsFormInteracting(false);
+      }
     });
   };
 
@@ -370,60 +440,148 @@ export function CloudGateScreen() {
           </div>
 
           {cloudUser && (
-            <button
+            <motion.button
               type="button"
+              whileHover={prefersReducedMotion ? undefined : { scale: 1.015 }}
+              whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
+              transition={TACTILE_TRANSITION}
               onClick={() => void signOutCloud({ purgeLocalDeviceCache: false })}
               className="min-h-[40px] px-3 py-1.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/15 text-xs font-semibold text-slate-100 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
             >
               <LogOut className="w-3.5 h-3.5 shrink-0" />
               <span>Đổi Email</span>
-            </button>
+            </motion.button>
           )}
         </header>
 
         {/* Mobile Compact Context Strip (above Bottom-Sheet) */}
-        <div className="md:hidden px-5 pb-4">
-          <h2 className="font-display text-xl font-bold text-white leading-snug [text-wrap:balance]">
-            {isNeedsHousehold ? "Kết nối vào Tổ ấm gia đình" : activeQuote.shortTitle}
-          </h2>
+        <div className="md:hidden px-5 pb-4 min-h-[44px] flex items-center">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.h2
+              key={isNeedsHousehold ? "needs-household" : activeQuote.id}
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+              transition={{
+                duration: prefersReducedMotion ? 0.16 : 0.34,
+                ease: CALM_EASE,
+              }}
+              className="font-display text-xl font-bold text-white leading-snug [text-wrap:balance]"
+            >
+              {isNeedsHousehold ? "Kết nối vào Tổ ấm gia đình" : activeQuote.shortTitle}
+            </motion.h2>
+          </AnimatePresence>
         </div>
 
         {/* Desktop 2-Column Adaptive Workspace | Mobile Thumb-Zone Bottom-Sheet */}
         <main className="flex-1 md:flex-none flex flex-col justify-end md:block">
           <div className="w-full grid grid-cols-1 md:grid-cols-12 md:gap-6 items-stretch">
             {/* Desktop Left Showcase Panel: Style 1 (3:4 Artwork) + Style 2 (Compact Vector Icons) inside existing border */}
-            <section className="relative hidden md:flex md:col-span-5 rounded-3xl overflow-hidden border border-white/15 bg-[#0D162B] shadow-2xl flex-col justify-between min-h-[520px]">
-              {/* CSS Architectural Vector Fallback / Bespoke Nocturne Arch Composition */}
+            <section
+              onMouseEnter={() => setIsArtworkHovered(true)}
+              onMouseLeave={() => setIsArtworkHovered(false)}
+              className="relative hidden md:flex md:col-span-5 rounded-3xl overflow-hidden border border-white/15 bg-[#0D162B] shadow-2xl flex-col justify-between min-h-[520px] md:min-h-[572px]"
+            >
+              {/* Underlying Resilient CSS Fallback Layer (prevents empty flashes on image load/error) */}
               <div
                 aria-hidden="true"
-                role="img"
-                aria-label={activeArtwork.alt}
                 className="absolute inset-0 bg-gradient-to-br from-[#0B152B] via-[#112042] to-[#080D1B]"
-              >
-                <div className="absolute -top-12 left-1/2 -translate-x-1/2 w-64 h-64 rounded-full bg-amber-400/12 blur-3xl" />
-                <div className="absolute inset-x-10 top-14 bottom-24 rounded-t-full border border-amber-200/18 bg-gradient-to-b from-amber-300/12 via-sky-500/5 to-transparent" />
-                <div className="absolute inset-x-16 top-20 bottom-28 rounded-t-full border border-white/10 bg-gradient-to-b from-amber-400/10 via-[#0F1B35]/65 to-transparent" />
-                <div className="absolute left-1/2 top-24 bottom-32 w-px -translate-x-1/2 bg-gradient-to-b from-amber-300/30 via-white/10 to-transparent" />
-                <div className="absolute inset-x-20 top-1/2 h-px bg-gradient-to-r from-transparent via-amber-200/20 to-transparent" />
-                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-amber-300/70 shadow-[0_0_24px_8px_rgba(251,191,36,0.3)]" />
-              </div>
+              />
 
-              {/* Full-Bleed Architectural Artwork (3:4) */}
-              {activeArtwork.kind === "image" && !artworkFailed && (
-                <img
-                  key={activeArtwork.id}
-                  src={activeArtwork.imageUrl}
-                  alt={activeArtwork.alt}
-                  referrerPolicy="no-referrer"
-                  onError={() => setArtworkFailed(true)}
-                  className="absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-500"
-                />
-              )}
+              {/* Crossfade + Light Blur Dissolve (4px, 550ms) + Subtle Ken Burns Drift */}
+              <AnimatePresence mode="sync" initial={false}>
+                {activeArtwork.kind === "image" && !artworkFailed ? (
+                  <motion.div
+                    key={activeArtwork.id}
+                    initial={
+                      prefersReducedMotion
+                        ? { opacity: 0 }
+                        : { opacity: 0, filter: "blur(4px)" }
+                    }
+                    animate={
+                      prefersReducedMotion
+                        ? { opacity: 1 }
+                        : { opacity: 1, filter: "blur(0px)" }
+                    }
+                    exit={
+                      prefersReducedMotion
+                        ? { opacity: 0 }
+                        : { opacity: 0, filter: "blur(4px)" }
+                    }
+                    transition={{
+                      duration: prefersReducedMotion ? 0.2 : BLUR_DISSOLVE_DURATION_S,
+                      ease: CALM_EASE,
+                    }}
+                    className="absolute inset-0 overflow-hidden"
+                  >
+                    <motion.img
+                      src={activeArtwork.imageUrl}
+                      alt={activeArtwork.alt}
+                      referrerPolicy="no-referrer"
+                      onError={() => setArtworkFailed(true)}
+                      initial={{ scale: prefersReducedMotion ? 1 : 1.05 }}
+                      animate={{ scale: 1 }}
+                      transition={{
+                        duration: prefersReducedMotion ? 0 : 14.5,
+                        ease: "linear",
+                      }}
+                      className="w-full h-full object-cover object-center will-change-transform"
+                    />
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key={
+                      activeArtwork.kind === "architectural-css"
+                        ? activeArtwork.id
+                        : "fallback-arch"
+                    }
+                    initial={
+                      prefersReducedMotion
+                        ? { opacity: 0 }
+                        : { opacity: 0, filter: "blur(4px)" }
+                    }
+                    animate={
+                      prefersReducedMotion
+                        ? { opacity: 1 }
+                        : { opacity: 1, filter: "blur(0px)" }
+                    }
+                    exit={
+                      prefersReducedMotion
+                        ? { opacity: 0 }
+                        : { opacity: 0, filter: "blur(4px)" }
+                    }
+                    transition={{
+                      duration: prefersReducedMotion ? 0.2 : BLUR_DISSOLVE_DURATION_S,
+                      ease: CALM_EASE,
+                    }}
+                    role="img"
+                    aria-label={activeArtwork.alt}
+                    className="absolute inset-0 overflow-hidden"
+                  >
+                    <motion.div
+                      initial={{ scale: prefersReducedMotion ? 1 : 1.045 }}
+                      animate={{ scale: 1 }}
+                      transition={{
+                        duration: prefersReducedMotion ? 0 : 14.5,
+                        ease: "linear",
+                      }}
+                      className="w-full h-full bg-gradient-to-br from-[#0B152B] via-[#112042] to-[#080D1B] will-change-transform"
+                    >
+                      <div className="absolute -top-12 left-1/2 -translate-x-1/2 w-64 h-64 rounded-full bg-amber-400/12 blur-3xl" />
+                      <div className="absolute inset-x-10 top-14 bottom-24 rounded-t-full border border-amber-200/18 bg-gradient-to-b from-amber-300/12 via-sky-500/5 to-transparent" />
+                      <div className="absolute inset-x-16 top-20 bottom-28 rounded-t-full border border-white/10 bg-gradient-to-b from-amber-400/10 via-[#0F1B35]/65 to-transparent" />
+                      <div className="absolute left-1/2 top-24 bottom-32 w-px -translate-x-1/2 bg-gradient-to-b from-amber-300/30 via-white/10 to-transparent" />
+                      <div className="absolute inset-x-20 top-1/2 h-px bg-gradient-to-r from-transparent via-amber-200/20 to-transparent" />
+                      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-amber-300/70 shadow-[0_0_24px_8px_rgba(251,191,36,0.3)]" />
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* Measured Scrim Overlay ensuring WCAG AA legibility at bottom & top bar */}
               <div
                 aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-[#080E1C] via-[#080E1C]/55 to-[#080E1C]/35"
+                className="absolute inset-0 z-[1] bg-gradient-to-t from-[#080E1C] via-[#080E1C]/55 to-[#080E1C]/35 pointer-events-none"
               />
 
               {/* Top Row: Minimalist Vector Icon Row + Subtle Artwork Switcher */}
@@ -446,36 +604,93 @@ export function CloudGateScreen() {
                   })}
                 </div>
 
-                <button
+                <motion.button
                   type="button"
                   onClick={handleCycleVisual}
+                  whileHover={prefersReducedMotion ? undefined : { scale: 1.05 }}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.93 }}
+                  transition={TACTILE_TRANSITION}
                   title="Đổi khung ảnh & trích dẫn"
                   aria-label="Đổi khung ảnh và trích dẫn"
                   className="w-9 h-9 rounded-xl bg-slate-950/55 hover:bg-slate-900/80 backdrop-blur-md border border-white/15 text-slate-200 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                </button>
+                  <motion.span
+                    animate={{ rotate: prefersReducedMotion ? 0 : spinCount * 180 }}
+                    transition={{ duration: 0.34, ease: CALM_EASE }}
+                    className="inline-flex items-center justify-center"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  </motion.span>
+                </motion.button>
               </div>
 
-              {/* Bottom Overlay: Short 4-6 word Title + Verified Quote & Author */}
-              <div className="relative z-10 p-6 pt-12 mt-auto space-y-2">
-                <h2 className="font-display text-2xl font-bold text-white leading-tight [text-wrap:balance]">
-                  {isNeedsHousehold ? "Kết nối vào Tổ ấm" : activeQuote.shortTitle}
-                </h2>
+              {/* Bottom Overlay: Editorial Staggered Title + Verified Quote & Author */}
+              <div className="relative z-10 p-6 pt-12 mt-auto">
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={isNeedsHousehold ? "needs-household" : activeQuote.id}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                    transition={{
+                      duration: prefersReducedMotion ? 0.14 : 0.18,
+                      ease: CALM_EASE,
+                    }}
+                    className="space-y-2"
+                  >
+                    <motion.h2
+                      initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        duration: prefersReducedMotion ? 0.16 : 0.36,
+                        delay: 0,
+                        ease: CALM_EASE,
+                      }}
+                      className="font-display text-2xl font-bold text-white leading-tight [text-wrap:balance]"
+                    >
+                      {isNeedsHousehold ? "Kết nối vào Tổ ấm" : activeQuote.shortTitle}
+                    </motion.h2>
 
-                <figure className="space-y-1">
-                  <blockquote className="text-[13px] text-slate-200/95 leading-relaxed">
-                    {activeQuote.quote}
-                  </blockquote>
-                  <figcaption className="text-[11px] font-semibold text-amber-300/90">
-                    — {activeQuote.author}
-                  </figcaption>
-                </figure>
+                    <figure className="space-y-1">
+                      <motion.blockquote
+                        initial={
+                          prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }
+                        }
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{
+                          duration: prefersReducedMotion ? 0.16 : 0.38,
+                          delay: prefersReducedMotion ? 0 : 0.05,
+                          ease: CALM_EASE,
+                        }}
+                        className="text-[13px] text-slate-200/95 leading-relaxed"
+                      >
+                        {activeQuote.quote}
+                      </motion.blockquote>
+                      <motion.figcaption
+                        initial={
+                          prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 6 }
+                        }
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{
+                          duration: prefersReducedMotion ? 0.16 : 0.36,
+                          delay: prefersReducedMotion ? 0 : 0.1,
+                          ease: CALM_EASE,
+                        }}
+                        className="text-[11px] font-semibold text-amber-300/90"
+                      >
+                        — {activeQuote.author}
+                      </motion.figcaption>
+                    </figure>
+                  </motion.div>
+                </AnimatePresence>
               </div>
             </section>
 
             {/* Right Auth Panel (Desktop Card / Mobile Bottom-Sheet) */}
             <motion.section
+              ref={authPanelRef}
+              onFocusCapture={() => setIsFormInteracting(true)}
+              onBlurCapture={handleAuthPanelBlur}
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
@@ -487,151 +702,260 @@ export function CloudGateScreen() {
                 className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-4 md:hidden"
               />
 
-              {isNeedsHousehold ? (
-                <div className="space-y-5">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-white/10">
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-emerald-300">
-                        Tài khoản đã được phê duyệt
-                      </p>
-                      <p className="text-base font-bold text-white truncate mt-0.5">
-                        {cloudProfile?.displayName || cloudUser?.email}
-                      </p>
-                      <p className="text-[11px] font-mono text-slate-400 truncate">
-                        {cloudUser?.email}
-                      </p>
-                    </div>
-
-                    <div className="inline-grid grid-cols-2 p-1 rounded-xl bg-slate-950/75 border border-white/12 shrink-0 self-start sm:self-auto">
-                      <button
-                        type="button"
-                        onClick={() => setHouseholdMode("JOIN")}
-                        className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
-                          householdMode === "JOIN"
-                            ? "bg-[#2563EB] text-white shadow-sm"
-                            : "text-slate-300 hover:text-white"
-                        }`}
-                      >
-                        Nhập Mã mời
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setHouseholdMode("CREATE")}
-                        className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
-                          householdMode === "CREATE"
-                            ? "bg-[#2563EB] text-white shadow-sm"
-                            : "text-slate-300 hover:text-white"
-                        }`}
-                      >
-                        Tạo Tổ ấm mới
-                      </button>
-                    </div>
-                  </div>
-
-                  {cloudError && (
-                    <div
-                      role="alert"
-                      className="p-3 rounded-xl bg-rose-500/15 border border-rose-400/35 text-rose-200 text-xs font-medium flex items-start gap-2"
-                    >
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                      <span>{cloudError}</span>
-                    </div>
-                  )}
-
-                  <form onSubmit={(e) => void handleCreateOrJoin(e)} className="space-y-4">
-                    {householdMode === "JOIN" ? (
-                      <div>
-                        <label
-                          htmlFor="gate-invite-code"
-                          className="block text-xs font-semibold text-slate-200 mb-1.5"
-                        >
-                          Mã mời Tổ ấm (8 ký tự)
-                        </label>
-                        <input
-                          id="gate-invite-code"
-                          type="text"
-                          required
-                          value={inviteCode}
-                          onChange={(e) => setInviteCode(e.target.value)}
-                          placeholder="Ví dụ: HM7K9P2A"
-                          className="w-full min-h-[46px] bg-slate-950/70 border border-white/15 rounded-xl px-4 py-2.5 text-sm font-mono font-bold uppercase tracking-widest text-white placeholder:text-slate-500 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/25 tabular-nums"
-                        />
+              <AnimatePresence mode="wait" initial={false}>
+                {isNeedsHousehold ? (
+                  <motion.div
+                    key="gate-needs-household"
+                    initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                    transition={{
+                      duration: prefersReducedMotion ? 0.16 : 0.24,
+                      ease: CALM_EASE,
+                    }}
+                    className="block"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-white/10">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-emerald-300">
+                          Tài khoản đã được phê duyệt
+                        </p>
+                        <p className="text-base font-bold text-white truncate mt-0.5">
+                          {cloudProfile?.displayName || cloudUser?.email}
+                        </p>
+                        <p className="text-[11px] font-mono text-slate-400 truncate">
+                          {cloudUser?.email}
+                        </p>
                       </div>
-                    ) : (
-                      <div>
-                        <label
-                          htmlFor="gate-household-name"
-                          className="block text-xs font-semibold text-slate-200 mb-1.5"
-                        >
-                          Tên Tổ ấm gia đình
-                        </label>
-                        <input
-                          id="gate-household-name"
-                          type="text"
-                          required
-                          value={householdName}
-                          onChange={(e) => setHouseholdName(e.target.value)}
-                          placeholder="Ví dụ: Gia đình nhỏ của chúng mình"
-                          className="w-full min-h-[46px] bg-slate-950/70 border border-white/15 rounded-xl px-4 py-2.5 text-sm font-medium text-white placeholder:text-slate-500 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/25"
-                        />
-                      </div>
-                    )}
 
-                    <div>
-                      <span className="block text-xs font-semibold text-slate-200 mb-1.5">
-                        Vị trí thành viên trong Tổ ấm
-                      </span>
-                      <div className="grid grid-cols-2 gap-2.5">
+                      <div
+                        role="tablist"
+                        aria-label="Cách tham gia Tổ ấm"
+                        className="inline-grid grid-cols-2 p-1 rounded-xl bg-slate-950/75 border border-white/12 shrink-0 self-start sm:self-auto"
+                      >
                         {(
                           [
-                            {
-                              id: "HUSBAND" as AuthMemberId,
-                              emoji: "👨",
-                              label: settings.husbandName,
-                            },
-                            {
-                              id: "WIFE" as AuthMemberId,
-                              emoji: "👩",
-                              label: settings.wifeName,
-                            },
+                            { id: "JOIN" as const, label: "Nhập Mã mời" },
+                            { id: "CREATE" as const, label: "Tạo Tổ ấm mới" },
                           ] as const
-                        ).map((slot) => (
-                          <button
-                            key={slot.id}
-                            type="button"
-                            onClick={() => setMemberSlot(slot.id)}
-                            className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
-                              memberSlot === slot.id
-                                ? "bg-blue-500/20 border-blue-400 text-white"
-                                : "bg-slate-950/50 border-white/12 text-slate-300 hover:border-white/25 hover:text-white"
-                            }`}
-                          >
-                            <span aria-hidden="true">{slot.emoji}</span>
-                            <span className="truncate">{slot.label}</span>
-                          </button>
-                        ))}
+                        ).map((tab) => {
+                          const isActive = householdMode === tab.id;
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={isActive}
+                              onClick={() => setHouseholdMode(tab.id)}
+                              className={`relative min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                                isActive
+                                  ? "text-white"
+                                  : "text-slate-300 hover:text-white"
+                              }`}
+                            >
+                              {isActive && (
+                                <motion.span
+                                  layoutId="gate-household-mode-pill"
+                                  layout="position"
+                                  transition={
+                                    prefersReducedMotion
+                                      ? { duration: 0.12 }
+                                      : { duration: 0.24, ease: CALM_EASE }
+                                  }
+                                  className="absolute inset-0 rounded-lg bg-[#2563EB] shadow-sm"
+                                />
+                              )}
+                              <motion.span
+                                whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+                                transition={TACTILE_TRANSITION}
+                                className="relative z-10 inline-block"
+                              >
+                                {tab.label}
+                              </motion.span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
 
-                    <button
-                      type="submit"
-                      disabled={isBusy}
-                      className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white text-sm font-bold shadow-lg shadow-blue-950/30 inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-all"
-                    >
-                      <Home className="w-4 h-4 shrink-0" />
-                      <span>
-                        {isBusy
-                          ? "Đang kết nối Tổ ấm..."
-                          : householdMode === "JOIN"
-                          ? "Tham gia Tổ ấm & Đồng bộ"
-                          : "Khởi tạo Tổ ấm mới"}
-                      </span>
-                    </button>
-                  </form>
-                </div>
-              ) : (
-                <CloudAuthForm defaultMode="SIGNIN" surface="dark" />
-              )}
+                    <AnimatePresence initial={false}>
+                      {cloudError && (
+                        <motion.div
+                          key="household-cloud-error"
+                          initial={
+                            prefersReducedMotion
+                              ? { opacity: 0, height: 0 }
+                              : { opacity: 0, height: 0, y: -4 }
+                          }
+                          animate={{ opacity: 1, height: "auto", y: 0 }}
+                          exit={
+                            prefersReducedMotion
+                              ? { opacity: 0, height: 0 }
+                              : { opacity: 0, height: 0, y: -4 }
+                          }
+                          transition={{
+                            duration: prefersReducedMotion ? 0.12 : 0.2,
+                            ease: CALM_EASE,
+                          }}
+                          className="overflow-hidden"
+                        >
+                          <div className="pt-4">
+                            <div
+                              role="alert"
+                              className="p-3 rounded-xl bg-rose-500/15 border border-rose-400/35 text-rose-200 text-xs font-medium flex items-start gap-2"
+                            >
+                              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                              <span>{cloudError}</span>
+                            </div>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+
+                    <form onSubmit={(e) => void handleCreateOrJoin(e)} className="pt-5 space-y-4">
+                      <AnimatePresence mode="wait" initial={false}>
+                        {householdMode === "JOIN" ? (
+                          <motion.div
+                            key="household-join-field"
+                            initial={
+                              prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }
+                            }
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={
+                              prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }
+                            }
+                            transition={{
+                              duration: prefersReducedMotion ? 0.14 : 0.2,
+                              ease: CALM_EASE,
+                            }}
+                          >
+                            <label
+                              htmlFor="gate-invite-code"
+                              className="block text-xs font-semibold text-slate-200 mb-1.5"
+                            >
+                              Mã mời Tổ ấm (8 ký tự)
+                            </label>
+                            <input
+                              id="gate-invite-code"
+                              type="text"
+                              required
+                              value={inviteCode}
+                              onChange={(e) => setInviteCode(e.target.value)}
+                              placeholder="Ví dụ: HM7K9P2A"
+                              className="w-full min-h-[46px] bg-slate-950/70 border border-white/15 rounded-xl px-4 py-2.5 text-sm font-mono font-bold uppercase tracking-widest text-white placeholder:text-slate-500 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/25 tabular-nums"
+                            />
+                          </motion.div>
+                        ) : (
+                          <motion.div
+                            key="household-create-field"
+                            initial={
+                              prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }
+                            }
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={
+                              prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }
+                            }
+                            transition={{
+                              duration: prefersReducedMotion ? 0.14 : 0.2,
+                              ease: CALM_EASE,
+                            }}
+                          >
+                            <label
+                              htmlFor="gate-household-name"
+                              className="block text-xs font-semibold text-slate-200 mb-1.5"
+                            >
+                              Tên Tổ ấm gia đình
+                            </label>
+                            <input
+                              id="gate-household-name"
+                              type="text"
+                              required
+                              value={householdName}
+                              onChange={(e) => setHouseholdName(e.target.value)}
+                              placeholder="Ví dụ: Gia đình nhỏ của chúng mình"
+                              className="w-full min-h-[46px] bg-slate-950/70 border border-white/15 rounded-xl px-4 py-2.5 text-sm font-medium text-white placeholder:text-slate-500 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/25"
+                            />
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+
+                      <div>
+                        <span className="block text-xs font-semibold text-slate-200 mb-1.5">
+                          Vị trí thành viên trong Tổ ấm
+                        </span>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          {(
+                            [
+                              {
+                                id: "HUSBAND" as AuthMemberId,
+                                emoji: "👨",
+                                label: settings.husbandName,
+                              },
+                              {
+                                id: "WIFE" as AuthMemberId,
+                                emoji: "👩",
+                                label: settings.wifeName,
+                              },
+                            ] as const
+                          ).map((slot) => (
+                            <motion.button
+                              key={slot.id}
+                              type="button"
+                              whileHover={prefersReducedMotion ? undefined : { scale: 1.01 }}
+                              whileTap={prefersReducedMotion ? undefined : { scale: 0.975 }}
+                              transition={TACTILE_TRANSITION}
+                              onClick={() => setMemberSlot(slot.id)}
+                              className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                                memberSlot === slot.id
+                                  ? "bg-blue-500/20 border-blue-400 text-white"
+                                  : "bg-slate-950/50 border-white/12 text-slate-300 hover:border-white/25 hover:text-white"
+                              }`}
+                            >
+                              <span aria-hidden="true">{slot.emoji}</span>
+                              <span className="truncate">{slot.label}</span>
+                            </motion.button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <motion.button
+                        type="submit"
+                        disabled={isBusy}
+                        whileHover={
+                          prefersReducedMotion || isBusy ? undefined : { scale: 1.01 }
+                        }
+                        whileTap={
+                          prefersReducedMotion || isBusy ? undefined : { scale: 0.975 }
+                        }
+                        transition={TACTILE_TRANSITION}
+                        className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white text-sm font-bold shadow-lg shadow-blue-950/30 inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+                      >
+                        <Home className="w-4 h-4 shrink-0" />
+                        <span>
+                          {isBusy
+                            ? "Đang kết nối Tổ ấm..."
+                            : householdMode === "JOIN"
+                            ? "Tham gia Tổ ấm & Đồng bộ"
+                            : "Khởi tạo Tổ ấm mới"}
+                        </span>
+                      </motion.button>
+                    </form>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="gate-auth-form"
+                    initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                    transition={{
+                      duration: prefersReducedMotion ? 0.16 : 0.24,
+                      ease: CALM_EASE,
+                    }}
+                  >
+                    <CloudAuthForm defaultMode="SIGNIN" surface="dark" />
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </motion.section>
           </div>
         </main>
@@ -654,6 +978,8 @@ export function PasswordRecoveryScreen() {
     completePasswordRecoveryCloud,
     cancelPasswordRecoveryCloud,
   } = useFinance();
+
+  const prefersReducedMotion = useReducedMotion() ?? false;
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -715,11 +1041,11 @@ export function PasswordRecoveryScreen() {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-          className="mt-auto md:mt-0 rounded-t-3xl md:rounded-3xl bg-[#111C33]/94 md:bg-[#111C33]/88 backdrop-blur-xl text-slate-100 px-5 pt-3 pb-7 sm:p-7 shadow-2xl border-t md:border border-white/15 space-y-5 pb-safe"
+          className="mt-auto md:mt-0 rounded-t-3xl md:rounded-3xl bg-[#111C33]/94 md:bg-[#111C33]/88 backdrop-blur-xl text-slate-100 px-5 pt-3 pb-7 sm:p-7 shadow-2xl border-t md:border border-white/15 pb-safe"
         >
           <div
             aria-hidden="true"
-            className="w-10 h-1 rounded-full bg-white/20 mx-auto md:hidden"
+            className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-4 md:hidden"
           />
 
           <div className="space-y-1.5">
@@ -733,23 +1059,55 @@ export function PasswordRecoveryScreen() {
             </p>
           </div>
 
-          {(localError || cloudError) && (
-            <div
-              role="alert"
-              className="p-3 rounded-xl bg-rose-500/15 border border-rose-400/35 text-rose-200 text-xs font-medium flex items-start gap-2"
-            >
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{localError || cloudError}</span>
-            </div>
-          )}
+          <AnimatePresence initial={false}>
+            {(localError || cloudError) && (
+              <motion.div
+                key="recovery-error-banner"
+                initial={
+                  prefersReducedMotion
+                    ? { opacity: 0, height: 0 }
+                    : { opacity: 0, height: 0, y: -4 }
+                }
+                animate={{ opacity: 1, height: "auto", y: 0 }}
+                exit={
+                  prefersReducedMotion
+                    ? { opacity: 0, height: 0 }
+                    : { opacity: 0, height: 0, y: -4 }
+                }
+                transition={{
+                  duration: prefersReducedMotion ? 0.12 : 0.2,
+                  ease: CALM_EASE,
+                }}
+                className="overflow-hidden"
+              >
+                <div className="pt-4">
+                  <div
+                    role="alert"
+                    className="p-3 rounded-xl bg-rose-500/15 border border-rose-400/35 text-rose-200 text-xs font-medium flex items-start gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{localError || cloudError}</span>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {isDone ? (
-            <div className="p-4 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-100 text-xs flex items-center gap-2.5">
+            <motion.div
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: prefersReducedMotion ? 0.14 : 0.22,
+                ease: CALM_EASE,
+              }}
+              className="mt-5 p-4 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-100 text-xs flex items-center gap-2.5"
+            >
               <Check className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>Đã cập nhật mật khẩu mới thành công. Đang mở không gian Tổ ấm…</span>
-            </div>
+            </motion.div>
           ) : (
-            <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
+            <form onSubmit={(e) => void handleSubmit(e)} className="pt-5 space-y-3.5">
               <div>
                 <label
                   htmlFor="recovery-new-password"
@@ -806,25 +1164,39 @@ export function PasswordRecoveryScreen() {
               </div>
 
               <div className="space-y-2.5 pt-1">
-                <button
+                <motion.button
                   type="submit"
                   disabled={isBusy}
+                  whileHover={
+                    prefersReducedMotion || isBusy ? undefined : { scale: 1.01 }
+                  }
+                  whileTap={
+                    prefersReducedMotion || isBusy ? undefined : { scale: 0.975 }
+                  }
+                  transition={TACTILE_TRANSITION}
                   data-testid="password-recovery-submit"
-                  className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white text-sm font-bold shadow-lg shadow-blue-950/30 inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-all"
+                  className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white text-sm font-bold shadow-lg shadow-blue-950/30 inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
                 >
                   <KeyRound className="w-4 h-4 shrink-0" />
                   <span>{isBusy ? "Đang lưu mật khẩu..." : "Lưu mật khẩu mới"}</span>
-                </button>
+                </motion.button>
 
-                <button
+                <motion.button
                   type="button"
                   disabled={isBusy}
+                  whileHover={
+                    prefersReducedMotion || isBusy ? undefined : { scale: 1.01 }
+                  }
+                  whileTap={
+                    prefersReducedMotion || isBusy ? undefined : { scale: 0.975 }
+                  }
+                  transition={TACTILE_TRANSITION}
                   onClick={() => void cancelPasswordRecoveryCloud()}
-                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-white/6 hover:bg-white/12 border border-white/12 text-xs font-semibold text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-white/6 hover:bg-white/12 border border-white/12 text-xs font-semibold text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>Hủy &amp; quay lại đăng nhập</span>
-                </button>
+                </motion.button>
               </div>
             </form>
           )}
