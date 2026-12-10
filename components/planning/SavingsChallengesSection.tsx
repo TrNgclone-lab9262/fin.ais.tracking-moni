@@ -22,6 +22,7 @@ import {
 } from "@/lib/savingsChallenges";
 import { ConcentricSavingsRings } from "@/components/planning/ConcentricSavingsRings";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
 import { FamilyMember, SavingsChallenge, SavingsChallengeMode } from "@/types/finance";
 
 interface SavingsChallengesSectionProps {
@@ -490,15 +491,14 @@ export function SavingsChallengesSection({ compact = false }: SavingsChallengesS
       )}
 
       {/* Modal Tạo / Sửa Thử Thách */}
-      {isModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
-          onClick={() => setIsModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-5 sm:p-6 border border-[#DCE4EE] dark:border-slate-800 max-h-[90vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <MotionDialog
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        zIndexClass="z-[55]"
+        backdropClassName="bg-black/60 backdrop-blur-xs"
+        panelClassName="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-5 sm:p-6 border border-[#DCE4EE] dark:border-slate-800 max-h-[90dvh] overflow-y-auto"
+        ariaLabel={editingChallenge ? "Chỉnh sửa thử thách tiết kiệm" : "Thêm thử thách tiết kiệm"}
+      >
             <div className="flex items-center justify-between pb-3 border-b border-[#E9EEF5] dark:border-slate-800">
               <h3 className="text-base font-bold text-[#172B4D] dark:text-slate-100">
                 {editingChallenge
@@ -675,9 +675,9 @@ export function SavingsChallengesSection({ compact = false }: SavingsChallengesS
                     onChange={(e) => setFormMemberId(e.target.value as FamilyMember)}
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
                   >
-                    <option value="SHARED">🏠 Cả nhà</option>
-                    <option value="HUSBAND">👨 {settings.husbandName}</option>
-                    <option value="WIFE">👩 {settings.wifeName}</option>
+                    <option value="SHARED">Cả nhà</option>
+                    <option value="HUSBAND">{settings.husbandName}</option>
+                    <option value="WIFE">{settings.wifeName}</option>
                   </select>
                 </div>
               </div>
@@ -698,9 +698,7 @@ export function SavingsChallengesSection({ compact = false }: SavingsChallengesS
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </MotionDialog>
 
       <ConfirmDialog
         isOpen={deleteChallengeId !== null}

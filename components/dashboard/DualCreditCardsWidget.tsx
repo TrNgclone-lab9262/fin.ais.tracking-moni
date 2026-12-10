@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { CreditCardRepaymentSheet } from "@/components/mobile/sheets/CreditCardRepaymentSheet";
-import { CreditCard, ArrowRight, ShieldCheck, AlertTriangle } from "lucide-react";
+import { CreditCard, ArrowRight, ShieldCheck, AlertTriangle, User } from "lucide-react";
 import { useFinance, CreditCardInfo } from "@/context/FinanceContext";
 import { formatVNDMasked } from "@/lib/formatters";
 
@@ -61,8 +61,9 @@ export function DualCreditCardsWidget() {
                   <span className="text-[10px] font-bold text-blue-300 uppercase tracking-widest block">
                     BIDV PLATINUM CREDIT
                   </span>
-                  <h4 className="text-sm font-extrabold text-white mt-0.5">
-                    Thẻ 👨 {settings.husbandName}
+                  <h4 className="text-sm font-extrabold text-white mt-0.5 flex items-center gap-1.5">
+                    <User className="w-3.5 h-3.5 text-blue-300 shrink-0" />
+                    <span>Thẻ {settings.husbandName}</span>
                   </h4>
                 </div>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white/15 text-blue-200">
@@ -130,8 +131,9 @@ export function DualCreditCardsWidget() {
                   <span className="text-[10px] font-bold text-amber-200 uppercase tracking-widest block">
                     BIDV GOLD FLEXI
                   </span>
-                  <h4 className="text-sm font-extrabold text-white mt-0.5">
-                    Thẻ 👩 {settings.wifeName}
+                  <h4 className="text-sm font-extrabold text-white mt-0.5 flex items-center gap-1.5">
+                    <User className="w-3.5 h-3.5 text-amber-200 shrink-0" />
+                    <span>Thẻ {settings.wifeName}</span>
                   </h4>
                 </div>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white/15 text-amber-200">

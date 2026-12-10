@@ -5,6 +5,7 @@
 
 import React, { useMemo } from 'react';
 import { X, Share, PlusSquare, Smartphone, AlertTriangle } from 'lucide-react';
+import { MotionDialog } from '@/components/common/MotionPrimitives';
 
 interface IOSInstallModalProps {
   isOpen: boolean;
@@ -29,11 +30,16 @@ export function IOSInstallModal({ isOpen, onClose }: IOSInstallModalProps) {
     return { isInIframe: inIframe, isNonSafariBrowser: nonSafari };
   }, []);
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 pb-safe bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-in slide-in-from-bottom duration-300">
+    <MotionDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      ariaLabel="Cài đặt HOME MONI trên iPhone"
+      zIndexClass="z-[55]"
+      wrapperClassName="p-4 pb-safe items-end sm:items-center"
+      backdropClassName="bg-slate-900/60 backdrop-blur-xs"
+      panelClassName="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"
+    >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-[#F6F8FB] dark:bg-slate-800/70">
           <div className="flex items-center gap-2.5">
@@ -118,7 +124,6 @@ export function IOSInstallModal({ isOpen, onClose }: IOSInstallModalProps) {
             Đã hiểu, đóng hướng dẫn
           </button>
         </div>
-      </div>
-    </div>
+    </MotionDialog>
   );
 }

@@ -24,6 +24,7 @@ import {
   AutoPostNotice,
   QuickRecordUndoEntry,
   NavTab,
+  OverviewSubTab,
   PerspectiveMode,
   AuthGateStage,
   TransactionInput,
@@ -211,6 +212,7 @@ export type {
   AutoPostNotice,
   QuickRecordUndoEntry,
   NavTab,
+  OverviewSubTab,
   PerspectiveMode,
   AuthGateStage,
   TransactionInput,
@@ -236,6 +238,16 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
   const [activeApp, setActiveApp] = useState<SubAppId>("LAUNCHER");
   const [activeTab, setActiveTabState] = useState<NavTab>("overview");
+  const [overviewTab, setOverviewTab] = useState<OverviewSubTab>("CASHFLOW");
+  const [transactionModalState, setTransactionModalState] = useState<{
+    isOpen: boolean;
+    defaultType: TransactionType;
+    editTransaction: Transaction | null;
+  }>({
+    isOpen: false,
+    defaultType: "EXPENSE",
+    editTransaction: null,
+  });
   const [skyoneTab, setSkyoneTabState] = useState<SkyOneRouteTab>("OVERVIEW");
   const [skyoneHighlightPeriod, setSkyoneHighlightPeriod] = useState<number | null>(null);
   const [goldTab, setGoldTabState] = useState<GoldRouteTab>("OVERVIEW");
@@ -4577,6 +4589,30 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     setRepayingCreditAccountId(null);
   }, []);
 
+  const openAddTransactionModal = useCallback((defaultType: TransactionType = "EXPENSE") => {
+    setTransactionModalState({
+      isOpen: true,
+      defaultType,
+      editTransaction: null,
+    });
+  }, []);
+
+  const openEditTransactionModal = useCallback((tx: Transaction) => {
+    setTransactionModalState({
+      isOpen: true,
+      defaultType: tx.type,
+      editTransaction: tx,
+    });
+  }, []);
+
+  const closeTransactionModal = useCallback(() => {
+    setTransactionModalState((prev) => ({
+      ...prev,
+      isOpen: false,
+      editTransaction: null,
+    }));
+  }, []);
+
   useEffect(() => {
     if (!isLoaded) return;
     setBrowserNotifStatus(getBrowserNotificationPermission());
@@ -4723,6 +4759,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     activeApp,
     activeTab,
     setActiveTab,
+    overviewTab,
+    setOverviewTab,
+    transactionModalState,
+    openAddTransactionModal,
+    openEditTransactionModal,
+    closeTransactionModal,
     skyoneTab,
     setSkyoneTab,
     skyoneHighlightPeriod,

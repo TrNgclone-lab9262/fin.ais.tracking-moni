@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { CreditCard, Plus, Pencil, Trash2, X, Eye } from "lucide-react";
+import { CreditCard, Plus, Pencil, Trash2, X, Eye, Banknote, Landmark } from "lucide-react";
 import { useFinance, CreditCardInfo } from "@/context/FinanceContext";
 import { Account, AccountType, FamilyMember } from "@/types/finance";
 import { formatVNDMasked, formatDateVN } from "@/lib/formatters";
 import { CreditCardRepaymentSheet } from "@/components/mobile/sheets/CreditCardRepaymentSheet";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { MotionDialog, MotionSheet } from "@/components/common/MotionPrimitives";
+import { MemberBadge } from "@/components/common/MemberBadge";
 
 interface MobileAccountsViewProps {
   onOpenAddAccount?: () => void;
@@ -155,7 +157,7 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
   };
 
   return (
-    <div className="space-y-3.5 animate-in fade-in duration-200">
+    <div className="space-y-3.5">
       {deleteError && (
         <div
           role="alert"
@@ -386,20 +388,26 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                         : "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                     }`}
                   >
-                    {isCash ? "💵" : "🏦"}
+                    {isCash ? (
+                      <Banknote className="w-4 h-4" />
+                    ) : (
+                      <Landmark className="w-4 h-4" />
+                    )}
                   </div>
 
                   <div className="min-w-0">
                     <span className="font-bold text-xs sm:text-sm text-slate-800 dark:text-slate-100 block truncate">
                       {acc.name}
                     </span>
-                    <span className="text-[10px] text-slate-400 dark:text-slate-400 block font-medium">
-                      {isHusband
-                        ? `👨 ${settings.husbandName}`
-                        : acc.owner === "WIFE"
-                        ? `👩 ${settings.wifeName}`
-                        : "🏠 Tổ Ấm"}
-                      {acc.accountNumber ? ` · ${acc.accountNumber}` : ""}
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1 font-medium">
+                      <MemberBadge
+                        member={acc.owner}
+                        husbandName={settings.husbandName}
+                        wifeName={settings.wifeName}
+                        sharedLabel="Quỹ chung"
+                        size="xs"
+                      />
+                      {acc.accountNumber ? <span className="truncate">· {acc.accountNumber}</span> : null}
                     </span>
                   </div>
                 </div>
@@ -412,18 +420,20 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                     <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium block">Khả dụng</span>
                   </div>
                   <button
+                    type="button"
                     onClick={() => openEdit(acc)}
                     aria-label={`Sửa tài khoản ${acc.name}`}
-                    className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+                    className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 flex items-center justify-center cursor-pointer"
                   >
-                    <Pencil className="w-3.5 h-3.5" />
+                    <Pencil className="w-4 h-4" />
                   </button>
                   <button
+                    type="button"
                     onClick={() => setDeleteTargetId(acc.id)}
                     aria-label={`Xóa tài khoản ${acc.name}`}
-                    className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                    className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 flex items-center justify-center cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -433,26 +443,29 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
       </div>
 
       {/* Sheet Chi tiết sổ giao dịch của ví */}
-      {detailAccount && (
-        <div
-          className="fixed inset-0 z-50 flex flex-col justify-end bg-black/60 backdrop-blur-xs"
-          onClick={() => setDetailAccountId(null)}
-        >
-          <div
-            className="w-full max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-t-3xl border-t border-slate-200 dark:border-slate-800 p-5 max-h-[80vh] flex flex-col space-y-3"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <MotionSheet
+        isOpen={detailAccount !== null}
+        onClose={() => setDetailAccountId(null)}
+        ariaLabel={detailAccount ? `Sổ chi tiết ${detailAccount.name}` : "Sổ chi tiết ví"}
+        zIndexClass="z-[55]"
+        panelClassName="w-full max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-t-3xl border-t border-slate-200 dark:border-slate-800 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] max-h-[82dvh] flex flex-col space-y-3"
+      >
+        {detailAccount && (
+          <>
+            <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 shrink-0" />
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <div>
                 <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{detailAccount.name}</h3>
-                <p className="text-xs font-bold text-blue-600 dark:text-blue-400">
+                <p className="text-xs font-bold text-blue-600 dark:text-blue-400 tabular-nums">
                   {detailAccount.type === "CREDIT_CARD" ? "Dư nợ hiện tại: " : "Số dư hiện tại: "}
                   {formatVNDMasked(detailAccount.currentBalance, isPrivacyMode)}
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => setDetailAccountId(null)}
-                className="p-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-pointer"
+                aria-label="Đóng sổ chi tiết"
+                className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -490,28 +503,32 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                 })
               )}
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionSheet>
 
       {/* Modal Thêm / Sửa Tài khoản */}
-      {isAccountModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
-          onClick={() => setIsAccountModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl p-5 border border-[#DCE4EE] dark:border-slate-800 shadow-2xl space-y-3"
-            onClick={(e) => e.stopPropagation()}
+      <MotionDialog
+        isOpen={isAccountModalOpen}
+        onClose={() => setIsAccountModalOpen(false)}
+        ariaLabel={editingAccount ? "Sửa ví / thẻ" : "Thêm ví / thẻ mới"}
+        zIndexClass="z-[55]"
+        backdropClassName="bg-black/60 backdrop-blur-xs"
+        panelClassName="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl p-5 border border-[#DCE4EE] dark:border-slate-800 shadow-2xl space-y-3 max-h-[90dvh] overflow-y-auto"
+      >
+        <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+          <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
+            {editingAccount ? "Sửa ví / thẻ" : "Thêm ví / thẻ mới"}
+          </h3>
+          <button
+            type="button"
+            onClick={() => setIsAccountModalOpen(false)}
+            aria-label="Đóng hộp thoại ví"
+            className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
           >
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                {editingAccount ? "Sửa ví / thẻ" : "Thêm ví / thẻ mới"}
-              </h3>
-              <button onClick={() => setIsAccountModalOpen(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
             <form onSubmit={handleSubmit} className="space-y-3">
               {formError && (
@@ -527,13 +544,20 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                       key={m}
                       type="button"
                       onClick={() => setOwner(m)}
-                      className={`py-1.5 rounded-lg border cursor-pointer ${
+                      className={`py-1.5 px-1.5 rounded-lg border flex items-center justify-center cursor-pointer ${
                         owner === m
                           ? "bg-blue-600 text-white border-blue-600"
                           : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
                       }`}
                     >
-                      {m === "HUSBAND" ? "👨 Chồng" : m === "WIFE" ? "👩 Vợ" : "🏡 Chung"}
+                      <MemberBadge
+                        member={m}
+                        husbandName={settings.husbandName}
+                        wifeName={settings.wifeName}
+                        sharedLabel="Chung"
+                        size="xs"
+                        inheritColor={owner === m}
+                      />
                     </button>
                   ))}
                 </div>
@@ -643,9 +667,7 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </MotionDialog>
 
       {/* Action Sheet trả nợ thẻ BIDV */}
       <CreditCardRepaymentSheet

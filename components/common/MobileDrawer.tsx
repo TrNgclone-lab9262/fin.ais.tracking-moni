@@ -22,7 +22,13 @@ import {
   Scale,
   Wallet,
   LayoutGrid,
+  Sun,
+  Moon,
+  Eye,
+  EyeOff,
+  Lock,
 } from "lucide-react";
+import { MotionDrawer } from "@/components/common/MotionPrimitives";
 import { useFinance, NavTab } from "@/context/FinanceContext";
 import { usePWAUpdate } from "@/context/PWAUpdateContext";
 import { APP_VERSION } from "@/constants/appVersion";
@@ -50,6 +56,12 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
     setInteriorTab,
     activePerspective,
     setActivePerspective,
+    themeMode,
+    toggleThemeMode,
+    isPrivacyMode,
+    togglePrivacyMode,
+    hasPasscodeProtection,
+    lockApp,
     isCloudConnected,
     husbandCreditCard,
     wifeCreditCard,
@@ -61,8 +73,6 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
 
   const { hasUpdate } = usePWAUpdate();
   const haptic = useHaptic();
-
-  if (!isOpen) return null;
 
   const resolvedAppId: EcosystemAppId =
     activeApp === "SKYONE" || activeApp === "GOLD" || activeApp === "INTERIOR"
@@ -192,18 +202,13 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex md:hidden animate-in fade-in duration-200">
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
-      />
-
-      {/* Drawer Content */}
-      <div
-        className={`relative w-full max-w-[320px] text-white h-full pt-safe pb-safe shadow-2xl flex flex-col justify-between z-10 animate-in slide-in-from-left duration-200 select-none ${theme.drawerBg}`}
-        onClick={(e) => e.stopPropagation()}
-      >
+    <MotionDrawer
+      isOpen={isOpen}
+      onClose={onClose}
+      ariaLabel={`Menu ${theme.brandTitle}`}
+      zIndexClass="z-[45]"
+      panelClassName={`relative w-full max-w-[320px] text-white h-full pt-safe pb-safe shadow-2xl flex flex-col justify-between z-10 select-none ${theme.drawerBg}`}
+    >
         <div className="overflow-y-auto flex-1">
           {/* Brand Header */}
           <div className="h-18 flex items-center justify-between px-4 border-b border-white/15">
@@ -232,7 +237,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
                 onClose();
               }}
               aria-label="Đóng menu"
-              className="w-9 h-9 rounded-lg text-white/80 hover:text-white hover:bg-white/15 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="w-11 h-11 rounded-lg text-white/80 hover:text-white hover:bg-white/15 flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
               <X className="w-5 h-5" />
             </button>
@@ -268,7 +273,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
                       haptic.light();
                       setActivePerspective(p.id);
                     }}
-                    className={`py-1.5 px-1 rounded-md truncate transition-all active:scale-95 cursor-pointer ${
+                    className={`min-h-[38px] py-1.5 px-1 rounded-md truncate transition-all active:scale-95 cursor-pointer ${
                       isSelected ? theme.drawerSwitchActive : theme.drawerSwitchInactive
                     }`}
                   >
@@ -276,6 +281,66 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
                   </button>
                 );
               })}
+            </div>
+
+            {/* Quick Controls: Theme / Privacy / Lock */}
+            <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+              <button
+                type="button"
+                data-testid="mobile-theme-toggle"
+                onClick={(e) => {
+                  haptic.light();
+                  toggleThemeMode(e);
+                }}
+                aria-label={themeMode === "dark" ? "Chuyển sang Light Mode" : "Chuyển sang Dark Mode"}
+                className="min-h-[40px] px-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                {themeMode === "dark" ? (
+                  <Sun className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                ) : (
+                  <Moon className="w-3.5 h-3.5 text-sky-200 shrink-0" />
+                )}
+                <span className="truncate">{themeMode === "dark" ? "Sáng" : "Tối"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  haptic.light();
+                  togglePrivacyMode();
+                }}
+                aria-label={isPrivacyMode ? "Hiện số tiền" : "Ẩn số tiền nhạy cảm"}
+                className={`min-h-[40px] px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  isPrivacyMode
+                    ? "bg-amber-400/25 text-amber-200 border border-amber-300/40"
+                    : "bg-white/10 hover:bg-white/20 text-white"
+                }`}
+              >
+                {isPrivacyMode ? (
+                  <EyeOff className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <Eye className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span className="truncate">{isPrivacyMode ? "Đang che" : "Hiện số"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  haptic.medium();
+                  onClose();
+                  lockApp();
+                }}
+                aria-label="Khóa ứng dụng"
+                className={`min-h-[40px] px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  hasPasscodeProtection
+                    ? "bg-sky-400/25 text-sky-100 border border-sky-300/40"
+                    : "bg-white/10 hover:bg-white/20 text-white"
+                }`}
+              >
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Khóa</span>
+              </button>
             </div>
           </div>
 
@@ -357,7 +422,6 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
             <span className="tabular-nums">v{APP_VERSION}</span>
           </div>
         </div>
-      </div>
-    </div>
+    </MotionDrawer>
   );
 }

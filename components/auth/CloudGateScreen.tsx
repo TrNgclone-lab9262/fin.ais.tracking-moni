@@ -21,6 +21,12 @@ import {
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { CloudAuthForm } from "@/components/auth/CloudAuthForm";
+import {
+  AuthCardSurface,
+  AuthGateShell,
+  AuthStepper,
+} from "@/components/auth/AuthGateShell";
+import { MemberBadge } from "@/components/common/MemberBadge";
 import { AuthMemberId } from "@/types/finance";
 import artworkSanctuary from "@/src/assets/images/homemoni_login_sanctuary_1796691569926.jpg";
 import artworkAtrium from "@/src/assets/images/homemoni_login_atrium_1796691570193.jpg";
@@ -415,47 +421,26 @@ export function CloudGateScreen() {
   };
 
   return (
-    <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] text-white flex flex-col justify-between md:justify-center pt-safe">
-      {/* Atmospheric soft glow matching LoginGateView */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top_left,_rgba(37,99,235,0.18),_transparent_55%),radial-gradient(ellipse_at_bottom_right,_rgba(15,118,110,0.12),_transparent_55%)]"
-      />
-
-      <div className="relative z-10 w-full max-w-5xl mx-auto flex-1 md:flex-none flex flex-col justify-between md:justify-center md:px-8 md:py-8 md:gap-5">
-        {/* Top Compact Brand Header (< 15% mobile height) */}
-        <header className="px-4 sm:px-6 md:px-0 pt-3 pb-4 md:py-0 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-5 h-5 text-sky-300" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="font-display text-base sm:text-lg font-extrabold tracking-tight text-white leading-tight truncate">
-                HOME MONI
-              </h1>
-              <p className="text-[11px] sm:text-xs text-slate-300/85 truncate">
-                Tài chính &amp; Tổ ấm Riêng tư
-              </p>
-            </div>
-          </div>
-
-          {cloudUser && (
-            <motion.button
-              type="button"
-              whileHover={prefersReducedMotion ? undefined : { scale: 1.015 }}
-              whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
-              transition={TACTILE_TRANSITION}
-              onClick={() => void signOutCloud({ purgeLocalDeviceCache: false })}
-              className="min-h-[40px] px-3 py-1.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/15 text-xs font-semibold text-slate-100 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-            >
-              <LogOut className="w-3.5 h-3.5 shrink-0" />
-              <span>Đổi Email</span>
-            </motion.button>
-          )}
-        </header>
-
-        {/* Mobile Compact Context Strip (above Bottom-Sheet) */}
-        <div className="md:hidden px-5 pb-4 min-h-[44px] flex items-center">
+    <AuthGateShell
+      maxWidthClass="max-w-5xl"
+      brandSubtitle="Tài chính & Tổ ấm Riêng tư"
+      headerRight={
+        cloudUser ? (
+          <motion.button
+            type="button"
+            whileHover={prefersReducedMotion ? undefined : { scale: 1.015 }}
+            whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
+            transition={TACTILE_TRANSITION}
+            onClick={() => void signOutCloud({ purgeLocalDeviceCache: false })}
+            className="min-h-[40px] px-3 py-1.5 rounded-xl bg-white/85 dark:bg-white/8 hover:bg-white dark:hover:bg-white/15 border border-[#DCE4EE] dark:border-white/15 text-xs font-semibold text-[#172B4D] dark:text-slate-100 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors shadow-xs"
+          >
+            <LogOut className="w-3.5 h-3.5 shrink-0" />
+            <span>Đổi Email</span>
+          </motion.button>
+        ) : undefined
+      }
+      mobileContextStrip={
+        <div className="md:hidden px-5 pb-3 min-h-[40px] flex items-center">
           <AnimatePresence mode="wait" initial={false}>
             <motion.h2
               key={isNeedsHousehold ? "needs-household" : activeQuote.id}
@@ -466,15 +451,20 @@ export function CloudGateScreen() {
                 duration: prefersReducedMotion ? 0.16 : 0.34,
                 ease: CALM_EASE,
               }}
-              className="font-display text-xl font-bold text-white leading-snug [text-wrap:balance]"
+              className="font-display text-xl font-bold text-[#172B4D] dark:text-white leading-snug [text-wrap:balance]"
             >
               {isNeedsHousehold ? "Kết nối vào Tổ ấm gia đình" : activeQuote.shortTitle}
             </motion.h2>
           </AnimatePresence>
         </div>
-
-        {/* Desktop 2-Column Adaptive Workspace | Mobile Thumb-Zone Bottom-Sheet */}
-        <main className="flex-1 md:flex-none flex flex-col justify-end md:block">
+      }
+      footer={
+        <footer className="hidden md:flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+          <span>HOME MONI · Không gian tài chính riêng tư cho gia đình</span>
+          <span>Chỉ hiển thị dữ liệu thật sau khi xác thực và phê duyệt</span>
+        </footer>
+      }
+    >
           <div className="w-full grid grid-cols-1 md:grid-cols-12 md:gap-6 items-stretch">
             {/* Desktop Left Showcase Panel: Style 1 (3:4 Artwork) + Style 2 (Compact Vector Icons) inside existing border */}
             <section
@@ -686,22 +676,13 @@ export function CloudGateScreen() {
               </div>
             </section>
 
-            {/* Right Auth Panel (Desktop Card / Mobile Bottom-Sheet) */}
-            <motion.section
-              ref={authPanelRef}
+            {/* Right Auth Panel (Unified Light/Dark Card / Mobile Bottom-Sheet) */}
+            <AuthCardSurface
+              surfaceRef={authPanelRef}
               onFocusCapture={() => setIsFormInteracting(true)}
               onBlurCapture={handleAuthPanelBlur}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="md:col-span-7 rounded-t-3xl md:rounded-3xl bg-[#111C33]/94 md:bg-[#111C33]/88 backdrop-blur-xl text-slate-100 px-5 pt-3 pb-7 sm:p-7 md:p-8 shadow-2xl border-t md:border border-white/15 flex flex-col justify-center pb-safe"
+              className="md:col-span-7 px-5 pt-3 pb-7 sm:p-7 md:p-8 flex flex-col justify-center"
             >
-              {/* Mobile Sheet Grab Handle */}
-              <div
-                aria-hidden="true"
-                className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-4 md:hidden"
-              />
-
               <AnimatePresence mode="wait" initial={false}>
                 {isNeedsHousehold ? (
                   <motion.div
@@ -713,17 +694,19 @@ export function CloudGateScreen() {
                       duration: prefersReducedMotion ? 0.16 : 0.24,
                       ease: CALM_EASE,
                     }}
-                    className="block"
+                    className="block space-y-4"
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-white/10">
+                    <AuthStepper currentStep={3} />
+
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-200 dark:border-white/10">
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-emerald-300">
+                        <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                           Tài khoản đã được phê duyệt
                         </p>
-                        <p className="text-base font-bold text-white truncate mt-0.5">
+                        <p className="text-base font-bold text-[#172B4D] dark:text-white truncate mt-0.5">
                           {cloudProfile?.displayName || cloudUser?.email}
                         </p>
-                        <p className="text-[11px] font-mono text-slate-400 truncate">
+                        <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
                           {cloudUser?.email}
                         </p>
                       </div>
@@ -731,7 +714,7 @@ export function CloudGateScreen() {
                       <div
                         role="tablist"
                         aria-label="Cách tham gia Tổ ấm"
-                        className="inline-grid grid-cols-2 p-1 rounded-xl bg-slate-950/75 border border-white/12 shrink-0 self-start sm:self-auto"
+                        className="inline-grid grid-cols-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-950/75 border border-[#DCE4EE] dark:border-white/12 shrink-0 self-start sm:self-auto"
                       >
                         {(
                           [
@@ -750,7 +733,7 @@ export function CloudGateScreen() {
                               className={`relative min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
                                 isActive
                                   ? "text-white"
-                                  : "text-slate-300 hover:text-white"
+                                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                               }`}
                             >
                               {isActive && (
@@ -802,7 +785,7 @@ export function CloudGateScreen() {
                           <div className="pt-4">
                             <div
                               role="alert"
-                              className="p-3 rounded-xl bg-rose-500/15 border border-rose-400/35 text-rose-200 text-xs font-medium flex items-start gap-2"
+                              className="p-3 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-400/35 text-rose-700 dark:text-rose-200 text-xs font-medium flex items-start gap-2"
                             >
                               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                               <span>{cloudError}</span>
@@ -812,7 +795,7 @@ export function CloudGateScreen() {
                       )}
                     </AnimatePresence>
 
-                    <form onSubmit={(e) => void handleCreateOrJoin(e)} className="pt-5 space-y-4">
+                    <form onSubmit={(e) => void handleCreateOrJoin(e)} className="pt-2 space-y-4">
                       <AnimatePresence mode="wait" initial={false}>
                         {householdMode === "JOIN" ? (
                           <motion.div
@@ -831,7 +814,7 @@ export function CloudGateScreen() {
                           >
                             <label
                               htmlFor="gate-invite-code"
-                              className="block text-xs font-semibold text-slate-200 mb-1.5"
+                              className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
                             >
                               Mã mời Tổ ấm (8 ký tự)
                             </label>
@@ -842,7 +825,7 @@ export function CloudGateScreen() {
                               value={inviteCode}
                               onChange={(e) => setInviteCode(e.target.value)}
                               placeholder="Ví dụ: HM7K9P2A"
-                              className="w-full min-h-[46px] bg-slate-950/70 border border-white/15 rounded-xl px-4 py-2.5 text-sm font-mono font-bold uppercase tracking-widest text-white placeholder:text-slate-500 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/25 tabular-nums"
+                              className="w-full min-h-[46px] bg-white dark:bg-slate-950/70 border border-[#DCE4EE] dark:border-white/15 rounded-xl px-4 py-2.5 text-sm font-mono font-bold uppercase tracking-widest text-[#172B4D] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 tabular-nums"
                             />
                           </motion.div>
                         ) : (
@@ -862,7 +845,7 @@ export function CloudGateScreen() {
                           >
                             <label
                               htmlFor="gate-household-name"
-                              className="block text-xs font-semibold text-slate-200 mb-1.5"
+                              className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
                             >
                               Tên Tổ ấm gia đình
                             </label>
@@ -873,48 +856,43 @@ export function CloudGateScreen() {
                               value={householdName}
                               onChange={(e) => setHouseholdName(e.target.value)}
                               placeholder="Ví dụ: Gia đình nhỏ của chúng mình"
-                              className="w-full min-h-[46px] bg-slate-950/70 border border-white/15 rounded-xl px-4 py-2.5 text-sm font-medium text-white placeholder:text-slate-500 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/25"
+                              className="w-full min-h-[46px] bg-white dark:bg-slate-950/70 border border-[#DCE4EE] dark:border-white/15 rounded-xl px-4 py-2.5 text-sm font-medium text-[#172B4D] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                             />
                           </motion.div>
                         )}
                       </AnimatePresence>
 
                       <div>
-                        <span className="block text-xs font-semibold text-slate-200 mb-1.5">
+                        <span className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
                           Vị trí thành viên trong Tổ ấm
                         </span>
                         <div className="grid grid-cols-2 gap-2.5">
-                          {(
-                            [
-                              {
-                                id: "HUSBAND" as AuthMemberId,
-                                emoji: "👨",
-                                label: settings.husbandName,
-                              },
-                              {
-                                id: "WIFE" as AuthMemberId,
-                                emoji: "👩",
-                                label: settings.wifeName,
-                              },
-                            ] as const
-                          ).map((slot) => (
-                            <motion.button
-                              key={slot.id}
-                              type="button"
-                              whileHover={prefersReducedMotion ? undefined : { scale: 1.01 }}
-                              whileTap={prefersReducedMotion ? undefined : { scale: 0.975 }}
-                              transition={TACTILE_TRANSITION}
-                              onClick={() => setMemberSlot(slot.id)}
-                              className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
-                                memberSlot === slot.id
-                                  ? "bg-blue-500/20 border-blue-400 text-white"
-                                  : "bg-slate-950/50 border-white/12 text-slate-300 hover:border-white/25 hover:text-white"
-                              }`}
-                            >
-                              <span aria-hidden="true">{slot.emoji}</span>
-                              <span className="truncate">{slot.label}</span>
-                            </motion.button>
-                          ))}
+                          {(["HUSBAND", "WIFE"] as AuthMemberId[]).map((slotId) => {
+                            const active = memberSlot === slotId;
+                            return (
+                              <motion.button
+                                key={slotId}
+                                type="button"
+                                whileHover={prefersReducedMotion ? undefined : { scale: 1.01 }}
+                                whileTap={prefersReducedMotion ? undefined : { scale: 0.975 }}
+                                transition={TACTILE_TRANSITION}
+                                onClick={() => setMemberSlot(slotId)}
+                                className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                                  active
+                                    ? "bg-blue-50 dark:bg-blue-500/20 border-blue-500 dark:border-blue-400 text-[#1E3A8A] dark:text-white"
+                                    : "bg-slate-50 dark:bg-slate-950/50 border-[#DCE4EE] dark:border-white/12 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/25 hover:text-[#172B4D] dark:hover:text-white"
+                                }`}
+                              >
+                                <MemberBadge
+                                  member={slotId}
+                                  husbandName={settings.husbandName}
+                                  wifeName={settings.wifeName}
+                                  size="sm"
+                                  inheritColor={active}
+                                />
+                              </motion.button>
+                            );
+                          })}
                         </div>
                       </div>
 
@@ -928,7 +906,7 @@ export function CloudGateScreen() {
                           prefersReducedMotion || isBusy ? undefined : { scale: 0.975 }
                         }
                         transition={TACTILE_TRANSITION}
-                        className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white text-sm font-bold shadow-lg shadow-blue-950/30 inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+                        className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-sm font-bold shadow-lg shadow-blue-900/20 inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
                       >
                         <Home className="w-4 h-4 shrink-0" />
                         <span>
@@ -952,21 +930,13 @@ export function CloudGateScreen() {
                       ease: CALM_EASE,
                     }}
                   >
-                    <CloudAuthForm defaultMode="SIGNIN" surface="dark" />
+                    <CloudAuthForm defaultMode="SIGNIN" surface="auto" />
                   </motion.div>
                 )}
               </AnimatePresence>
-            </motion.section>
+            </AuthCardSurface>
           </div>
-        </main>
-
-        {/* Quiet Desktop Footer */}
-        <footer className="hidden md:flex items-center justify-between text-[11px] text-slate-400 pt-1">
-          <span>HOME MONI · Không gian tài chính riêng tư cho gia đình</span>
-          <span>Chỉ hiển thị dữ liệu thật sau khi xác thực và phê duyệt</span>
-        </footer>
-      </div>
-    </div>
+    </AuthGateShell>
   );
 }
 
@@ -1014,194 +984,161 @@ export function PasswordRecoveryScreen() {
   };
 
   return (
-    <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-gradient-to-br from-[#0B1120] via-[#0F172A] to-[#172554] text-white flex flex-col justify-between md:justify-center pt-safe">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top_left,_rgba(37,99,235,0.18),_transparent_55%),radial-gradient(ellipse_at_bottom_right,_rgba(15,118,110,0.12),_transparent_55%)]"
-      />
+    <AuthGateShell maxWidthClass="max-w-lg" brandSubtitle="Khôi phục quyền truy cập tài khoản">
+      <AuthCardSurface className="mt-auto md:mt-0 px-5 pt-3 pb-7 sm:p-7">
+        <div className="space-y-1.5">
+          <h2 className="font-display text-xl font-bold text-[#172B4D] dark:text-white">
+            Đặt lại mật khẩu mới
+          </h2>
+          <p className="text-xs text-slate-600 dark:text-slate-300/85 leading-relaxed">
+            {cloudUser?.email
+              ? `Thiết lập mật khẩu mới cho tài khoản ${cloudUser.email}.`
+              : "Nhập mật khẩu mới an toàn cho tài khoản HOME MONI của bạn."}
+          </p>
+        </div>
 
-      <div className="relative z-10 w-full max-w-lg mx-auto flex-1 md:flex-none flex flex-col justify-between md:justify-center md:px-6 md:py-8">
-        <header className="px-5 md:px-0 pt-3 pb-4 md:pb-5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-5 h-5 text-sky-300" />
-            </div>
-            <div>
-              <h1 className="font-display text-base sm:text-lg font-extrabold tracking-tight text-white leading-tight">
-                HOME MONI
-              </h1>
-              <p className="text-[11px] sm:text-xs text-slate-300/85">
-                Khôi phục quyền truy cập tài khoản
-              </p>
-            </div>
-          </div>
-        </header>
-
-        <motion.section
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-          className="mt-auto md:mt-0 rounded-t-3xl md:rounded-3xl bg-[#111C33]/94 md:bg-[#111C33]/88 backdrop-blur-xl text-slate-100 px-5 pt-3 pb-7 sm:p-7 shadow-2xl border-t md:border border-white/15 pb-safe"
-        >
-          <div
-            aria-hidden="true"
-            className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-4 md:hidden"
-          />
-
-          <div className="space-y-1.5">
-            <h2 className="font-display text-xl font-bold text-white">
-              Đặt lại mật khẩu mới
-            </h2>
-            <p className="text-xs text-slate-300/85 leading-relaxed">
-              {cloudUser?.email
-                ? `Thiết lập mật khẩu mới cho tài khoản ${cloudUser.email}.`
-                : "Nhập mật khẩu mới an toàn cho tài khoản HOME MONI của bạn."}
-            </p>
-          </div>
-
-          <AnimatePresence initial={false}>
-            {(localError || cloudError) && (
-              <motion.div
-                key="recovery-error-banner"
-                initial={
-                  prefersReducedMotion
-                    ? { opacity: 0, height: 0 }
-                    : { opacity: 0, height: 0, y: -4 }
-                }
-                animate={{ opacity: 1, height: "auto", y: 0 }}
-                exit={
-                  prefersReducedMotion
-                    ? { opacity: 0, height: 0 }
-                    : { opacity: 0, height: 0, y: -4 }
-                }
-                transition={{
-                  duration: prefersReducedMotion ? 0.12 : 0.2,
-                  ease: CALM_EASE,
-                }}
-                className="overflow-hidden"
-              >
-                <div className="pt-4">
-                  <div
-                    role="alert"
-                    className="p-3 rounded-xl bg-rose-500/15 border border-rose-400/35 text-rose-200 text-xs font-medium flex items-start gap-2"
-                  >
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>{localError || cloudError}</span>
-                  </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {isDone ? (
+        <AnimatePresence initial={false}>
+          {(localError || cloudError) && (
             <motion.div
-              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
+              key="recovery-error-banner"
+              initial={
+                prefersReducedMotion
+                  ? { opacity: 0, height: 0 }
+                  : { opacity: 0, height: 0, y: -4 }
+              }
+              animate={{ opacity: 1, height: "auto", y: 0 }}
+              exit={
+                prefersReducedMotion
+                  ? { opacity: 0, height: 0 }
+                  : { opacity: 0, height: 0, y: -4 }
+              }
               transition={{
-                duration: prefersReducedMotion ? 0.14 : 0.22,
+                duration: prefersReducedMotion ? 0.12 : 0.2,
                 ease: CALM_EASE,
               }}
-              className="mt-5 p-4 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-100 text-xs flex items-center gap-2.5"
+              className="overflow-hidden"
             >
-              <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>Đã cập nhật mật khẩu mới thành công. Đang mở không gian Tổ ấm…</span>
+              <div className="pt-4">
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-400/35 text-rose-700 dark:text-rose-200 text-xs font-medium flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{localError || cloudError}</span>
+                </div>
+              </div>
             </motion.div>
-          ) : (
-            <form onSubmit={(e) => void handleSubmit(e)} className="pt-5 space-y-3.5">
-              <div>
-                <label
-                  htmlFor="recovery-new-password"
-                  className="block text-xs font-semibold text-slate-200 mb-1.5"
-                >
-                  Mật khẩu mới
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="recovery-new-password"
-                    type={showPassword ? "text" : "password"}
-                    required
-                    minLength={6}
-                    autoFocus
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Tối thiểu 6 ký tự"
-                    autoComplete="new-password"
-                    className="w-full min-h-[44px] bg-slate-950/70 border border-white/14 rounded-xl pl-10 pr-11 py-2.5 text-sm font-medium text-white placeholder:text-slate-400/80 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/25"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="recovery-confirm-password"
-                  className="block text-xs font-semibold text-slate-200 mb-1.5"
-                >
-                  Xác nhận mật khẩu mới
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="recovery-confirm-password"
-                    type={showPassword ? "text" : "password"}
-                    required
-                    minLength={6}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Nhập lại mật khẩu mới"
-                    autoComplete="new-password"
-                    className="w-full min-h-[44px] bg-slate-950/70 border border-white/14 rounded-xl pl-10 pr-3.5 py-2.5 text-sm font-medium text-white placeholder:text-slate-400/80 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/25"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2.5 pt-1">
-                <motion.button
-                  type="submit"
-                  disabled={isBusy}
-                  whileHover={
-                    prefersReducedMotion || isBusy ? undefined : { scale: 1.01 }
-                  }
-                  whileTap={
-                    prefersReducedMotion || isBusy ? undefined : { scale: 0.975 }
-                  }
-                  transition={TACTILE_TRANSITION}
-                  data-testid="password-recovery-submit"
-                  className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-500 text-white text-sm font-bold shadow-lg shadow-blue-950/30 inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
-                >
-                  <KeyRound className="w-4 h-4 shrink-0" />
-                  <span>{isBusy ? "Đang lưu mật khẩu..." : "Lưu mật khẩu mới"}</span>
-                </motion.button>
-
-                <motion.button
-                  type="button"
-                  disabled={isBusy}
-                  whileHover={
-                    prefersReducedMotion || isBusy ? undefined : { scale: 1.01 }
-                  }
-                  whileTap={
-                    prefersReducedMotion || isBusy ? undefined : { scale: 0.975 }
-                  }
-                  transition={TACTILE_TRANSITION}
-                  onClick={() => void cancelPasswordRecoveryCloud()}
-                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-white/6 hover:bg-white/12 border border-white/12 text-xs font-semibold text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Hủy &amp; quay lại đăng nhập</span>
-                </motion.button>
-              </div>
-            </form>
           )}
-        </motion.section>
-      </div>
-    </div>
+        </AnimatePresence>
+
+        {isDone ? (
+          <motion.div
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{
+              duration: prefersReducedMotion ? 0.14 : 0.22,
+              ease: CALM_EASE,
+            }}
+            className="mt-5 p-4 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-400/35 text-emerald-800 dark:text-emerald-100 text-xs flex items-center gap-2.5"
+          >
+            <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>Đã cập nhật mật khẩu mới thành công. Đang mở không gian Tổ ấm…</span>
+          </motion.div>
+        ) : (
+          <form onSubmit={(e) => void handleSubmit(e)} className="pt-5 space-y-3.5">
+            <div>
+              <label
+                htmlFor="recovery-new-password"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
+              >
+                Mật khẩu mới
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="recovery-new-password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={6}
+                  autoFocus
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Tối thiểu 6 ký tự"
+                  autoComplete="new-password"
+                  className="w-full min-h-[44px] bg-white dark:bg-slate-950/70 border border-[#DCE4EE] dark:border-white/14 rounded-xl pl-10 pr-11 py-2.5 text-sm font-medium text-[#172B4D] dark:text-white placeholder:text-slate-400/80 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="recovery-confirm-password"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
+              >
+                Xác nhận mật khẩu mới
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="recovery-confirm-password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Nhập lại mật khẩu mới"
+                  autoComplete="new-password"
+                  className="w-full min-h-[44px] bg-white dark:bg-slate-950/70 border border-[#DCE4EE] dark:border-white/14 rounded-xl pl-10 pr-3.5 py-2.5 text-sm font-medium text-[#172B4D] dark:text-white placeholder:text-slate-400/80 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2.5 pt-1">
+              <motion.button
+                type="submit"
+                disabled={isBusy}
+                whileHover={
+                  prefersReducedMotion || isBusy ? undefined : { scale: 1.01 }
+                }
+                whileTap={
+                  prefersReducedMotion || isBusy ? undefined : { scale: 0.975 }
+                }
+                transition={TACTILE_TRANSITION}
+                data-testid="password-recovery-submit"
+                className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-blue-600 text-white text-sm font-bold shadow-lg shadow-blue-900/20 inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+              >
+                <KeyRound className="w-4 h-4 shrink-0" />
+                <span>{isBusy ? "Đang lưu mật khẩu..." : "Lưu mật khẩu mới"}</span>
+              </motion.button>
+
+              <motion.button
+                type="button"
+                disabled={isBusy}
+                whileHover={
+                  prefersReducedMotion || isBusy ? undefined : { scale: 1.01 }
+                }
+                whileTap={
+                  prefersReducedMotion || isBusy ? undefined : { scale: 0.975 }
+                }
+                transition={TACTILE_TRANSITION}
+                onClick={() => void cancelPasswordRecoveryCloud()}
+                className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-white/6 hover:bg-slate-200/70 dark:hover:bg-white/12 border border-[#DCE4EE] dark:border-white/12 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Hủy &amp; quay lại đăng nhập</span>
+              </motion.button>
+            </div>
+          </form>
+        )}
+      </AuthCardSurface>
+    </AuthGateShell>
   );
 }

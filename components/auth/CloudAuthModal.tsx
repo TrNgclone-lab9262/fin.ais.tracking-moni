@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React from "react";
 import { Cloud, ArrowRight, X, Check } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { CloudAuthForm } from "@/components/auth/CloudAuthForm";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
 
 interface CloudAuthModalProps {
   isOpen: boolean;
@@ -18,36 +19,20 @@ export function CloudAuthModal({
 }: CloudAuthModalProps) {
   const { cloudUser, cloudProfile, household } = useFinance();
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
-
   const handleGoToFamilyHub = () => {
     onClose();
     onOpenFamilyHub?.();
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="cloud-auth-modal-title"
+    <MotionDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      zIndexClass="z-[55]"
+      backdropClassName="bg-slate-950/60 backdrop-blur-xs"
+      panelClassName="w-full max-w-lg bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xl overflow-hidden max-h-[90dvh] overflow-y-auto"
+      ariaLabelledBy="cloud-auth-modal-title"
     >
-      <div
-        className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
         <div className="px-5 py-4 border-b border-[#E9EEF5] dark:border-slate-800 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
@@ -121,7 +106,6 @@ export function CloudAuthModal({
             <CloudAuthForm surface="auto" onAuthSuccess={handleGoToFamilyHub} />
           )}
         </div>
-      </div>
-    </div>
+    </MotionDialog>
   );
 }

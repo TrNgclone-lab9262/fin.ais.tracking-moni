@@ -3,6 +3,7 @@
 import React from "react";
 import { X, Sparkles, RefreshCw, ShieldCheck, Check } from "lucide-react";
 import { usePWAUpdate } from "@/context/PWAUpdateContext";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
 
 export function ReleaseNotesModal() {
   const {
@@ -16,23 +17,19 @@ export function ReleaseNotesModal() {
     applyUpdateNow,
   } = usePWAUpdate();
 
-  if (!isReleaseNotesOpen) return null;
-
   const isUpdating = status === "UPDATING";
   const featured = latestRelease || changelog[0];
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 pt-safe sm:p-4 animate-in fade-in duration-150"
-      onClick={closeReleaseNotes}
+    <MotionDialog
+      isOpen={isReleaseNotesOpen}
+      onClose={closeReleaseNotes}
+      ariaLabelledBy="release-notes-title"
+      zIndexClass="z-[55]"
+      wrapperClassName="p-0 pt-safe sm:p-4 items-end sm:items-center"
+      backdropClassName="bg-slate-900/55 backdrop-blur-xs"
+      panelClassName="w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl shadow-2xl border border-[#DCE4EE] dark:border-slate-800 overflow-hidden max-h-[88dvh] pb-safe sm:pb-0 flex flex-col"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="release-notes-title"
-        className="w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl shadow-2xl border border-[#DCE4EE] dark:border-slate-800 overflow-hidden max-h-[88vh] pb-safe sm:pb-0 flex flex-col animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200"
-        onClick={(e) => e.stopPropagation()}
-      >
         {/* Header */}
         <div className="px-5 py-4 bg-gradient-to-r from-[#1E3A8A] to-[#2563EB] text-white flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
@@ -139,7 +136,6 @@ export function ReleaseNotesModal() {
             </button>
           )}
         </div>
-      </div>
-    </div>
+    </MotionDialog>
   );
 }

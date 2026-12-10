@@ -103,6 +103,8 @@ export interface QuickRecordUndoEntry {
 
 export type NavTab = FinanceTab;
 
+export type OverviewSubTab = "CASHFLOW" | "ANALYTICS" | "ASSETS";
+
 export type PerspectiveMode = "ALL" | "HUSBAND" | "WIFE";
 
 export type AuthGateStage =
@@ -151,6 +153,16 @@ export interface FinanceContextType {
   activeApp: SubAppId;
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
+  overviewTab: OverviewSubTab;
+  setOverviewTab: (tab: OverviewSubTab) => void;
+  transactionModalState: {
+    isOpen: boolean;
+    defaultType: TransactionType;
+    editTransaction: Transaction | null;
+  };
+  openAddTransactionModal: (defaultType?: TransactionType) => void;
+  openEditTransactionModal: (tx: Transaction) => void;
+  closeTransactionModal: () => void;
   skyoneTab: SkyOneRouteTab;
   setSkyoneTab: (tab: SkyOneRouteTab, highlightPeriod?: number | null) => void;
   skyoneHighlightPeriod: number | null;

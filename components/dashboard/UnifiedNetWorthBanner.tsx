@@ -7,9 +7,13 @@ import { formatVNDMasked } from "@/lib/formatters";
 
 interface UnifiedNetWorthBannerProps {
   compact?: boolean;
+  headerAction?: React.ReactNode;
 }
 
-export function UnifiedNetWorthBanner({ compact = false }: UnifiedNetWorthBannerProps) {
+export function UnifiedNetWorthBanner({
+  compact = false,
+  headerAction,
+}: UnifiedNetWorthBannerProps) {
   const { unifiedNetWorth, isPrivacyMode, switchSubApp } = useFinance();
   const [includeRealEstate, setIncludeRealEstate] = useState<boolean>(true);
 
@@ -43,10 +47,13 @@ export function UnifiedNetWorthBanner({ compact = false }: UnifiedNetWorthBanner
       }`}
     >
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 text-xs font-medium text-emerald-300/90">
-            <Layers className="w-3.5 h-3.5" />
-            <span>Tổng Gia Sản Hộ Gia Đình Hợp Nhất</span>
+        <div className="space-y-1 flex-1 min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-medium text-emerald-300/90 min-w-0">
+              <Layers className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Tổng Gia Sản Hộ Gia Đình Hợp Nhất</span>
+            </div>
+            {headerAction && <div className="shrink-0">{headerAction}</div>}
           </div>
           <div className="flex items-baseline gap-2.5 flex-wrap">
             <p
@@ -73,7 +80,7 @@ export function UnifiedNetWorthBanner({ compact = false }: UnifiedNetWorthBanner
             role="tab"
             aria-selected={!includeRealEstate}
             onClick={() => setIncludeRealEstate(false)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
               !includeRealEstate
                 ? "bg-white text-slate-900 shadow-sm"
                 : "text-slate-200 hover:text-white"
@@ -86,7 +93,7 @@ export function UnifiedNetWorthBanner({ compact = false }: UnifiedNetWorthBanner
             role="tab"
             aria-selected={includeRealEstate}
             onClick={() => setIncludeRealEstate(true)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
               includeRealEstate
                 ? "bg-emerald-400 text-slate-950 shadow-sm"
                 : "text-slate-200 hover:text-white"

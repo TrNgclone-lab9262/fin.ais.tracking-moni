@@ -210,6 +210,9 @@ export default function HomePage() {
     openAppLauncher,
     systemHubState,
     openSystemHub,
+    transactionModalState,
+    openAddTransactionModal,
+    closeTransactionModal,
   } = useFinance();
 
   const {
@@ -219,7 +222,6 @@ export default function HomePage() {
   } = usePWAUpdate();
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isMobileNumpadOpen, setIsMobileNumpadOpen] = useState(false);
   const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
@@ -346,7 +348,7 @@ export default function HomePage() {
         ) : (
           <OverviewView
             onOpenPdfReport={() => setIsPdfReportOpen(true)}
-            onOpenAddModal={() => setIsAddModalOpen(true)}
+            onOpenAddModal={() => openAddTransactionModal()}
           />
         );
       case "transactions":
@@ -354,10 +356,7 @@ export default function HomePage() {
           <MobileTransactionsView onOpenAddModal={() => setIsMobileNumpadOpen(true)} />
         ) : (
           <Suspense fallback={<ViewLoadingFallback label="Đang tải Sổ giao dịch…" />}>
-            <LazyTransactionsView
-              onOpenAddModal={() => setIsAddModalOpen(true)}
-              onOpenBackupModal={() => setIsBackupModalOpen(true)}
-            />
+            <LazyTransactionsView />
           </Suspense>
         );
       case "accounts":
@@ -391,7 +390,7 @@ export default function HomePage() {
         ) : (
           <OverviewView
             onOpenPdfReport={() => setIsPdfReportOpen(true)}
-            onOpenAddModal={() => setIsAddModalOpen(true)}
+            onOpenAddModal={() => openAddTransactionModal()}
           />
         );
     }
@@ -441,7 +440,7 @@ export default function HomePage() {
     }
     return (
       <TopBar
-        onOpenAddModal={() => setIsAddModalOpen(true)}
+        onOpenAddModal={() => openAddTransactionModal()}
         onOpenBackupModal={() => setIsBackupModalOpen(true)}
         onOpenResetConfirm={() => setIsResetConfirmOpen(true)}
         onOpenScanner={() => setIsGlobalScannerOpen(true)}
@@ -579,8 +578,10 @@ export default function HomePage() {
           )}
 
           <TransactionFormModal
-            isOpen={isAddModalOpen}
-            onClose={() => setIsAddModalOpen(false)}
+            isOpen={transactionModalState.isOpen}
+            onClose={closeTransactionModal}
+            defaultType={transactionModalState.defaultType}
+            editTransaction={transactionModalState.editTransaction}
           />
         </>
       )}

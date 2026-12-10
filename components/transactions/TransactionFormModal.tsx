@@ -13,12 +13,16 @@ import {
   Check,
   Sparkles,
   Loader2,
+  Home,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { formatVND } from "@/lib/formatters";
 import { parseNaturalLanguageTransactions } from "@/lib/geminiReceiptService";
 import { DatePicker, SelectInput, TextInput } from "@/components/common/inputs";
+import { MemberBadge, ScopeBadge } from "@/components/common/MemberBadge";
 import { useHaptic } from "@/src/hooks/useHaptic";
+import { useIsFinePointer } from "@/src/hooks/useDialogA11y";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
 import { FamilyMember, ExpenseScope, TransactionType, Transaction } from "@/types/finance";
 
 interface TransactionFormModalProps {
@@ -44,6 +48,7 @@ export function TransactionFormModal({
     settings,
   } = useFinance();
   const haptic = useHaptic();
+  const isFinePointer = useIsFinePointer();
 
   const [type, setType] = useState<TransactionType>(defaultType);
   const [amountInput, setAmountInput] = useState("");
@@ -130,10 +135,14 @@ export function TransactionFormModal({
     }
   }, [isOpen, accounts, accountId, toAccountId]);
 
-  const availableCategories = categories.filter(
-    (c) =>
-      c.type === type &&
-      (!c.isHidden || Boolean(editTransaction && c.id === editTransaction.categoryId))
+  const availableCategories = React.useMemo(
+    () =>
+      categories.filter(
+        (c) =>
+          c.type === type &&
+          (!c.isHidden || Boolean(editTransaction && c.id === editTransaction.categoryId))
+      ),
+    [categories, type, editTransaction]
   );
 
   useEffect(() => {
@@ -141,8 +150,6 @@ export function TransactionFormModal({
       setCategoryId(availableCategories[0].id);
     }
   }, [type, availableCategories, categoryId, editTransaction]);
-
-  if (!isOpen) return null;
 
   const handleAmountChange = (val: string) => {
     const rawNumber = val.replace(/[^0-9]/g, "");
@@ -262,26 +269,33 @@ export function TransactionFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-safe pb-safe bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div
-        className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-xl shadow-2xl overflow-hidden border border-[#DCE4EE] dark:border-slate-800 flex flex-col max-h-[92vh]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header Modal */}
-        <div className="px-6 py-4 border-b border-[#E9EEF5] dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/70">
-          <div className="flex items-center gap-2">
-            <span className="text-xl">🏡</span>
-            <h2 className="text-base sm:text-lg font-bold text-[#172B4D] dark:text-slate-100">
-              {editTransaction ? "Chỉnh sửa giao dịch" : "Ghi chép giao dịch gia đình"}
-            </h2>
-          </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+    <MotionDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      ariaLabel={editTransaction ? "Chỉnh sửa giao dịch" : "Ghi chép giao dịch gia đình"}
+      zIndexClass="z-[55]"
+      backdropClassName="bg-black/60 backdrop-blur-xs"
+      panelClassName="w-full max-w-lg bg-white dark:bg-slate-900 rounded-xl shadow-2xl overflow-hidden border border-[#DCE4EE] dark:border-slate-800 flex flex-col max-h-[92dvh]"
+    >
+      {/* Header Modal */}
+      <div className="px-6 py-4 border-b border-[#E9EEF5] dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/70">
+        <div className="flex items-center gap-2">
+          <span className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0" aria-hidden="true">
+            <Home className="w-4 h-4" />
+          </span>
+          <h2 className="text-base sm:text-lg font-bold text-[#172B4D] dark:text-slate-100">
+            {editTransaction ? "Chỉnh sửa giao dịch" : "Ghi chép giao dịch gia đình"}
+          </h2>
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Đóng hộp thoại giao dịch"
+          className="w-9 h-9 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 flex items-center justify-center transition-colors cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto">
           {!editTransaction && (
@@ -333,38 +347,35 @@ export function TransactionFormModal({
               <button
                 type="button"
                 onClick={() => setMemberId("HUSBAND")}
-                className={`flex items-center justify-center gap-1.5 py-2 rounded-md text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
                   memberId === "HUSBAND"
                     ? "bg-blue-50 dark:bg-blue-500/20 border-blue-600 text-blue-700 dark:text-blue-300 shadow-xs"
                     : "border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                 }`}
               >
-                <span>👨</span>
-                <span className="truncate">{settings.husbandName}</span>
+                <MemberBadge member="HUSBAND" husbandName={settings.husbandName} size="sm" inheritColor={memberId === "HUSBAND"} />
               </button>
               <button
                 type="button"
                 onClick={() => setMemberId("WIFE")}
-                className={`flex items-center justify-center gap-1.5 py-2 rounded-md text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
                   memberId === "WIFE"
                     ? "bg-emerald-50 dark:bg-emerald-500/20 border-emerald-600 text-emerald-700 dark:text-emerald-300 shadow-xs"
                     : "border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                 }`}
               >
-                <span>👩</span>
-                <span className="truncate">{settings.wifeName}</span>
+                <MemberBadge member="WIFE" wifeName={settings.wifeName} size="sm" inheritColor={memberId === "WIFE"} />
               </button>
               <button
                 type="button"
                 onClick={() => setMemberId("SHARED")}
-                className={`flex items-center justify-center gap-1.5 py-2 rounded-md text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
                   memberId === "SHARED"
                     ? "bg-amber-50 dark:bg-amber-500/20 border-amber-600 text-amber-700 dark:text-amber-300 shadow-xs"
                     : "border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                 }`}
               >
-                <span>🏡</span>
-                <span className="truncate">Chung</span>
+                <MemberBadge member="SHARED" sharedLabel="Chung" size="sm" inheritColor={memberId === "SHARED"} />
               </button>
             </div>
           </div>
@@ -420,8 +431,8 @@ export function TransactionFormModal({
               value={amountInput}
               onChange={(e) => handleAmountChange(e.target.value)}
               placeholder="0"
-              autoFocus
-              className="w-full text-center text-3xl sm:text-4xl font-black bg-transparent outline-none text-[#172B4D] dark:text-slate-100 placeholder:text-slate-300 dark:placeholder:text-slate-600"
+              autoFocus={isFinePointer}
+              className="w-full text-center text-3xl sm:text-4xl font-black font-tabular bg-transparent outline-none text-[#172B4D] dark:text-slate-100 placeholder:text-slate-300 dark:placeholder:text-slate-600"
             />
             <p className="text-xs font-semibold text-blue-600 dark:text-blue-400 mt-1">
               {numericAmount > 0 ? formatVND(numericAmount) : "Nhập số tiền..."}
@@ -474,24 +485,24 @@ export function TransactionFormModal({
               <button
                 type="button"
                 onClick={() => setScope("FAMILY")}
-                className={`flex-1 py-1 px-2 rounded-md font-bold transition-all cursor-pointer ${
+                className={`flex-1 py-1.5 px-2 rounded-md font-bold inline-flex items-center justify-center transition-all cursor-pointer ${
                   scope === "FAMILY"
                     ? "bg-blue-600 text-white shadow-xs"
                     : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                 }`}
               >
-                🏠 Chung gia đình
+                <ScopeBadge scope="SHARED" label="Chung gia đình" size="xs" inheritColor={scope === "FAMILY"} />
               </button>
               <button
                 type="button"
                 onClick={() => setScope("PERSONAL")}
-                className={`flex-1 py-1 px-2 rounded-md font-bold transition-all cursor-pointer ${
+                className={`flex-1 py-1.5 px-2 rounded-md font-bold inline-flex items-center justify-center transition-all cursor-pointer ${
                   scope === "PERSONAL"
                     ? "bg-purple-600 text-white shadow-xs"
                     : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                 }`}
               >
-                👤 Cá nhân riêng
+                <ScopeBadge scope="PRIVATE" label="Cá nhân riêng" size="xs" inheritColor={scope === "PERSONAL"} />
               </button>
             </div>
           )}
@@ -582,7 +593,6 @@ export function TransactionFormModal({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </MotionDialog>
   );
 }

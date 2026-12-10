@@ -6,10 +6,12 @@ import {
   Sparkles,
   TrendingUp,
   AlertTriangle,
+  Home,
 } from "lucide-react";
 import { SavingsGoal } from "@/types/finance";
 import { formatVNDMasked } from "@/lib/formatters";
 import { useFinance } from "@/context/FinanceContext";
+import { MotionSheet } from "@/components/common/MotionPrimitives";
 
 interface GoalDepositSheetProps {
   goal: SavingsGoal | null;
@@ -77,10 +79,8 @@ export function GoalDepositSheet({
     }
   }, [isOpen, eligibleAccounts, sourceAccountId]);
 
-  if (!isOpen || !goal) return null;
-
-  const currentAmount = goal.currentAmount;
-  const targetAmount = goal.targetAmount;
+  const currentAmount = goal?.currentAmount ?? 0;
+  const targetAmount = goal?.targetAmount ?? 0;
   const currentPct =
     targetAmount > 0 ? Math.min(100, Math.round((currentAmount / targetAmount) * 1000) / 10) : 0;
 
@@ -92,6 +92,8 @@ export function GoalDepositSheet({
   const selectedSourceAccount = accounts.find((a) => a.id === sourceAccountId);
 
   const handleConfirmDeposit = () => {
+    if (!goal) return;
+
     if (amount <= 0) {
       setError("Vui lòng chọn số tiền nạp lớn hơn 0!");
       return;
@@ -120,38 +122,32 @@ export function GoalDepositSheet({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex flex-col justify-end bg-[#0B132B]/60 backdrop-blur-xs animate-in fade-in duration-200"
-      onClick={onClose}
+    <MotionSheet
+      isOpen={isOpen && goal !== null}
+      onClose={onClose}
+      ariaLabel="Nạp tiền mục tiêu tích lũy"
+      zIndexClass="z-[55]"
+      panelClassName="w-full max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-t-[28px] shadow-2xl border-t border-slate-200 dark:border-slate-800 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] space-y-3.5 max-h-[90dvh] overflow-y-auto flex flex-col"
     >
-      {/* Dynamic Island Backdrop Area */}
-      <div className="flex-1 flex flex-col items-center pt-3 pb-4 pointer-events-none">
-        <div className="w-[126px] h-9 rounded-full bg-black shadow-lg flex items-center justify-center pointer-events-auto">
-          <div className="w-3 h-3 rounded-full bg-slate-900 border border-slate-700 mr-2" />
-          <div className="w-2.5 h-2.5 rounded-full bg-blue-900/60" />
-        </div>
-      </div>
+      {goal && (
+        <>
+          {/* Drag Handle */}
+          <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 shrink-0" />
 
-      {/* Bottom Sheet Container */}
-      <div
-        className="w-full max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-t-[32px] shadow-2xl border-t border-slate-200 dark:border-slate-800 p-5 space-y-3.5 animate-in slide-in-from-bottom duration-200 overflow-hidden flex flex-col max-h-[88vh]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Drag Handle */}
-        <div className="w-12 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 cursor-grab" />
-
-        {/* Header Bar */}
-        <div className="flex items-center justify-between pb-1">
-          <h3 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-slate-100">
-            Nạp Tiền Mục Tiêu Tích Lũy
-          </h3>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+          {/* Header Bar */}
+          <div className="flex items-center justify-between pb-1">
+            <h3 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-slate-100">
+              Nạp Tiền Mục Tiêu Tích Lũy
+            </h3>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng hộp thoại nạp mục tiêu"
+              className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
 
         {error && (
           <div className="p-3 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold rounded-lg flex items-center gap-2">
@@ -164,7 +160,9 @@ export function GoalDepositSheet({
         <div className="rounded-xl p-3.5 bg-[#F5F3FF] dark:bg-indigo-500/15 border border-[#DDD6FE] dark:border-indigo-500/30 space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="text-lg">🏡</span>
+              <span className="w-7 h-7 rounded-lg bg-[#EEF2FF] dark:bg-indigo-500/25 text-[#4338CA] dark:text-indigo-300 flex items-center justify-center shrink-0" aria-hidden="true">
+                <Home className="w-4 h-4" />
+              </span>
               <span className="font-bold text-xs sm:text-sm text-[#4338CA] dark:text-indigo-300">
                 {goal.name}
               </span>
@@ -264,6 +262,7 @@ export function GoalDepositSheet({
 
         {/* CTA Button */}
         <button
+          type="button"
           onClick={handleConfirmDeposit}
           disabled={isSubmitting || amount <= 0}
           className="w-full h-12 rounded-xl bg-[#4F46E5] hover:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-colors cursor-pointer"
@@ -275,10 +274,8 @@ export function GoalDepositSheet({
               : `XÁC NHẬN NẠP ${formatVNDMasked(amount, isPrivacyMode)} VÀO HŨ`}
           </span>
         </button>
-
-        {/* Home Indicator */}
-        <div className="w-32 h-1 rounded-full bg-slate-800 dark:bg-slate-600 mx-auto mt-2" />
-      </div>
-    </div>
+        </>
+      )}
+    </MotionSheet>
   );
 }

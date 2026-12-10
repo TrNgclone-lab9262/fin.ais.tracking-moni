@@ -10,12 +10,16 @@ import {
   Pencil,
   Search,
   X,
+  User,
+  Home,
 } from "lucide-react";
 import { useFinance, CreditCardInfo } from "@/context/FinanceContext";
 import { Account, AccountType, FamilyMember } from "@/types/finance";
 import { formatVNDMasked, formatDateVN } from "@/lib/formatters";
 import { calculateCreditCardCycleInfo } from "@/lib/financeEngine";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
+import { MemberBadge } from "@/components/common/MemberBadge";
 import { CreditCardRepaymentSheet } from "@/components/mobile/sheets/CreditCardRepaymentSheet";
 import {
   DensitySwitcher,
@@ -379,7 +383,7 @@ export function AccountsView() {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-6">
       {/* Header */}
       <div className="bg-white dark:bg-slate-900 rounded-xl p-6 border border-[#DCE4EE] dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-6 sm:gap-12">
@@ -449,7 +453,7 @@ export function AccountsView() {
           {/* NHÓM 1 */}
           <section className="space-y-3">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-              <span>👨</span>
+              <User className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
               <span>Tài khoản của {settings.husbandName}</span>
             </div>
             {husbandAccounts.length === 0 ? (
@@ -466,7 +470,7 @@ export function AccountsView() {
           {/* NHÓM 2 */}
           <section className="space-y-3">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-              <span>👩</span>
+              <User className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
               <span>Tài khoản của {settings.wifeName}</span>
             </div>
             {wifeAccounts.length === 0 ? (
@@ -484,7 +488,7 @@ export function AccountsView() {
           {sharedAccounts.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                <span>🏡</span>
+                <Home className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                 <span>Quỹ chung tổ ấm (My Home)</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -496,12 +500,23 @@ export function AccountsView() {
       )}
 
       {/* Modal Sổ chi tiết */}
-      {selectedAccountForDetail && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div
-            className="w-full max-w-4xl bg-white dark:bg-slate-900 rounded-xl shadow-2xl overflow-hidden border border-[#DCE4EE] dark:border-slate-800 flex flex-col max-h-[90vh]"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <MotionDialog
+        isOpen={selectedAccountForDetail !== null}
+        onClose={() => {
+          setSelectedAccountDetailId(null);
+          setLedgerSearch("");
+        }}
+        zIndexClass="z-[55]"
+        backdropClassName="bg-black/60 backdrop-blur-xs"
+        panelClassName="w-full max-w-4xl bg-white dark:bg-slate-900 rounded-xl shadow-2xl overflow-hidden border border-[#DCE4EE] dark:border-slate-800 flex flex-col max-h-[90dvh]"
+        ariaLabel={
+          selectedAccountForDetail
+            ? `Sổ chi tiết giao dịch - ${selectedAccountForDetail.name}`
+            : "Sổ chi tiết giao dịch"
+        }
+      >
+        {selectedAccountForDetail && (
+          <>
             <div className="px-6 py-4 border-b border-[#E9EEF5] dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/60">
               <div>
                 <h3 className="text-base sm:text-lg font-bold text-[#172B4D] dark:text-slate-100">
@@ -660,17 +675,22 @@ export function AccountsView() {
                 </div>
               )}
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionDialog>
 
       {/* Modal Thêm / Chỉnh sửa tài khoản */}
-      {isAddAccountModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div
-            className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-6 border border-[#DCE4EE] dark:border-slate-800"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <MotionDialog
+        isOpen={isAddAccountModalOpen}
+        onClose={() => {
+          setIsAddAccountModalOpen(false);
+          setEditingAccount(null);
+        }}
+        zIndexClass="z-[55]"
+        backdropClassName="bg-black/60 backdrop-blur-xs"
+        panelClassName="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-6 border border-[#DCE4EE] dark:border-slate-800 max-h-[90dvh] overflow-y-auto"
+        ariaLabel={editingAccount ? "Chỉnh sửa tài khoản / thẻ" : "Thêm tài khoản / thẻ mới"}
+      >
             <div className="flex items-center justify-between pb-3 border-b border-[#E9EEF5] dark:border-slate-800">
               <h3 className="text-base font-bold text-[#172B4D] dark:text-slate-100">
                 {editingAccount ? "Chỉnh sửa tài khoản / thẻ" : "Thêm tài khoản / thẻ mới"}
@@ -698,29 +718,29 @@ export function AccountsView() {
                   <button
                     type="button"
                     onClick={() => setOwner("HUSBAND")}
-                    className={`py-2 text-xs font-bold rounded-md border cursor-pointer ${
+                    className={`py-2 px-2 text-xs font-bold rounded-md border flex items-center justify-center cursor-pointer ${
                       owner === "HUSBAND" ? "bg-blue-600 text-white border-blue-600" : "border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300"
                     }`}
                   >
-                    👨 {settings.husbandName}
+                    <MemberBadge member="HUSBAND" husbandName={settings.husbandName} size="xs" inheritColor={owner === "HUSBAND"} />
                   </button>
                   <button
                     type="button"
                     onClick={() => setOwner("WIFE")}
-                    className={`py-2 text-xs font-bold rounded-md border cursor-pointer ${
+                    className={`py-2 px-2 text-xs font-bold rounded-md border flex items-center justify-center cursor-pointer ${
                       owner === "WIFE" ? "bg-emerald-600 text-white border-emerald-600" : "border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300"
                     }`}
                   >
-                    👩 {settings.wifeName}
+                    <MemberBadge member="WIFE" wifeName={settings.wifeName} size="xs" inheritColor={owner === "WIFE"} />
                   </button>
                   <button
                     type="button"
                     onClick={() => setOwner("SHARED")}
-                    className={`py-2 text-xs font-bold rounded-md border cursor-pointer ${
+                    className={`py-2 px-2 text-xs font-bold rounded-md border flex items-center justify-center cursor-pointer ${
                       owner === "SHARED" ? "bg-purple-600 text-white border-purple-600" : "border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300"
                     }`}
                   >
-                    🏡 Chung
+                    <MemberBadge member="SHARED" sharedLabel="Chung" size="xs" inheritColor={owner === "SHARED"} />
                   </button>
                 </div>
               </div>
@@ -839,9 +859,7 @@ export function AccountsView() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </MotionDialog>
 
       <CreditCardRepaymentSheet
         cardInfo={repayingCardInfo}

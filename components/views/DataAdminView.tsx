@@ -40,6 +40,8 @@ import { computeGoldPortfolioMetrics, formatChiWeight, verifyGoldPortfolioIntegr
 import { calculateScenarioBoq } from "@/lib/interiorBoqEngine";
 import { generateMortgageSchedule } from "@/lib/mortgageEngine";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
+import { ModalFooter } from "@/components/common/ModalFooter";
 import { SyncOutboxInspector } from "@/components/common/SyncOutboxInspector";
 import { StepUpAuthModal } from "@/components/auth/StepUpAuthModal";
 import { TransactionFormModal } from "@/components/transactions/TransactionFormModal";
@@ -2157,20 +2159,25 @@ export function DataAdminView({
       </div>
 
       {/* Generic Record Editor Modal */}
-      {modal && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
-          onClick={() => setModal(null)}
-        >
-          <div
-            className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6 border border-[#DCE4EE] dark:border-slate-800 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <MotionDialog
+        isOpen={Boolean(modal)}
+        onClose={() => setModal(null)}
+        zIndexClass="z-[60]"
+        ariaLabelledBy="data-admin-record-modal-title"
+        panelClassName="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-5 sm:p-6 border border-[#DCE4EE] dark:border-slate-800 space-y-4"
+      >
+        {modal && (
+          <>
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-              <h3 className="text-base font-bold text-[#172B4D] dark:text-slate-100">
+              <h3 id="data-admin-record-modal-title" className="text-base font-bold text-[#172B4D] dark:text-slate-100">
                 {modal.item ? "Chỉnh sửa bản ghi" : "Thêm bản ghi mới"}
               </h3>
-              <button onClick={() => setModal(null)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 cursor-pointer">
+              <button
+                type="button"
+                onClick={() => setModal(null)}
+                aria-label="Đóng hộp thoại bản ghi"
+                className="min-w-[36px] min-h-[36px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg p-1 flex items-center justify-center cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -2451,9 +2458,9 @@ export function DataAdminView({
                         onChange={(e) => setFMemberId(e.target.value as FamilyMember)}
                         className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100"
                       >
-                        <option value="HUSBAND">👨 {settings.husbandName}</option>
-                        <option value="WIFE">👩 {settings.wifeName}</option>
-                        <option value="SHARED">🏡 Chung</option>
+                        <option value="HUSBAND">{settings.husbandName}</option>
+                        <option value="WIFE">{settings.wifeName}</option>
+                        <option value="SHARED">Quỹ chung</option>
                       </select>
                     </div>
                   </div>
@@ -2619,40 +2626,31 @@ export function DataAdminView({
                 </>
               )}
 
-              <div className="flex gap-2 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setModal(null)}
-                  className="flex-1 py-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold cursor-pointer"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
-                >
-                  Lưu bản ghi
-                </button>
-              </div>
+              <ModalFooter
+                onCancel={() => setModal(null)}
+                confirmLabel="Lưu bản ghi"
+                tone="primary"
+                fullWidthOnMobile
+              />
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionDialog>
 
       {/* Pay/Collect Debt Modal */}
-      {payDebtTarget && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
-          onClick={() => {
-            setPayDebtError(null);
-            setPayDebtTarget(null);
-          }}
-        >
-          <div
-            className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl p-6 border border-[#DCE4EE] dark:border-slate-800 space-y-3"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+      <MotionDialog
+        isOpen={Boolean(payDebtTarget)}
+        onClose={() => {
+          setPayDebtError(null);
+          setPayDebtTarget(null);
+        }}
+        zIndexClass="z-[60]"
+        ariaLabelledBy="data-admin-pay-debt-title"
+        panelClassName="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-[#DCE4EE] dark:border-slate-800 shadow-2xl space-y-3"
+      >
+        {payDebtTarget && (
+          <>
+            <h3 id="data-admin-pay-debt-title" className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
               <Coins className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               <span>{payDebtTarget.type === "LEND" ? "Thu nợ" : "Trả nợ"}: {payDebtTarget.name}</span>
             </h3>
@@ -2686,7 +2684,7 @@ export function DataAdminView({
                 value={payDebtAmt}
                 onChange={(e) => setPayDebtAmt(formatMoneyInput(e.target.value))}
                 placeholder="Số tiền VND"
-                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-slate-800 dark:text-slate-100"
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-bold tabular-nums text-slate-800 dark:text-slate-100"
               />
               <select
                 value={payDebtAccId}
@@ -2702,28 +2700,19 @@ export function DataAdminView({
                     </option>
                   ))}
               </select>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPayDebtError(null);
-                    setPayDebtTarget(null);
-                  }}
-                  className="flex-1 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white cursor-pointer"
-                >
-                  Xác nhận
-                </button>
-              </div>
+              <ModalFooter
+                onCancel={() => {
+                  setPayDebtError(null);
+                  setPayDebtTarget(null);
+                }}
+                confirmLabel="Xác nhận"
+                tone="emerald"
+                fullWidthOnMobile
+              />
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionDialog>
 
       <TransactionFormModal
         isOpen={isTxModalOpen}

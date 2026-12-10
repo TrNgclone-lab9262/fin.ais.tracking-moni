@@ -22,8 +22,10 @@ import {
   getCurrentMonthKey,
   getMonthDisplayLabel,
 } from "@/lib/formatters";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { PerspectiveFilter } from "@/lib/financeEngine";
 import { buildMonthlyPdfReport } from "@/lib/monthlyReport";
+import { useDialogA11y } from "@/src/hooks/useDialogA11y";
 
 interface MonthlyPdfReportModalProps {
   isOpen: boolean;
@@ -57,6 +59,14 @@ export function MonthlyPdfReportModal({ isOpen, onClose }: MonthlyPdfReportModal
   } | null>(null);
 
   const sheetRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const prefersReducedMotion = useReducedMotion();
+
+  useDialogA11y({
+    isOpen,
+    onClose,
+    containerRef: dialogRef,
+  });
 
   useEffect(() => {
     if (isOpen) {
@@ -99,7 +109,7 @@ export function MonthlyPdfReportModal({ isOpen, onClose }: MonthlyPdfReportModal
     [transactions, categories, accounts, reportMonth, reportPerspective, settings]
   );
 
-  if (!isOpen || typeof document === "undefined") return null;
+  if (typeof document === "undefined") return null;
 
   const handleDownloadPdf = async () => {
     if (!sheetRef.current) return;
@@ -186,12 +196,21 @@ export function MonthlyPdfReportModal({ isOpen, onClose }: MonthlyPdfReportModal
     settlement.toMember === "HUSBAND" ? report.husbandName : report.wifeName;
 
   const modalContent = (
-    <div
-      className="pdf-print-portal fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex flex-col pt-safe pb-safe animate-in fade-in duration-200"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Xem trước báo cáo tài chính tháng chuẩn A4"
-    >
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="pdf-report-portal"
+          ref={dialogRef}
+          tabIndex={-1}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: prefersReducedMotion ? 0 : 0.18, ease: [0.16, 1, 0.3, 1] }}
+          className="pdf-print-portal fixed inset-0 z-[55] bg-slate-950/75 backdrop-blur-xs flex flex-col pt-safe pb-safe outline-none"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Xem trước báo cáo tài chính tháng chuẩn A4"
+        >
       {/* Top Toolbar (Hidden when printing) */}
       <div className="pdf-no-print bg-white dark:bg-slate-900 border-b border-[#DCE4EE] dark:border-slate-800 px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2.5 shrink-0 shadow-xs">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -652,7 +671,9 @@ export function MonthlyPdfReportModal({ isOpen, onClose }: MonthlyPdfReportModal
           </div>
         </div>
       </div>
-    </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 
   return createPortal(modalContent, document.body);

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { AuthMemberId, QuickAuthViewId } from "@/types/finance";
+import { MemberBadge } from "@/components/common/MemberBadge";
 import {
   BiometricAvailability,
   checkBiometricAvailability,
@@ -208,20 +209,15 @@ export function SystemSecurityTab() {
 
         {/* Bộ chọn hồ sơ cần tùy chỉnh */}
         <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-[#E9EEF5] dark:border-slate-700">
-          {(
-            [
-              { id: "HUSBAND" as AuthMemberId, emoji: "👨", label: settings.husbandName },
-              { id: "WIFE" as AuthMemberId, emoji: "👩", label: settings.wifeName },
-            ] as const
-          ).map((item) => {
-            const isActive = securityMember === item.id;
-            const configured = hasMemberPasscode(settings, item.id);
+          {(["HUSBAND", "WIFE"] as AuthMemberId[]).map((slotId) => {
+            const isActive = securityMember === slotId;
+            const configured = hasMemberPasscode(settings, slotId);
             return (
               <button
-                key={item.id}
+                key={slotId}
                 type="button"
                 onClick={() => {
-                  setSecurityMember(item.id);
+                  setSecurityMember(slotId);
                   setPasscodeInput("");
                   setPasscodeConfirm("");
                 }}
@@ -231,8 +227,13 @@ export function SystemSecurityTab() {
                     : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                 }`}
               >
-                <span>{item.emoji}</span>
-                <span className="truncate">{item.label}</span>
+                <MemberBadge
+                  member={slotId}
+                  husbandName={settings.husbandName}
+                  wifeName={settings.wifeName}
+                  size="sm"
+                  inheritColor={isActive}
+                />
                 <span
                   className={`w-2 h-2 rounded-full shrink-0 ${
                     configured ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600"

@@ -16,6 +16,7 @@ import {
 import { useFinance } from "@/context/FinanceContext";
 import { HandoverChecklistStatus } from "@/types/finance";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
 import {
   SnagListPrintPortal,
   resolveChecklistItemStatus,
@@ -805,23 +806,24 @@ export function HandoverChecklistTab() {
       </div>
 
       {/* Lightbox Preview */}
-      {lightboxPhoto && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4"
-          onClick={() => setLightboxPhoto(null)}
-        >
-          <div
-            className="max-w-3xl w-full bg-white dark:bg-slate-900 rounded-xl overflow-hidden shadow-2xl border border-slate-700"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <MotionDialog
+        isOpen={Boolean(lightboxPhoto)}
+        onClose={() => setLightboxPhoto(null)}
+        zIndexClass="z-[60]"
+        backdropClassName="bg-slate-950/80 backdrop-blur-xs"
+        ariaLabelledBy="snag-lightbox-title"
+        panelClassName="max-w-3xl w-full bg-white dark:bg-slate-900 rounded-2xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700"
+      >
+        {lightboxPhoto && (
+          <>
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-              <p className="text-xs font-black text-slate-900 dark:text-white truncate">
+              <p id="snag-lightbox-title" className="text-xs font-black text-slate-900 dark:text-white truncate">
                 {lightboxPhoto.title}
               </p>
               <button
                 type="button"
                 onClick={() => setLightboxPhoto(null)}
-                className="p-1 rounded text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="min-w-[36px] min-h-[36px] p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
                 aria-label="Đóng xem ảnh"
               >
                 <X className="w-4 h-4" />
@@ -831,12 +833,12 @@ export function HandoverChecklistTab() {
               <img
                 src={lightboxPhoto.src}
                 alt={lightboxPhoto.title}
-                className="max-h-[75vh] w-auto rounded object-contain"
+                className="max-h-[75dvh] w-auto rounded object-contain"
               />
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionDialog>
 
       {/* Printable Snag List A4 Portal */}
       {printSnagOpen && (

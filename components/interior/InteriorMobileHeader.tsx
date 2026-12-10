@@ -22,7 +22,8 @@ export function InteriorMobileHeader({
   const domainActions = (
     <FullscreenToggle
       variant="icon"
-      size="sm"
+      size="default"
+      className="w-10 h-10 min-w-[40px] min-h-[40px]"
       titleEnter="Toàn màn hình ứng dụng"
       titleExit="Thoát toàn màn hình"
     />

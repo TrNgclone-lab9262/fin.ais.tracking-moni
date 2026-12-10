@@ -198,7 +198,7 @@ export function InlineEditableCell({
     >
       {isSavedFlash && (
         <Check
-          className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 animate-in zoom-in-75 duration-150"
+          className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
           aria-label="Đã lưu"
         />
       )}

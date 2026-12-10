@@ -160,7 +160,7 @@ export function ArchitectureEditorPanel({
           <optgroup label="Vách ngăn phi kết cấu (Tùy biến mở thông / kính / lam gỗ)">
             {nonStructuralWalls.map((w) => (
               <option key={w.id} value={w.id}>
-                ★ {w.label}
+                {w.label}
               </option>
             ))}
           </optgroup>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React from "react";
 import {
   Cloud,
   Database,
@@ -13,6 +13,7 @@ import { useFinance } from "@/context/FinanceContext";
 import { usePWAUpdate } from "@/context/PWAUpdateContext";
 import { SystemHubTabId } from "@/types/finance";
 import { EcosystemAppId } from "@/lib/appRegistry";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
 import { SystemGeneralSettingsTab } from "./SystemGeneralSettingsTab";
 import { SystemSecurityTab } from "./SystemSecurityTab";
 import { SystemDataAdminTab } from "./SystemDataAdminTab";
@@ -82,25 +83,6 @@ export function SystemHubModal({
 
   const { isOpen, activeTab, targetCollection } = systemHubState;
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        closeSystemHub();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isOpen, closeSystemHub]);
-
-  if (!isOpen) return null;
-
   const contextMeta = APP_CONTEXT_BADGE[activeApp] || APP_CONTEXT_BADGE.LAUNCHER;
   const guideInitialApp: EcosystemAppId | "ALL" =
     activeApp === "FINANCE" ||
@@ -111,18 +93,16 @@ export function SystemHubModal({
       : "ALL";
 
   return (
-    <div
-      data-testid="system-hub-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Trung tâm Hệ thống HOME MONI"
-      className="fixed inset-0 z-[45] flex items-center justify-center md:p-4 lg:p-6 bg-slate-950/60 backdrop-blur-xs"
-      onClick={closeSystemHub}
+    <MotionDialog
+      isOpen={isOpen}
+      onClose={closeSystemHub}
+      ariaLabel="Trung tâm Hệ thống HOME MONI"
+      dataTestId="system-hub-modal"
+      zIndexClass="z-[55]"
+      wrapperClassName="md:p-4 lg:p-6"
+      backdropClassName="bg-slate-950/60 backdrop-blur-xs"
+      panelClassName="w-full h-full md:h-[88vh] md:max-w-6xl bg-[var(--background)] text-[var(--foreground)] md:rounded-2xl border-0 md:border md:border-[var(--border-subtle)] shadow-2xl flex flex-col overflow-hidden pt-safe pb-safe md:pt-0 md:pb-0"
     >
-      <div
-        className="w-full h-full md:h-[88vh] md:max-w-6xl bg-[var(--background)] text-[var(--foreground)] md:rounded-2xl border-0 md:border md:border-[var(--border-subtle)] shadow-2xl flex flex-col overflow-hidden pt-safe pb-safe md:pt-0 md:pb-0"
-        onClick={(e) => e.stopPropagation()}
-      >
         {/* Sticky Header + 5 Single-Line Navigation Tabs */}
         <header className="bg-[var(--surface)] border-b border-[var(--border-subtle)] shrink-0">
           <div className="px-4 sm:px-6 pt-3.5 pb-2.5 flex items-center justify-between gap-3">
@@ -214,7 +194,6 @@ export function SystemHubModal({
             <GuideView embeddedMode initialSubApp={guideInitialApp} />
           )}
         </div>
-      </div>
-    </div>
+    </MotionDialog>
   );
 }

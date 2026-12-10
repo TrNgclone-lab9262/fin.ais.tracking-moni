@@ -21,6 +21,9 @@ import {
 import { useFinance } from "@/context/FinanceContext";
 import { AuthMemberId } from "@/types/finance";
 import { CloudAuthForm } from "@/components/auth/CloudAuthForm";
+import { AuthCardSurface, AuthGateShell } from "@/components/auth/AuthGateShell";
+import { MemberBadge } from "@/components/common/MemberBadge";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
 import { useHaptic } from "@/src/hooks/useHaptic";
 import {
   BiometricAvailability,
@@ -380,36 +383,78 @@ export function LoginGateView() {
     setAuthInfo(`Đã đưa hình nền của ${memberName} về mặc định.`);
   };
 
+  const hasCustomWallpaper = Boolean(activeWallpaper);
+
   return (
-    <div className="relative min-h-[100dvh] w-full overflow-x-hidden flex flex-col justify-between bg-[#0F172A] text-white select-none pt-safe pb-safe">
-      {/* 1. Hậu cảnh Hình nền Cá nhân (từ thư viện thiết bị của từng người) hoặc Calm Slate Gradient */}
-      {activeWallpaper ? (
-        <div
-          aria-hidden="true"
-          className="fixed inset-0 bg-cover bg-center transition-all duration-500 scale-105"
-          style={{
-            backgroundImage: `url(${activeWallpaper})`,
-            filter: `blur(${wallpaperBlur}px)`,
-          }}
-        />
-      ) : (
-        <div
-          aria-hidden="true"
-          className="fixed inset-0 bg-gradient-to-br from-[#0F172A] via-[#1E3A8A] to-[#0B193C]"
-        />
-      )}
-
-      {/* Lớp phủ Scrim đảm bảo độ tương phản WCAG AA (>= 4.5:1) trên mọi ảnh sáng/tối */}
-      <div
-        aria-hidden="true"
-        className="fixed inset-0 transition-opacity duration-300"
-        style={{
-          background: `linear-gradient(180deg, rgba(15,23,42,${
-            Math.max(0.35, wallpaperDim / 100 - 0.1)
-          }) 0%, rgba(15,23,42,${Math.min(0.92, wallpaperDim / 100 + 0.25)}) 100%)`,
-        }}
-      />
-
+    <AuthGateShell
+      maxWidthClass="max-w-6xl"
+      brandSubtitle="Bảo mật tài chính tổ ấm"
+      brandIcon={<Lock className="w-4 h-4" />}
+      hasDarkWallpaper={hasCustomWallpaper}
+      customBackground={
+        hasCustomWallpaper ? (
+          <>
+            <div
+              aria-hidden="true"
+              className="fixed inset-0 bg-cover bg-center transition-all duration-500 scale-105"
+              style={{
+                backgroundImage: `url(${activeWallpaper})`,
+                filter: `blur(${wallpaperBlur}px)`,
+              }}
+            />
+            <div
+              aria-hidden="true"
+              className="fixed inset-0 transition-opacity duration-300"
+              style={{
+                background: `linear-gradient(180deg, rgba(15,23,42,${
+                  Math.max(0.35, wallpaperDim / 100 - 0.1)
+                }) 0%, rgba(15,23,42,${Math.min(0.92, wallpaperDim / 100 + 0.25)}) 100%)`,
+              }}
+            />
+          </>
+        ) : undefined
+      }
+      headerRight={
+        <button
+          type="button"
+          onClick={() => setIsWallpaperModalOpen(true)}
+          className={`min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 py-1.5 rounded-2xl active:scale-95 backdrop-blur-md border text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
+            hasCustomWallpaper
+              ? "bg-white/12 hover:bg-white/20 border-white/20 text-white"
+              : "bg-white/85 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 border-[#DCE4EE] dark:border-white/20 text-[#172B4D] dark:text-white shadow-xs"
+          }`}
+        >
+          <ImagePlus
+            className={`w-4 h-4 ${
+              hasCustomWallpaper ? "text-sky-200" : "text-[#1E3A8A] dark:text-sky-200"
+            }`}
+          />
+          <span className="truncate max-w-[120px] sm:max-w-none">Nền {memberName}</span>
+        </button>
+      }
+      footer={
+        <footer
+          className={`hidden sm:flex relative z-10 items-center justify-center gap-3 pb-2 px-4 text-[11px] ${
+            hasCustomWallpaper ? "text-slate-300/80" : "text-slate-500 dark:text-slate-400"
+          }`}
+        >
+          <span>Dữ liệu tài chính &amp; ảnh nền cá nhân được phân vùng theo tài khoản Cloud.</span>
+          {cloudUser && (
+            <button
+              type="button"
+              onClick={() => void signOutCloud({ purgeLocalDeviceCache: false })}
+              className={`font-bold underline cursor-pointer ${
+                hasCustomWallpaper
+                  ? "text-sky-300 hover:text-white"
+                  : "text-blue-600 dark:text-sky-300 hover:text-blue-800 dark:hover:text-white"
+              }`}
+            >
+              Đổi Email ({cloudUser.email})
+            </button>
+          )}
+        </footer>
+      }
+    >
       {/* Input file ẩn để chọn ảnh cá nhân từ thư viện điện thoại / máy tính */}
       <input
         ref={fileInputRef}
@@ -420,95 +465,123 @@ export function LoginGateView() {
         aria-label="Chọn ảnh nền từ thư viện thiết bị"
       />
 
-      {/* 2. Thanh trên cùng gọn gàng, tối ưu notch / Dynamic Island */}
-      <header className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-8 pt-1 sm:pt-3 pb-1 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/15 backdrop-blur-md border border-white/20 flex items-center justify-center shadow-sm">
-            <Lock className="w-4 h-4 text-sky-200" />
-          </div>
-          <div>
-            <span className="font-black tracking-wider text-xs sm:text-base block leading-none">
-              HOME MONI
-            </span>
-            <span className="text-[10px] sm:text-[11px] text-slate-300 font-medium">
-              Bảo mật tài chính tổ ấm
-            </span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setIsWallpaperModalOpen(true)}
-          className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 py-1.5 rounded-2xl bg-white/12 hover:bg-white/20 active:scale-95 backdrop-blur-md border border-white/20 text-[11px] sm:text-xs font-bold text-white inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
-        >
-          <ImagePlus className="w-4 h-4 text-sky-200" />
-          <span className="truncate max-w-[120px] sm:max-w-none">Nền {memberName}</span>
-        </button>
-      </header>
-
-      {/* 3. Nội dung chính: Desktop 2 cột cân đối | iPhone / Mobile fit 1 màn hình không cần cuộn */}
-      <main className="relative z-10 flex-1 w-full max-w-6xl mx-auto px-3.5 sm:px-8 py-1.5 sm:py-4 flex flex-col justify-center">
-        <div className="w-full max-w-[430px] lg:max-w-none mx-auto flex flex-col lg:grid lg:grid-cols-12 gap-2.5 sm:gap-5 lg:gap-8 items-stretch">
+      <div className="w-full max-w-[430px] lg:max-w-none mx-auto flex flex-col lg:grid lg:grid-cols-12 gap-2.5 sm:gap-5 lg:gap-8 items-stretch px-3.5 sm:px-8 md:px-0 pb-4 md:pb-0">
           {/* Mobile Compact Status Strip (< lg) */}
-          <section className="lg:hidden rounded-2xl bg-slate-900/45 backdrop-blur-md border border-white/15 px-3.5 py-2 flex items-center justify-between gap-3 shadow-lg">
-            <div className="text-xl sm:text-2xl font-black tracking-tight tabular-nums text-white leading-none">
+          <section
+            className={`lg:hidden rounded-2xl backdrop-blur-md border px-3.5 py-2 flex items-center justify-between gap-3 shadow-lg ${
+              hasCustomWallpaper
+                ? "bg-slate-900/45 border-white/15 text-white"
+                : "bg-white/85 dark:bg-slate-900/55 border-[#DCE4EE] dark:border-white/15 text-[#172B4D] dark:text-white"
+            }`}
+          >
+            <div className="text-xl sm:text-2xl font-black tracking-tight tabular-nums leading-none">
               {formatLiveClock(now)}
             </div>
             <div className="text-right min-w-0">
-              <p className="text-xs font-bold text-sky-200 truncate">
+              <p
+                className={`text-xs font-bold truncate ${
+                  hasCustomWallpaper ? "text-sky-200" : "text-[#1E3A8A] dark:text-sky-200"
+                }`}
+              >
                 {getTimeGreeting()}, {memberName}
               </p>
-              <p className="text-[10px] text-slate-200/80 capitalize truncate">
+              <p
+                className={`text-[10px] capitalize truncate ${
+                  hasCustomWallpaper ? "text-slate-200/80" : "text-slate-500 dark:text-slate-300"
+                }`}
+              >
                 {formatLiveDate(now)}
               </p>
             </div>
           </section>
 
           {/* Desktop Showcase Card (>= lg) */}
-          <section className="hidden lg:flex lg:col-span-6 flex-col justify-between rounded-3xl bg-slate-900/35 backdrop-blur-md border border-white/15 p-8 shadow-2xl">
+          <section
+            className={`hidden lg:flex lg:col-span-6 flex-col justify-between rounded-3xl backdrop-blur-md border p-8 shadow-2xl ${
+              hasCustomWallpaper
+                ? "bg-slate-900/35 border-white/15 text-white"
+                : "bg-white/80 dark:bg-slate-900/45 border-[#DCE4EE] dark:border-white/15 text-[#172B4D] dark:text-white"
+            }`}
+          >
             <div className="space-y-2 text-left">
-              <p className="text-sm font-semibold text-sky-200">
+              <p
+                className={`text-sm font-semibold ${
+                  hasCustomWallpaper ? "text-sky-200" : "text-[#1E3A8A] dark:text-sky-200"
+                }`}
+              >
                 {getTimeGreeting()}, {memberName}
               </p>
-              <div className="text-6xl font-black tracking-tight tabular-nums text-white">
+              <div className="text-6xl font-black tracking-tight tabular-nums">
                 {formatLiveClock(now)}
               </div>
-              <p className="text-sm text-slate-200/90 capitalize">
+              <p
+                className={`text-sm capitalize ${
+                  hasCustomWallpaper ? "text-slate-200/90" : "text-slate-600 dark:text-slate-300"
+                }`}
+              >
                 {formatLiveDate(now)}
               </p>
             </div>
 
             <div className="space-y-4 my-8">
-              <div className="p-4 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm space-y-1.5">
-                <div className="flex items-center gap-2 text-sm font-bold text-white">
-                  <ShieldCheck className="w-4 h-4 text-emerald-300 shrink-0" />
+              <div
+                className={`p-4 rounded-2xl border backdrop-blur-sm space-y-1.5 ${
+                  hasCustomWallpaper
+                    ? "bg-white/10 border-white/15"
+                    : "bg-slate-50/90 dark:bg-white/8 border-[#DCE4EE] dark:border-white/15"
+                }`}
+              >
+                <div className="flex items-center gap-2 text-sm font-bold">
+                  <ShieldCheck
+                    className={`w-4 h-4 shrink-0 ${
+                      hasCustomWallpaper ? "text-emerald-300" : "text-emerald-600 dark:text-emerald-300"
+                    }`}
+                  />
                   <span>Không gian riêng tư hai vợ chồng</span>
                 </div>
-                <p className="text-xs text-slate-200/90 leading-relaxed">
+                <p
+                  className={`text-xs leading-relaxed ${
+                    hasCustomWallpaper ? "text-slate-200/90" : "text-slate-600 dark:text-slate-300"
+                  }`}
+                >
                   Mỗi thành viên có thể tự tải ảnh kỷ niệm từ thiết bị làm màn hình khóa riêng, mở khóa nhanh bằng Face ID hoặc mã Code bảo mật trước khi ghi chép giao dịch.
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-4 border-t border-white/15 text-xs text-slate-300">
+            <div
+              className={`flex items-center justify-between pt-4 border-t text-xs ${
+                hasCustomWallpaper
+                  ? "border-white/15 text-slate-300"
+                  : "border-[#DCE4EE] dark:border-white/15 text-slate-600 dark:text-slate-300"
+              }`}
+            >
               <span>
                 Ảnh nền:{" "}
-                <strong className="text-white">
-                  {activeWallpaper ? "Ảnh cá nhân từ thiết bị" : "Mặc định Calm Slate"}
+                <strong className={hasCustomWallpaper ? "text-white" : "text-[#172B4D] dark:text-white"}>
+                  {activeWallpaper ? "Ảnh cá nhân từ thiết bị" : "Mặc định đồng bộ giao diện"}
                 </strong>
               </span>
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="font-bold text-sky-300 hover:text-white underline underline-offset-4 cursor-pointer"
+                className={`font-bold underline underline-offset-4 cursor-pointer ${
+                  hasCustomWallpaper
+                    ? "text-sky-300 hover:text-white"
+                    : "text-blue-600 dark:text-sky-300 hover:text-blue-800 dark:hover:text-white"
+                }`}
               >
                 Tải ảnh mới từ máy
               </button>
             </div>
           </section>
 
-          {/* Thẻ Xác Thực Bo Góc Hiện Đại (Chọn Hồ Sơ + Bàn phím số + Face ID | Tài khoản Cloud) */}
-          <section className="lg:col-span-6 rounded-3xl bg-white/95 dark:bg-slate-900/95 text-[#172B4D] dark:text-slate-100 backdrop-blur-xl border border-white/50 dark:border-slate-700/80 p-4 sm:p-6 shadow-2xl flex flex-col justify-between gap-3 sm:gap-4">
+          {/* Thẻ Xác Thực Unified Light/Dark Card (Chọn Hồ Sơ + Bàn phím số + Face ID | Tài khoản Cloud) */}
+          <AuthCardSurface
+            bottomSheetOnMobile={false}
+            showMobileHandle={false}
+            className="lg:col-span-6 p-4 sm:p-6 flex flex-col justify-between gap-3 sm:gap-4"
+          >
             {isSupabaseEnvReady && (
               <div
                 role="tablist"
@@ -668,8 +741,13 @@ export function LoginGateView() {
                       : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
-                  <span aria-hidden="true">👨</span>
-                  <span className="truncate">{settings.husbandName}</span>
+                  <MemberBadge
+                    member="HUSBAND"
+                    husbandName={settings.husbandName}
+                    wifeName={settings.wifeName}
+                    size="sm"
+                    inheritColor={selectedMember === "HUSBAND"}
+                  />
                 </button>
 
                 <button
@@ -681,8 +759,13 @@ export function LoginGateView() {
                       : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
-                  <span aria-hidden="true">👩</span>
-                  <span className="truncate">{settings.wifeName}</span>
+                  <MemberBadge
+                    member="WIFE"
+                    husbandName={settings.husbandName}
+                    wifeName={settings.wifeName}
+                    size="sm"
+                    inheritColor={selectedMember === "WIFE"}
+                  />
                 </button>
               </div>
             </div>
@@ -871,37 +954,19 @@ export function LoginGateView() {
             </div>
               </>
             )}
-          </section>
-        </div>
-      </main>
-
-      {/* Footer chỉ hiện từ tablet/desktop để nhường chiều cao cho iPhone SE / Mini */}
-      <footer className="hidden sm:flex relative z-10 items-center justify-center gap-3 pb-2 px-4 text-[11px] text-slate-300/80">
-        <span>Dữ liệu tài chính & ảnh nền cá nhân được phân vùng theo tài khoản Cloud.</span>
-        {cloudUser && (
-          <button
-            type="button"
-            onClick={() => void signOutCloud({ purgeLocalDeviceCache: false })}
-            className="font-bold text-sky-300 hover:text-white underline cursor-pointer"
-          >
-            Đổi Email ({cloudUser.email})
-          </button>
-        )}
-      </footer>
+          </AuthCardSurface>
+      </div>
 
       {/* 4. Modal / Sheet Tùy chỉnh Hình Nền & Sinh Trắc Học cho Từng Người */}
-      {isWallpaperModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setIsWallpaperModalOpen(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="wallpaper-modal-title"
-            className="w-full sm:max-w-md bg-white dark:bg-slate-900 text-[#172B4D] dark:text-slate-100 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-in slide-in-from-bottom-4 duration-200 pb-safe"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <MotionDialog
+        isOpen={isWallpaperModalOpen}
+        onClose={() => setIsWallpaperModalOpen(false)}
+        zIndexClass="z-[55]"
+        wrapperClassName="items-end sm:items-center p-0 sm:p-4"
+        backdropClassName="bg-slate-950/70 backdrop-blur-xs"
+        panelClassName="w-full sm:max-w-md bg-white dark:bg-slate-900 text-[#172B4D] dark:text-slate-100 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden pb-safe"
+        ariaLabelledBy="wallpaper-modal-title"
+      >
             <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <div>
                 <h2 id="wallpaper-modal-title" className="text-base font-extrabold">
@@ -1057,9 +1122,7 @@ export function LoginGateView() {
                 )}
               </div>
             </div>
-          </div>
-        </div>
-      )}
-    </div>
+      </MotionDialog>
+    </AuthGateShell>
   );
 }

@@ -85,7 +85,7 @@ export function UnifiedTopBar({
                           )})`
                         : "Cloud Sync · Bấm để đồng bộ lại"
                     }
-                    className="hidden 2xl:inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                    className="hidden md:inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                   >
                     {isSyncing ? (
                       <RefreshCw className="w-3 h-3 text-blue-600 dark:text-blue-400 animate-spin" />
@@ -96,27 +96,37 @@ export function UnifiedTopBar({
                         }`}
                       />
                     )}
-                    <span className="tabular-nums">
+                    <span className="tabular-nums hidden xl:inline">
                       {isSyncing
                         ? "Đang đồng bộ…"
                         : pendingOutboxCount > 0
                         ? `Chờ đẩy (${pendingOutboxCount})`
                         : "Cloud Realtime"}
                     </span>
+                    <span className="tabular-nums xl:hidden">
+                      {isSyncing
+                        ? "Đồng bộ…"
+                        : pendingOutboxCount > 0
+                        ? `Chờ (${pendingOutboxCount})`
+                        : "Cloud"}
+                    </span>
                   </button>
                 ) : isSupabaseEnvReady ? (
                   <button
                     type="button"
                     onClick={() => setIsCloudAuthOpen(true)}
-                    className="hidden 2xl:inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:underline cursor-pointer shrink-0 whitespace-nowrap"
+                    className="hidden md:inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:underline cursor-pointer shrink-0 whitespace-nowrap"
                   >
                     <CloudOff className="w-3 h-3" />
-                    <span>{cloudUser ? "Ghép FamilyHub" : "Đăng nhập Cloud"}</span>
+                    <span className="hidden xl:inline">
+                      {cloudUser ? "Ghép FamilyHub" : "Đăng nhập Cloud"}
+                    </span>
+                    <span className="xl:hidden">Cloud</span>
                   </button>
                 ) : (
                   <span
                     title="Đang hoạt động chế độ lưu máy (Offline-first)"
-                    className="hidden 2xl:inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0 whitespace-nowrap"
+                    className="hidden md:inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0 whitespace-nowrap"
                   >
                     <CloudOff className="w-3 h-3 text-slate-400" />
                     <span>Lưu máy</span>

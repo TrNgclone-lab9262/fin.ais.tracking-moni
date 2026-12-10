@@ -72,7 +72,7 @@ export function ContextualBulkBar({
           data-testid={testId}
           role="region"
           aria-label={`Thanh thao tác hàng loạt cho ${selectedCount} ${entityLabel}`}
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[42] max-w-[96vw] rounded-xl border border-[#DCE4EE] dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-2xl px-3.5 py-2.5 flex flex-wrap items-center gap-2.5 text-xs tabular-nums"
+          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] md:bottom-4 left-1/2 -translate-x-1/2 z-[42] max-w-[96vw] rounded-xl border border-[#DCE4EE] dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-2xl px-3.5 py-2.5 flex flex-wrap items-center gap-2.5 text-xs tabular-nums"
         >
           {/* Left: Count Badge + Aggregated Summary + Optional Select All Matching */}
           <div className="flex flex-wrap items-center gap-2">

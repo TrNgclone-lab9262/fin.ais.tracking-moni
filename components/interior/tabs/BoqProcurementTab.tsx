@@ -17,6 +17,8 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
+import { ModalFooter } from "@/components/common/ModalFooter";
 import { BoqItemSidePeek, BoqItemSidePeekPatch } from "@/components/interior/BoqItemSidePeek";
 import { InteriorBoqAiAndPaymentPanel } from "@/components/interior/InteriorBoqAiAndPaymentPanel";
 import {
@@ -1138,7 +1140,7 @@ export function BoqProcurementTab({
                             </select>
                             {isBoqCellFlashed(createSavedFlashKey(rowKey, "status")) && (
                               <Check
-                                className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 animate-in zoom-in-75 duration-150"
+                                className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
                                 aria-label="Đã lưu"
                               />
                             )}
@@ -1398,12 +1400,18 @@ export function BoqProcurementTab({
       </div>
 
       {/* Modal: Scenario Diff (PA-A vs PA-B) */}
-      {isCompareModalOpen && compareTargetScenario && diffSummary && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl max-h-[85vh] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl overflow-hidden">
+      <MotionDialog
+        isOpen={Boolean(isCompareModalOpen && compareTargetScenario && diffSummary)}
+        onClose={() => setIsCompareModalOpen(false)}
+        zIndexClass="z-[55]"
+        ariaLabelledBy="boq-compare-modal-title"
+        panelClassName="w-full max-w-2xl max-h-[85dvh] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden"
+      >
+        {compareTargetScenario && diffSummary && (
+          <>
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                <h3 id="boq-compare-modal-title" className="text-sm font-black text-slate-900 dark:text-white">
                   Đối chiếu Chênh lệch Phương án Thiết kế
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -1426,7 +1434,8 @@ export function BoqProcurementTab({
               <button
                 type="button"
                 onClick={() => setIsCompareModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                aria-label="Đóng đối chiếu phương án"
+                className="min-w-[36px] min-h-[36px] p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1523,19 +1532,24 @@ export function BoqProcurementTab({
                 </table>
               )}
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionDialog>
 
       {/* Modal: Add Extra BOQ Line */}
-      {isAddExtraModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleCreateExtraBoq}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3.5 shadow-xl"
-          >
+      <MotionDialog
+        isOpen={isAddExtraModalOpen}
+        onClose={() => {
+          setExtraError(null);
+          setIsAddExtraModalOpen(false);
+        }}
+        zIndexClass="z-[55]"
+        ariaLabelledBy="boq-add-extra-modal-title"
+        panelClassName="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl"
+      >
+          <form onSubmit={handleCreateExtraBoq} className="space-y-3.5">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black text-slate-900 dark:text-white">
+              <h3 id="boq-add-extra-modal-title" className="text-sm font-black text-slate-900 dark:text-white">
                 Thêm hạng mục BOQ ngoài 3D
               </h3>
               <button
@@ -1544,7 +1558,8 @@ export function BoqProcurementTab({
                   setExtraError(null);
                   setIsAddExtraModalOpen(false);
                 }}
-                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                aria-label="Đóng hộp thoại thêm hạng mục BOQ"
+                className="min-w-[36px] min-h-[36px] p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1655,34 +1670,32 @@ export function BoqProcurementTab({
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
               />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsAddExtraModalOpen(false)}
-                className="px-3.5 py-2 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-lg text-xs font-extrabold bg-teal-600 hover:bg-teal-700 text-white cursor-pointer"
-              >
-                Lưu hạng mục
-              </button>
-            </div>
+            <ModalFooter
+              onCancel={() => {
+                setExtraError(null);
+                setIsAddExtraModalOpen(false);
+              }}
+              confirmLabel="Lưu hạng mục"
+              tone="teal"
+            />
           </form>
-        </div>
-      )}
+      </MotionDialog>
 
       {/* Modal: Multi-tranche BOQ Payment to Finance Ledger */}
-      {payRow && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleConfirmBoqPayment}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3.5 shadow-xl"
-          >
+      <MotionDialog
+        isOpen={Boolean(payRow)}
+        onClose={() => {
+          setPayError(null);
+          setPayRow(null);
+        }}
+        zIndexClass="z-[55]"
+        ariaLabelledBy="boq-payment-modal-title"
+        panelClassName="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl"
+      >
+        {payRow && (
+          <form onSubmit={handleConfirmBoqPayment} className="space-y-3.5">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black text-slate-900 dark:text-white">
+              <h3 id="boq-payment-modal-title" className="text-sm font-black text-slate-900 dark:text-white">
                 Ghi chi theo đợt (40 / 40 / 20) sang Sổ Thu Chi
               </h3>
               <button
@@ -1691,7 +1704,8 @@ export function BoqProcurementTab({
                   setPayError(null);
                   setPayRow(null);
                 }}
-                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                aria-label="Đóng hộp thoại thanh toán BOQ"
+                className="min-w-[36px] min-h-[36px] p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1858,28 +1872,18 @@ export function BoqProcurementTab({
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setPayError(null);
-                  setPayRow(null);
-                }}
-                className="px-3.5 py-2 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                disabled={accounts.length === 0}
-                className="px-4 py-2 rounded-lg text-xs font-extrabold bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white cursor-pointer"
-              >
-                Xác nhận ghi chi
-              </button>
-            </div>
+            <ModalFooter
+              onCancel={() => {
+                setPayError(null);
+                setPayRow(null);
+              }}
+              confirmLabel="Xác nhận ghi chi"
+              tone="primary"
+              disabled={accounts.length === 0}
+            />
           </form>
-        </div>
-      )}
+        )}
+      </MotionDialog>
 
       <ConfirmDialog
         isOpen={Boolean(pendingDeletePayment)}

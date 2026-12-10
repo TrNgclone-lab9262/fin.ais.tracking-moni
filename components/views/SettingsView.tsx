@@ -15,7 +15,7 @@ export function SettingsView({
   onOpenResetConfirm,
 }: SettingsViewProps) {
   return (
-    <div className="space-y-5 animate-in fade-in duration-200">
+    <div className="space-y-5">
       <SystemGeneralSettingsTab
         onOpenBackupModal={onOpenBackupModal}
         onOpenResetConfirm={onOpenResetConfirm}

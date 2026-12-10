@@ -37,6 +37,8 @@ import {
 } from "@/lib/interiorBoqEngine";
 import { formatDateVN, formatShortVNDMasked, formatVNDMasked } from "@/lib/formatters";
 import { TableStickyFooter } from "@/components/common/table";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
+import { ModalFooter } from "@/components/common/ModalFooter";
 import { GoldSellPrefill } from "./GoldSellModal";
 
 interface GoldSimulatorTabProps {
@@ -731,119 +733,106 @@ export function GoldSimulatorTab({
       </section>
 
       {/* Batch Multi-Lot Execution Confirmation Modal */}
-      {isBatchModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
-          onClick={() => setIsBatchModalOpen(false)}
-        >
-          <div
-            className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
-                  Xác nhận chốt bán hàng loạt ({simulation.steps.length} lô)
-                </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Trừ đồng loạt {formatChiWeight(simulation.totalSellChi, isPrivacyMode)} theo đúng phương án tối ưu đã mô phỏng.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsBatchModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleConfirmBatchSale} className="p-5 space-y-4 text-xs">
-              {batchError && (
-                <p className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-bold">
-                  {batchError}
-                </p>
-              )}
-
-              <div className="grid grid-cols-3 gap-2 tabular-nums">
-                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-                  <span className="text-[10.5px] text-slate-500 block">Tổng bán</span>
-                  <strong className="text-sm font-black text-slate-900 dark:text-white">
-                    {formatChiWeight(simulation.totalSellChi, isPrivacyMode)}
-                  </strong>
-                </div>
-                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-                  <span className="text-[10.5px] text-slate-500 block">Thực thu (Bid)</span>
-                  <strong className="text-sm font-black text-amber-700 dark:text-amber-300">
-                    {formatShortVNDMasked(simulation.totalProceedsVnd, isPrivacyMode)}
-                  </strong>
-                </div>
-                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-                  <span className="text-[10.5px] text-slate-500 block">Lãi thực nhận</span>
-                  <strong
-                    className={`text-sm font-black ${
-                      simulation.totalRealizedPnlVnd >= 0
-                        ? "text-emerald-700 dark:text-emerald-400"
-                        : "text-rose-600"
-                    }`}
-                  >
-                    {simulation.totalRealizedPnlVnd >= 0 ? "+" : ""}
-                    {formatShortVNDMasked(simulation.totalRealizedPnlVnd, isPrivacyMode)}
-                  </strong>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block font-bold text-slate-600 dark:text-slate-300">
-                  Ngày chốt bán
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={batchSaleDate}
-                  onChange={(e) => setBatchSaleDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block font-bold text-slate-600 dark:text-slate-300">
-                  Liên thông Sổ Thu Chi (nạp tổng tiền thu về vào ví)
-                </label>
-                <select
-                  value={batchLinkAccountId}
-                  onChange={(e) => setBatchLinkAccountId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
-                >
-                  <option value="">Chỉ ghi nhận trong Kho Vàng</option>
-                  {nonCreditAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      Nạp tiền vào ví: {acc.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsBatchModalOpen(false)}
-                  className="px-4 py-2 rounded-lg font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg font-bold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer"
-                >
-                  <Check className="w-4 h-4" />
-                  <span>Xác nhận chốt bán {simulation.steps.length} lô</span>
-                </button>
-              </div>
-            </form>
+      <MotionDialog
+        isOpen={isBatchModalOpen}
+        onClose={() => setIsBatchModalOpen(false)}
+        zIndexClass="z-[55]"
+        ariaLabelledBy="gold-batch-modal-title"
+        panelClassName="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-lg max-h-[90dvh] overflow-y-auto"
+      >
+        <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div>
+            <h3 id="gold-batch-modal-title" className="text-base font-black text-slate-900 dark:text-slate-100">
+              Xác nhận chốt bán hàng loạt ({simulation.steps.length} lô)
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Trừ đồng loạt {formatChiWeight(simulation.totalSellChi, isPrivacyMode)} theo đúng phương án tối ưu đã mô phỏng.
+            </p>
           </div>
+          <button
+            type="button"
+            onClick={() => setIsBatchModalOpen(false)}
+            aria-label="Đóng hộp thoại chốt bán hàng loạt"
+            className="min-w-[36px] min-h-[36px] p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
-      )}
+
+        <form onSubmit={handleConfirmBatchSale} className="p-5 space-y-4 text-xs">
+          {batchError && (
+            <p role="alert" className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-bold">
+              {batchError}
+            </p>
+          )}
+
+          <div className="grid grid-cols-3 gap-2 tabular-nums">
+            <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <span className="text-[10.5px] text-slate-500 block">Tổng bán</span>
+              <strong className="text-sm font-black text-slate-900 dark:text-white">
+                {formatChiWeight(simulation.totalSellChi, isPrivacyMode)}
+              </strong>
+            </div>
+            <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <span className="text-[10.5px] text-slate-500 block">Thực thu (Bid)</span>
+              <strong className="text-sm font-black text-amber-700 dark:text-amber-300">
+                {formatShortVNDMasked(simulation.totalProceedsVnd, isPrivacyMode)}
+              </strong>
+            </div>
+            <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <span className="text-[10.5px] text-slate-500 block">Lãi thực nhận</span>
+              <strong
+                className={`text-sm font-black ${
+                  simulation.totalRealizedPnlVnd >= 0
+                    ? "text-emerald-700 dark:text-emerald-400"
+                    : "text-rose-600"
+                }`}
+              >
+                {simulation.totalRealizedPnlVnd >= 0 ? "+" : ""}
+                {formatShortVNDMasked(simulation.totalRealizedPnlVnd, isPrivacyMode)}
+              </strong>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block font-bold text-slate-600 dark:text-slate-300">
+              Ngày chốt bán
+            </label>
+            <input
+              type="date"
+              required
+              value={batchSaleDate}
+              onChange={(e) => setBatchSaleDate(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block font-bold text-slate-600 dark:text-slate-300">
+              Liên thông Sổ Thu Chi (nạp tổng tiền thu về vào ví)
+            </label>
+            <select
+              value={batchLinkAccountId}
+              onChange={(e) => setBatchLinkAccountId(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
+            >
+              <option value="">Chỉ ghi nhận trong Kho Vàng</option>
+              {nonCreditAccounts.map((acc) => (
+                <option key={acc.id} value={acc.id}>
+                  Nạp tiền vào ví: {acc.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <ModalFooter
+            onCancel={() => setIsBatchModalOpen(false)}
+            confirmLabel={`Xác nhận chốt bán ${simulation.steps.length} lô`}
+            tone="amber"
+            leadingIcon={<Check className="w-4 h-4" />}
+          />
+        </form>
+      </MotionDialog>
     </div>
   );
 }

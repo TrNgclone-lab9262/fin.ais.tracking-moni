@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertCircle, Check, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { useDialogA11y } from "@/src/hooks/useDialogA11y";
 
 export interface TableSidePeekDrawerProps {
   isOpen: boolean;
@@ -61,6 +62,7 @@ export function TableSidePeekDrawer({
   const [pendingAction, setPendingAction] = useState<"CLOSE" | "PREV" | "NEXT" | null>(
     null
   );
+  const overlayPanelRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (!isDirty) {
@@ -84,28 +86,11 @@ export function TableSidePeekDrawer({
     else if (action === "NEXT") onGoNext?.();
   };
 
-  useEffect(() => {
-    if (!isOpen || isSplitEmbedded) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      // Let nested modal/confirm dialogs handle Escape first
-      if (
-        document.querySelector(
-          '[role="dialog"][aria-modal="true"]:not([data-table-side-peek="true"])'
-        )
-      ) {
-        return;
-      }
-      e.preventDefault();
-      if (isDirty) {
-        setPendingAction("CLOSE");
-      } else {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, isSplitEmbedded, isDirty, onClose]);
+  useDialogA11y({
+    isOpen: isOpen && !isSplitEmbedded,
+    onClose: () => requestAction("CLOSE"),
+    containerRef: overlayPanelRef,
+  });
 
   const confirmDiscardAndProceed = () => {
     const action = pendingAction;
@@ -263,6 +248,8 @@ export function TableSidePeekDrawer({
           onClick={() => requestAction("CLOSE")}
         >
           <motion.aside
+            ref={overlayPanelRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             data-table-side-peek="true"
@@ -272,7 +259,7 @@ export function TableSidePeekDrawer({
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             aria-label={ariaLabel || title}
             onClick={(e) => e.stopPropagation()}
-            className={`w-full ${widthClassName} h-full border-l border-[#DCE4EE] dark:border-slate-800 shadow-2xl`}
+            className={`outline-none w-full ${widthClassName} h-full border-l border-[#DCE4EE] dark:border-slate-800 shadow-2xl`}
           >
             {panelBody}
           </motion.aside>

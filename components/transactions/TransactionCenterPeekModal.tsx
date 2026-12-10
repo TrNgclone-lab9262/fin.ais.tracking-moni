@@ -21,6 +21,7 @@ import {
 import { useFinance } from "@/context/FinanceContext";
 import { formatDateVN, formatVNDMasked } from "@/lib/formatters";
 import { ExpenseScope, FamilyMember, Transaction } from "@/types/finance";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
 
 export type CenterPeekSaveAction = "UPDATED" | "DUPLICATED";
 
@@ -96,18 +97,6 @@ export function TransactionCenterPeekModal({
     setError(null);
   }, [isOpen, transaction]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
-
   const availableCategories = useMemo(() => {
     if (!transaction) return [];
     return categories.filter(
@@ -142,11 +131,9 @@ export function TransactionCenterPeekModal({
     note,
   ]);
 
-  if (!isOpen || !transaction) return null;
-
-  const isTransfer = transaction.type === "TRANSFER";
-  const isExpense = transaction.type === "EXPENSE";
-  const skyoneLink = getSkyOneLinkForTransaction(transaction.id);
+  const isTransfer = transaction?.type === "TRANSFER";
+  const isExpense = transaction?.type === "EXPENSE";
+  const skyoneLink = transaction ? getSkyOneLinkForTransaction(transaction.id) : null;
 
   const handleAmountChange = (raw: string) => {
     const digits = raw.replace(/[^0-9]/g, "");
@@ -180,6 +167,7 @@ export function TransactionCenterPeekModal({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!transaction) return;
     const validationError = validateFields();
     if (validationError) {
       setError(validationError);
@@ -203,6 +191,7 @@ export function TransactionCenterPeekModal({
   };
 
   const handleDuplicate = () => {
+    if (!transaction) return;
     const validationError = validateFields();
     if (validationError) {
       setError(validationError);
@@ -227,18 +216,17 @@ export function TransactionCenterPeekModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="tx-center-peek-title"
-      data-testid="transaction-center-peek-modal"
+    <MotionDialog
+      isOpen={isOpen && transaction !== null}
+      onClose={onClose}
+      zIndexClass="z-[55]"
+      backdropClassName="bg-slate-950/60 backdrop-blur-xs"
+      panelClassName="w-full max-w-lg max-h-[90dvh] flex flex-col bg-white dark:bg-slate-900 rounded-2xl border border-[#DCE4EE] dark:border-slate-700 shadow-2xl overflow-hidden"
+      ariaLabelledBy="tx-center-peek-title"
+      dataTestId="transaction-center-peek-modal"
     >
-      <div
-        className="w-full max-w-lg max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-2xl border border-[#DCE4EE] dark:border-slate-700 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150"
-        onClick={(e) => e.stopPropagation()}
-      >
+      {transaction && (
+        <>
         {/* Header */}
         <div className="px-5 py-4 border-b border-[#E9EEF5] dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -621,7 +609,8 @@ export function TransactionCenterPeekModal({
             </div>
           </div>
         </form>
-      </div>
-    </div>
+        </>
+      )}
+    </MotionDialog>
   );
 }

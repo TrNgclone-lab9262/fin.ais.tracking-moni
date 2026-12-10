@@ -6,6 +6,7 @@ import { useFinance } from "@/context/FinanceContext";
 import { DebtItem, DebtType, FamilyMember, InvestmentItem, InvestmentType } from "@/types/finance";
 import { formatVNDMasked, formatDateVN } from "@/lib/formatters";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
 import {
   DensitySwitcher,
   SortableHeaderCell,
@@ -328,7 +329,7 @@ export function DebtsInvestView() {
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-200">
+    <div className="space-y-8">
       {/* PHẦN 1: QUẢN LÝ KHOẢN NỢ (ĐI VAY & CHO VAY) */}
       <section className="space-y-4">
         <div className="bg-white dark:bg-slate-900 rounded-xl p-6 border border-[#DCE4EE] dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -825,12 +826,16 @@ export function DebtsInvestView() {
       </section>
 
       {/* Modal Trả / Thu Nợ (có kết nối ví Event Sourcing) */}
-      {payTargetDebt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div
-            className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-6 border border-[#DCE4EE] dark:border-slate-800"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <MotionDialog
+        isOpen={payTargetDebt !== null}
+        onClose={() => setPayTargetDebt(null)}
+        zIndexClass="z-[55]"
+        backdropClassName="bg-black/60 backdrop-blur-xs"
+        panelClassName="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-6 border border-[#DCE4EE] dark:border-slate-800 max-h-[90dvh] overflow-y-auto"
+        ariaLabel={payTargetDebt ? `${payTargetDebt.type === "LEND" ? "Ghi nhận thu nợ" : "Ghi nhận trả nợ"} - ${payTargetDebt.name}` : "Thanh toán nợ"}
+      >
+        {payTargetDebt && (
+          <>
             <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-1">
               {payTargetDebt.type === "LEND" ? "Ghi nhận thu nợ" : "Ghi nhận trả nợ"} - {payTargetDebt.name}
             </h3>
@@ -898,17 +903,22 @@ export function DebtsInvestView() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionDialog>
 
       {/* Modal Thêm / Sửa Khoản Nợ */}
-      {isDebtModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div
-            className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-6 border border-[#DCE4EE] dark:border-slate-800"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <MotionDialog
+        isOpen={isDebtModalOpen}
+        onClose={() => {
+          setIsDebtModalOpen(false);
+          setEditingDebt(null);
+        }}
+        zIndexClass="z-[55]"
+        backdropClassName="bg-black/60 backdrop-blur-xs"
+        panelClassName="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-6 border border-[#DCE4EE] dark:border-slate-800 max-h-[90dvh] overflow-y-auto"
+        ariaLabel={editingDebt ? "Chỉnh sửa khoản nợ" : "Thêm khoản nợ mới"}
+      >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
                 {editingDebt ? "Chỉnh sửa khoản nợ" : "Thêm khoản nợ mới"}
@@ -989,9 +999,9 @@ export function DebtsInvestView() {
                     onChange={(e) => setDebtMemberId(e.target.value as FamilyMember)}
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100"
                   >
-                    <option value="SHARED">🏡 Tổ ấm chung</option>
-                    <option value="HUSBAND">👨 {settings.husbandName}</option>
-                    <option value="WIFE">👩 {settings.wifeName}</option>
+                    <option value="SHARED">Tổ ấm chung</option>
+                    <option value="HUSBAND">{settings.husbandName}</option>
+                    <option value="WIFE">{settings.wifeName}</option>
                   </select>
                 </div>
               </div>
@@ -1050,17 +1060,20 @@ export function DebtsInvestView() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </MotionDialog>
 
       {/* Modal Thêm / Sửa Đầu Tư */}
-      {isInvestModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div
-            className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-6 border border-[#DCE4EE] dark:border-slate-800"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <MotionDialog
+        isOpen={isInvestModalOpen}
+        onClose={() => {
+          setIsInvestModalOpen(false);
+          setEditingInvest(null);
+        }}
+        zIndexClass="z-[55]"
+        backdropClassName="bg-black/60 backdrop-blur-xs"
+        panelClassName="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-6 border border-[#DCE4EE] dark:border-slate-800 max-h-[90dvh] overflow-y-auto"
+        ariaLabel={editingInvest ? "Chỉnh sửa khoản đầu tư" : "Thêm khoản đầu tư"}
+      >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
                 {editingInvest ? "Chỉnh sửa khoản đầu tư" : "Thêm khoản đầu tư"}
@@ -1115,9 +1128,9 @@ export function DebtsInvestView() {
                     onChange={(e) => setInvMemberId(e.target.value as FamilyMember)}
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100"
                   >
-                    <option value="SHARED">🏡 Tổ ấm chung</option>
-                    <option value="HUSBAND">👨 {settings.husbandName}</option>
-                    <option value="WIFE">👩 {settings.wifeName}</option>
+                    <option value="SHARED">Tổ ấm chung</option>
+                    <option value="HUSBAND">{settings.husbandName}</option>
+                    <option value="WIFE">{settings.wifeName}</option>
                   </select>
                 </div>
               </div>
@@ -1195,9 +1208,7 @@ export function DebtsInvestView() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </MotionDialog>
 
       <ConfirmDialog
         isOpen={deleteDebtId !== null}

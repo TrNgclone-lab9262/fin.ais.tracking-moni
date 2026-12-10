@@ -14,6 +14,8 @@ import {
   BellRing,
   Sparkles,
   Tags,
+  ShieldCheck,
+  Home,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { formatVNDMasked, getCurrentMonthKey, getMonthDisplayLabel } from "@/lib/formatters";
@@ -24,6 +26,7 @@ import {
 import { SavingsGoal } from "@/types/finance";
 import { GoalDepositSheet } from "@/components/mobile/sheets/GoalDepositSheet";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
 import { SavingsChallengesSection } from "@/components/planning/SavingsChallengesSection";
 import { CategoryManagerSection } from "@/components/categories/CategoryManagerSection";
 
@@ -142,7 +145,7 @@ export function MobilePlanningView() {
   };
 
   return (
-    <div className="space-y-3.5 animate-in fade-in duration-200">
+    <div className="space-y-3.5">
       {/* 1. Header Switcher */}
       <div className="grid grid-cols-4 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-[10px] sm:text-[11px] font-bold">
         <button
@@ -201,7 +204,9 @@ export function MobilePlanningView() {
       <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 shadow-xs space-y-2">
         <div className="flex items-center justify-between text-xs">
           <div className="flex items-center gap-2">
-            <span className="text-base">🛡️</span>
+            <span className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0" aria-hidden="true">
+              <ShieldCheck className="w-4 h-4" />
+            </span>
             <div>
               <span className="font-bold text-slate-800 dark:text-slate-100 text-xs block">
                 Hạn Mức Chi Tiêu Ngày
@@ -273,7 +278,16 @@ export function MobilePlanningView() {
               >
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-2.5">
-                    <span className="text-2xl">{isHome ? "🏡" : "🎯"}</span>
+                    <span
+                      aria-hidden="true"
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        isHome
+                          ? "bg-[#EEF2FF] dark:bg-indigo-500/20 text-[#4F46E5] dark:text-indigo-300"
+                          : "bg-slate-100 dark:bg-slate-800 text-blue-600 dark:text-blue-400"
+                      }`}
+                    >
+                      {isHome ? <Home className="w-4 h-4" /> : <Target className="w-4 h-4" />}
+                    </span>
                     <div>
                       <h4 className={`font-extrabold text-xs sm:text-sm ${isHome ? "text-[#4338CA] dark:text-indigo-300" : "text-slate-800 dark:text-slate-100"}`}>
                         {g.name}
@@ -569,15 +583,14 @@ export function MobilePlanningView() {
       />
 
       {/* Modal Tạo / Sửa Goal */}
-      {isGoalModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
-          onClick={() => setIsGoalModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl p-5 border border-[#DCE4EE] dark:border-slate-800 shadow-2xl space-y-3"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <MotionDialog
+        isOpen={isGoalModalOpen}
+        onClose={() => setIsGoalModalOpen(false)}
+        zIndexClass="z-[55]"
+        backdropClassName="bg-black/60 backdrop-blur-xs"
+        panelClassName="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl p-5 border border-[#DCE4EE] dark:border-slate-800 shadow-2xl space-y-3 max-h-[90dvh] overflow-y-auto"
+        ariaLabel={editingGoal ? "Sửa hũ tích lũy" : "Tạo hũ tích lũy mới"}
+      >
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
                 {editingGoal ? "Sửa hũ tích lũy" : "Tạo hũ tích lũy mới"}
@@ -651,20 +664,19 @@ export function MobilePlanningView() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </MotionDialog>
 
       {/* Modal Sửa Ngân sách danh mục */}
-      {editingBudget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
-          onClick={() => setEditingBudget(null)}
-        >
-          <div
-            className="w-full max-w-xs bg-white dark:bg-slate-900 rounded-2xl p-5 border border-[#DCE4EE] dark:border-slate-800 shadow-2xl space-y-3"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <MotionDialog
+        isOpen={editingBudget !== null}
+        onClose={() => setEditingBudget(null)}
+        zIndexClass="z-[55]"
+        backdropClassName="bg-black/60 backdrop-blur-xs"
+        panelClassName="w-full max-w-xs bg-white dark:bg-slate-900 rounded-2xl p-5 border border-[#DCE4EE] dark:border-slate-800 shadow-2xl space-y-3"
+        ariaLabel={editingBudget ? `Hạn mức ${editingBudget.categoryName}` : "Hạn mức danh mục"}
+      >
+        {editingBudget && (
+          <>
             <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
               Hạn mức: {editingBudget.categoryName}
             </h3>
@@ -709,9 +721,9 @@ export function MobilePlanningView() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionDialog>
 
       <ConfirmDialog
         isOpen={deleteGoalId !== null}

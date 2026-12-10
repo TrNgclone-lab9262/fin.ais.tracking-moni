@@ -27,6 +27,7 @@ import { useFinance } from "@/context/FinanceContext";
 import { AuthMemberId } from "@/types/finance";
 import { CloudAuthForm } from "@/components/auth/CloudAuthForm";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { MemberBadge } from "@/components/common/MemberBadge";
 
 interface FamilyHubProps {
   onStatusToast?: (msg: string) => void;
@@ -545,23 +546,23 @@ export function FamilyHub({ onStatusToast }: FamilyHubProps) {
                 <span className="font-semibold text-slate-600 dark:text-slate-300">
                   Vai trò của bạn:
                 </span>
-                {(
-                  [
-                    { id: "HUSBAND" as AuthMemberId, label: `👨 ${settings.husbandName}` },
-                    { id: "WIFE" as AuthMemberId, label: `👩 ${settings.wifeName}` },
-                  ] as const
-                ).map((slot) => (
+                {(["HUSBAND", "WIFE"] as AuthMemberId[]).map((slotId) => (
                   <button
-                    key={slot.id}
+                    key={slotId}
                     type="button"
-                    onClick={() => setPairingSlot(slot.id)}
-                    className={`min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer ${
-                      pairingSlot === slot.id
+                    onClick={() => setPairingSlot(slotId)}
+                    className={`min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-bold whitespace-nowrap shrink-0 inline-flex items-center cursor-pointer ${
+                      pairingSlot === slotId
                         ? "bg-blue-50 dark:bg-blue-950/60 border-blue-500 text-blue-700 dark:text-blue-200"
                         : "bg-white dark:bg-slate-900 border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300"
                     }`}
                   >
-                    {slot.label}
+                    <MemberBadge
+                      member={slotId}
+                      husbandName={settings.husbandName}
+                      wifeName={settings.wifeName}
+                      size="xs"
+                    />
                   </button>
                 ))}
               </div>
@@ -752,13 +753,20 @@ export function FamilyHub({ onStatusToast }: FamilyHubProps) {
                         </span>
                       )}
                       <span className="inline-flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-100">
-                        <span>{m.memberSlot === "HUSBAND" ? "👨" : "👩"}</span>
-                        <span>
-                          {m.displayName ||
-                            (m.memberSlot === "HUSBAND"
-                              ? settings.husbandName
-                              : settings.wifeName)}
-                        </span>
+                        <MemberBadge
+                          member={m.memberSlot}
+                          husbandName={
+                            m.memberSlot === "HUSBAND"
+                              ? m.displayName || settings.husbandName
+                              : settings.husbandName
+                          }
+                          wifeName={
+                            m.memberSlot === "WIFE"
+                              ? m.displayName || settings.wifeName
+                              : settings.wifeName
+                          }
+                          size="xs"
+                        />
                         <span className="text-slate-500 dark:text-slate-400 font-normal">
                           ({m.role === "OWNER" ? "Chủ hộ" : "Bạn đời"})
                         </span>

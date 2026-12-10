@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   AlertTriangle,
   Bell,
@@ -56,6 +57,7 @@ export function UnifiedNotificationCenter() {
   const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const haptic = useHaptic();
+  const prefersReducedMotion = useReducedMotion();
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -230,14 +232,20 @@ export function UnifiedNotificationCenter() {
         )}
       </button>
 
-      {isOpen && (
-        <div
-          role="dialog"
-          aria-label="Trung tâm thông báo gia đình"
-          data-testid="unified-notification-popover"
-          className="absolute right-0 mt-2 w-80 sm:w-[400px] max-h-[min(68vh,520px)] flex flex-col overflow-hidden bg-[var(--surface)] rounded-xl shadow-2xl border border-[var(--border-subtle)] z-50 animate-in fade-in slide-in-from-top-2"
-          onClick={(e) => e.stopPropagation()}
-        >
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Trung tâm thông báo gia đình"
+            data-testid="unified-notification-popover"
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.97 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
+            className="absolute right-0 mt-2 w-80 sm:w-[400px] max-h-[min(68vh,520px)] flex flex-col overflow-hidden bg-[var(--surface)] rounded-xl shadow-2xl border border-[var(--border-subtle)] z-50"
+            onClick={(e) => e.stopPropagation()}
+          >
           {/* Header cố định */}
           <div className="px-4 pt-3 pb-2.5 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2 shrink-0">
             <div className="min-w-0">
@@ -446,8 +454,9 @@ export function UnifiedNotificationCenter() {
               )}
             </div>
           </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -260,7 +260,7 @@ export function FloatingToastHost({ onOpenNotifications }: FloatingToastHostProp
             }}
             aria-label="Tạm ẩn thông báo trong phiên này"
             title="Ẩn hết phiên (bật lại khi đăng nhập lại hoặc sang ngày mới)"
-            className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0 -mr-1 -mt-0.5"
+            className="w-9 h-9 sm:w-7 sm:h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0 -mr-1 -mt-0.5"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -272,7 +272,7 @@ export function FloatingToastHost({ onOpenNotifications }: FloatingToastHostProp
             <button
               type="button"
               onClick={() => handleAction(item.secondaryAction!, item.id)}
-              className="h-7 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
+              className="min-h-[36px] sm:min-h-0 sm:h-7 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
             >
               <span>{item.secondaryAction.label}</span>
             </button>
@@ -282,7 +282,7 @@ export function FloatingToastHost({ onOpenNotifications }: FloatingToastHostProp
             type="button"
             data-testid={`floating-toast-action-${item.id}`}
             onClick={() => handleAction(item.primaryAction, item.id)}
-            className={`h-7 px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer active:scale-95 transition-all ${primaryBtnCls}`}
+            className={`min-h-[36px] sm:min-h-0 sm:h-7 px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer active:scale-95 transition-all ${primaryBtnCls}`}
           >
             {item.primaryAction.kind === "QUICK_APPLY_RECURRING" ||
             item.primaryAction.kind === "QUICK_PAY_INSTALLMENT" ? (
@@ -305,7 +305,7 @@ export function FloatingToastHost({ onOpenNotifications }: FloatingToastHostProp
         <aside
           aria-label="Thông báo nhắc hạn nổi"
           data-testid="floating-toast-host"
-          className={`fixed z-40 pointer-events-none ${
+          className={`fixed z-[75] pointer-events-none ${
             isMobileShell
               ? `inset-x-3 ${mobileBottomClass}`
               : "bottom-6 right-6 w-[380px] max-w-[calc(100vw-3rem)]"
@@ -351,7 +351,7 @@ export function FloatingToastHost({ onOpenNotifications }: FloatingToastHostProp
                         const ok = undoLastQuickRecord();
                         if (ok) haptic.light();
                       }}
-                      className="h-7 px-2.5 rounded-lg bg-white text-emerald-800 hover:bg-emerald-50 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                      className="min-h-[36px] sm:min-h-0 sm:h-7 px-2.5 rounded-lg bg-white text-emerald-800 hover:bg-emerald-50 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" />
                       <span>Hoàn tác</span>
@@ -360,7 +360,7 @@ export function FloatingToastHost({ onOpenNotifications }: FloatingToastHostProp
                       type="button"
                       onClick={dismissQuickRecordUndo}
                       aria-label="Đóng thông báo hoàn tác"
-                      className="w-7 h-7 rounded-lg text-emerald-100 hover:text-white hover:bg-white/15 flex items-center justify-center cursor-pointer"
+                      className="w-9 h-9 sm:w-7 sm:h-7 rounded-lg text-emerald-100 hover:text-white hover:bg-white/15 flex items-center justify-center cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>

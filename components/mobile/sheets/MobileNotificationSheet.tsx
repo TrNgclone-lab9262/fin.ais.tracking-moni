@@ -16,6 +16,7 @@ import { useFinance } from "@/context/FinanceContext";
 import { formatVNDMasked, getCurrentMonthKey } from "@/lib/formatters";
 import { UnifiedInboxAction, UnifiedInboxItem } from "@/lib/unifiedAlertsEngine";
 import { useHaptic } from "@/src/hooks/useHaptic";
+import { MotionSheet } from "@/components/common/MotionPrimitives";
 
 function maskVndAmountsIfPrivate(text: string, isPrivacyMode: boolean): string {
   if (!isPrivacyMode) return text;
@@ -68,8 +69,6 @@ export function MobileNotificationSheet({
     const set = new Set(snoozedToastIds);
     return floatingToastItems.filter((item) => set.has(item.id)).length;
   }, [floatingToastItems, snoozedToastIds]);
-
-  if (!isOpen) return null;
 
   const activeMonth = selectedMonth === "ALL" ? getCurrentMonthKey() : selectedMonth;
   const pendingCount = recurringRules.filter(
@@ -188,18 +187,16 @@ export function MobileNotificationSheet({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end justify-center pt-safe md:hidden animate-in fade-in duration-150"
-      onClick={onClose}
+    <MotionSheet
+      isOpen={isOpen}
+      onClose={onClose}
+      ariaLabel="Trung tâm thông báo gia đình"
+      zIndexClass="z-[55]"
+      wrapperClassName="pt-safe md:hidden"
+      backdropClassName="bg-slate-950/60 backdrop-blur-xs"
+      panelClassName="w-full bg-white dark:bg-slate-900 rounded-t-3xl shadow-2xl border-t border-slate-200 dark:border-slate-800 max-h-[88dvh] pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] flex flex-col overflow-hidden"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Trung tâm thông báo gia đình"
-        className="w-full bg-white dark:bg-slate-900 rounded-t-3xl shadow-2xl border-t border-slate-200 dark:border-slate-800 max-h-[84vh] pb-safe flex flex-col animate-in slide-in-from-bottom duration-200"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="w-10 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mt-3 mb-1" />
+      <div className="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mt-3 mb-1 shrink-0" />
 
         <div className="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
           <div>
@@ -407,7 +404,6 @@ export function MobileNotificationSheet({
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </MotionSheet>
   );
 }

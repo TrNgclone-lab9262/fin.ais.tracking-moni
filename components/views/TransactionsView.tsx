@@ -5,17 +5,16 @@ import {
   CheckCircle2,
   Search,
   Download,
-  Plus,
   ChevronLeft,
   ChevronRight,
   Trash2,
   X,
+  ReceiptText,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { formatVNDMasked, getMonthDisplayLabel } from "@/lib/formatters";
 import { exportSelectedTransactionsToCsv } from "@/lib/storage";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { TransactionFormModal } from "@/components/transactions/TransactionFormModal";
 import {
   CenterPeekSaveAction,
   TransactionCenterPeekModal,
@@ -39,15 +38,31 @@ import {
   TransactionType,
 } from "@/types/finance";
 
-interface TransactionsViewProps {
-  onOpenAddModal: () => void;
-  onOpenBackupModal: () => void;
+function buildPaginationPages(
+  currentPage: number,
+  totalPages: number
+): (number | "ellipsis")[] {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, idx) => idx + 1);
+  }
+  const pages: (number | "ellipsis")[] = [1];
+  const start = Math.max(2, currentPage - 1);
+  const end = Math.min(totalPages - 1, currentPage + 1);
+
+  if (start > 2) {
+    pages.push("ellipsis");
+  }
+  for (let p = start; p <= end; p++) {
+    pages.push(p);
+  }
+  if (end < totalPages - 1) {
+    pages.push("ellipsis");
+  }
+  pages.push(totalPages);
+  return pages;
 }
 
-export function TransactionsView({
-  onOpenAddModal,
-  onOpenBackupModal,
-}: TransactionsViewProps) {
+export function TransactionsView() {
   const {
     filteredTransactions,
     categories,
@@ -67,6 +82,7 @@ export function TransactionsView({
     updateTransactionsBatch,
     deleteTransactionsBatch,
     getCategoryById,
+    openEditTransactionModal,
     activePerspective,
     settings,
     isPrivacyMode,
@@ -74,7 +90,6 @@ export function TransactionsView({
 
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false);
-  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [selectedTxForPeek, setSelectedTxForPeek] = useState<Transaction | null>(null);
   const [highlightedTxId, setHighlightedTxId] = useState<string | null>(null);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
@@ -195,54 +210,48 @@ export function TransactionsView({
 
   const targetTx = filteredTransactions.find((tx) => tx.id === deleteTargetId);
 
+  const paginationItems = useMemo(
+    () => buildPaginationPages(currentPage, totalPages),
+    [currentPage, totalPages]
+  );
+
   return (
-    <div className="space-y-4 animate-in fade-in duration-200">
+    <div className="space-y-4">
       {/* 1. Thanh Lọc & Tìm kiếm Toàn diện */}
       <div className="bg-white dark:bg-slate-900 rounded-xl p-5 border border-[#DCE4EE] dark:border-slate-800 shadow-xs space-y-4">
         {/* Quick Month Filter Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedMonth("ALL");
+              setCurrentPage(1);
+            }}
+            className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+              selectedMonth === "ALL"
+                ? "bg-blue-600 text-white shadow-xs"
+                : "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            Tất cả thời gian
+          </button>
+          {availableMonths.map((m) => (
             <button
-              onClick={() => setSelectedMonth("ALL")}
+              key={m}
+              type="button"
+              onClick={() => {
+                setSelectedMonth(m);
+                setCurrentPage(1);
+              }}
               className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                selectedMonth === "ALL"
+                selectedMonth === m
                   ? "bg-blue-600 text-white shadow-xs"
                   : "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300"
               }`}
             >
-              Tất cả thời gian
+              {getMonthDisplayLabel(m)}
             </button>
-            {availableMonths.map((m) => (
-              <button
-                key={m}
-                onClick={() => setSelectedMonth(m)}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                  selectedMonth === m
-                    ? "bg-blue-600 text-white shadow-xs"
-                    : "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300"
-                }`}
-              >
-                {getMonthDisplayLabel(m)}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onOpenBackupModal}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-md transition-colors cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Xuất dữ liệu</span>
-            </button>
-            <button
-              onClick={onOpenAddModal}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-md shadow-xs cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Thêm giao dịch</span>
-            </button>
-          </div>
+          ))}
         </div>
 
         {/* Dòng Dropdowns: Loại, Tài khoản, Danh mục, Search dùng bộ Input tái sử dụng */}
@@ -314,9 +323,15 @@ export function TransactionsView({
 
       {/* 2. Dòng Tóm tắt Chỉ số */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-2 text-xs font-bold text-slate-600 dark:text-slate-400">
-        <div className="flex flex-wrap items-center gap-4 sm:gap-8">
-          <span className="text-slate-700 dark:text-slate-200">
-            📋 <strong>{filterSummary.count}</strong> giao dịch {activePerspective !== "ALL" ? `(${activePerspective === "HUSBAND" ? settings.husbandName : settings.wifeName})` : "(My Home)"}
+        <div className="flex flex-wrap items-center gap-4 sm:gap-8 tabular-nums">
+          <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-200">
+            <ReceiptText className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+            <span>
+              <strong>{filterSummary.count}</strong> giao dịch{" "}
+              {activePerspective !== "ALL"
+                ? `(${activePerspective === "HUSBAND" ? settings.husbandName : settings.wifeName})`
+                : "(My Home)"}
+            </span>
           </span>
           <span className="text-emerald-600 dark:text-emerald-400">
             Thu: <strong>{formatVNDMasked(filterSummary.income, isPrivacyMode)}</strong>
@@ -330,7 +345,7 @@ export function TransactionsView({
         </div>
 
         {saveNotice && (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold animate-in fade-in duration-150">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
             <span>{saveNotice}</span>
           </span>
@@ -360,43 +375,61 @@ export function TransactionsView({
           onToggleSelectAll={toggleAllVisible}
           allSelected={allVisibleSelected}
           someSelected={someVisibleSelected}
-          onEdit={(tx) => setEditingTx(tx)}
+          onEdit={(tx) => openEditTransactionModal(tx)}
           onDelete={(tx) => setDeleteTargetId(tx.id)}
           onSelect={(tx) => setSelectedTxForPeek(tx)}
           emptyMessage="Không tìm thấy giao dịch nào phù hợp"
         />
 
-        {/* Phân trang */}
+        {/* Phân trang cửa sổ có dấu … */}
         {filteredTransactions.length > pageSize && (
-          <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <div className="flex items-center gap-1">
+          <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <nav aria-label="Phân trang sổ giao dịch" className="flex items-center gap-1">
               <button
+                type="button"
+                aria-label="Trang trước"
                 disabled={currentPage === 1}
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                className="min-w-[32px] h-8 px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((p) => (
-                <button
-                  key={p}
-                  onClick={() => setCurrentPage(p)}
-                  className={`w-7 h-7 rounded-lg font-bold text-xs cursor-pointer ${
-                    currentPage === p ? "bg-blue-600 text-white" : "hover:bg-slate-100 dark:hover:bg-slate-800"
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
+              {paginationItems.map((item, idx) =>
+                item === "ellipsis" ? (
+                  <span
+                    key={`ellipsis-${idx}`}
+                    aria-hidden="true"
+                    className="w-7 h-8 flex items-center justify-center font-bold text-slate-400 select-none"
+                  >
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={item}
+                    type="button"
+                    aria-current={currentPage === item ? "page" : undefined}
+                    onClick={() => setCurrentPage(item)}
+                    className={`min-w-[32px] h-8 px-2 rounded-lg font-bold text-xs tabular-nums cursor-pointer transition-colors ${
+                      currentPage === item
+                        ? "bg-blue-600 text-white"
+                        : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300"
+                    }`}
+                  >
+                    {item}
+                  </button>
+                )
+              )}
               <button
+                type="button"
+                aria-label="Trang sau"
                 disabled={currentPage === totalPages}
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                className="min-w-[32px] h-8 px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
-            </div>
-            <span>
+            </nav>
+            <span className="tabular-nums">
               Hiển thị {(currentPage - 1) * pageSize + 1}-
               {Math.min(currentPage * pageSize, filteredTransactions.length)} của{" "}
               {filteredTransactions.length} giao dịch
@@ -606,15 +639,6 @@ export function TransactionsView({
           setDeleteTargetId(id);
         }}
       />
-
-      {/* Modal Chỉnh Sửa Giao Dịch */}
-      {editingTx && (
-        <TransactionFormModal
-          isOpen={editingTx !== null}
-          onClose={() => setEditingTx(null)}
-          editTransaction={editingTx}
-        />
-      )}
     </div>
   );
 }

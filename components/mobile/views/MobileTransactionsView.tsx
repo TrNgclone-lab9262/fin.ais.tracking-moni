@@ -1,13 +1,21 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { Search, Plus, Sparkles, Building2 } from "lucide-react";
+import {
+  Search,
+  Plus,
+  Sparkles,
+  Building2,
+  ReceiptText,
+  ShoppingBag,
+  Wallet,
+  ArrowLeftRight,
+} from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { formatVNDMasked, formatDateVN } from "@/lib/formatters";
 import { Transaction } from "@/types/finance";
 import { MobileMonthSelector } from "@/components/mobile/MobileMonthSelector";
 import { TransactionDetailSheet } from "@/components/mobile/sheets/TransactionDetailSheet";
-import { TransactionFormModal } from "@/components/transactions/TransactionFormModal";
 import { useHaptic } from "@/src/hooks/useHaptic";
 
 interface MobileTransactionsViewProps {
@@ -24,6 +32,7 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
     isPrivacyMode,
     settings,
     deleteTransaction,
+    openEditTransactionModal,
     getCategoryById,
     getAccountById,
     getSkyOneLinkForTransaction,
@@ -34,7 +43,6 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
   const [quickFilter, setQuickFilter] = useState<QuickFilter>("ALL");
   const [search, setSearch] = useState("");
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
-  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
 
   const displayedTransactions = useMemo(() => {
     return filteredTransactions.filter((tx) => {
@@ -74,7 +82,7 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
   const todayRemaining = Math.max(0, dailyAllowance - todaySpentInfo.amount);
 
   return (
-    <div className="space-y-3 animate-in fade-in duration-200">
+    <div className="space-y-3">
       {/* 1. Header Tìm Kiếm & Lọc Nhanh */}
       <div className="flex items-center gap-2">
         <div className="flex-1 relative">
@@ -84,15 +92,16 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Tìm theo ghi chú, danh mục, ví..."
-            className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 rounded-xl text-xs font-medium text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full min-h-[40px] pl-9 pr-3 py-2 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 rounded-xl text-xs font-medium text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
         <button
+          type="button"
           onClick={() => {
             haptic.light();
             onOpenAddModal();
           }}
-          className="h-9 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-xs shrink-0 transition-all active:scale-95 cursor-pointer"
+          className="min-h-[40px] px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-xs shrink-0 transition-all active:scale-95 cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
           <span>Ghi 3s</span>
@@ -105,8 +114,9 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
       {/* 2. KHỐI LỌC 4 VIÊN */}
       <div className="grid grid-cols-4 gap-1.5 text-xs font-bold">
         <button
+          type="button"
           onClick={() => setQuickFilter("ALL")}
-          className={`py-2 px-1 rounded-xl transition-all text-center border cursor-pointer ${
+          className={`min-h-[40px] py-2 px-1 rounded-xl transition-all text-center border cursor-pointer tabular-nums truncate ${
             quickFilter === "ALL"
               ? "bg-blue-600 border-blue-600 text-white shadow-xs"
               : "bg-white dark:bg-slate-900 border-[#DCE4EE] dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -116,36 +126,39 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
         </button>
 
         <button
+          type="button"
           onClick={() => setQuickFilter("HUSBAND")}
-          className={`py-2 px-1 rounded-xl transition-all text-center border cursor-pointer truncate ${
+          className={`min-h-[40px] py-2 px-1 rounded-xl transition-all text-center border cursor-pointer tabular-nums truncate ${
             quickFilter === "HUSBAND"
               ? "bg-blue-600 border-blue-600 text-white shadow-xs"
               : "bg-white dark:bg-slate-900 border-[#DCE4EE] dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
           }`}
         >
-          👨 Chuột ({counts.husband})
+          {settings.husbandName} ({counts.husband})
         </button>
 
         <button
+          type="button"
           onClick={() => setQuickFilter("WIFE")}
-          className={`py-2 px-1 rounded-xl transition-all text-center border cursor-pointer truncate ${
+          className={`min-h-[40px] py-2 px-1 rounded-xl transition-all text-center border cursor-pointer tabular-nums truncate ${
             quickFilter === "WIFE"
               ? "bg-blue-600 border-blue-600 text-white shadow-xs"
               : "bg-white dark:bg-slate-900 border-[#DCE4EE] dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
           }`}
         >
-          👩 Mèo ({counts.wife})
+          {settings.wifeName} ({counts.wife})
         </button>
 
         <button
+          type="button"
           onClick={() => setQuickFilter("FAMILY")}
-          className={`py-2 px-1 rounded-xl transition-all text-center border cursor-pointer truncate ${
+          className={`min-h-[40px] py-2 px-1 rounded-xl transition-all text-center border cursor-pointer tabular-nums truncate ${
             quickFilter === "FAMILY"
               ? "bg-blue-600 border-blue-600 text-white shadow-xs"
               : "bg-white dark:bg-slate-900 border-[#DCE4EE] dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
           }`}
         >
-          🏠 Chung ({counts.family})
+          Chung ({counts.family})
         </button>
       </div>
 
@@ -155,21 +168,25 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
           <span className="text-[10px] text-slate-400 dark:text-slate-400 font-bold uppercase tracking-wider block">
             Tổng chi trong bộ lọc
           </span>
-          <span className="text-base font-black text-[#BE123C] dark:text-rose-400">
+          <span className="text-base font-black text-[#BE123C] dark:text-rose-400 tabular-nums">
             -{formatVNDMasked(totalExpense, isPrivacyMode)}
           </span>
         </div>
 
         <div className="text-right">
           <span className="text-[10px] text-slate-400 dark:text-slate-400 font-bold uppercase tracking-wider block">
-            Hạn mức ngày ({todaySpentInfo.isCurrentDay ? "Hôm nay" : formatDateVN(todaySpentInfo.referenceDate)})
+            Hạn mức ngày (
+            {todaySpentInfo.isCurrentDay ? "Hôm nay" : formatDateVN(todaySpentInfo.referenceDate)})
           </span>
           <span
-            className={`text-xs font-black ${
-              todaySpentInfo.amount > dailyAllowance ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"
+            className={`text-xs font-black tabular-nums ${
+              todaySpentInfo.amount > dailyAllowance
+                ? "text-rose-600 dark:text-rose-400"
+                : "text-emerald-600 dark:text-emerald-400"
             }`}
           >
-            Còn {formatVNDMasked(todayRemaining, isPrivacyMode)} / {formatVNDMasked(dailyAllowance, isPrivacyMode)}
+            Còn {formatVNDMasked(todayRemaining, isPrivacyMode)} /{" "}
+            {formatVNDMasked(dailyAllowance, isPrivacyMode)}
           </span>
         </div>
       </div>
@@ -177,8 +194,8 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
       {/* 4. DANH SÁCH BENTO CARDS HOẶC TRẠNG THÁI RỖNG */}
       {displayedTransactions.length === 0 ? (
         <div className="p-8 bg-white dark:bg-slate-900 rounded-2xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs text-center space-y-4">
-          <div className="w-16 h-16 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center text-3xl mx-auto shadow-inner">
-            🧾
+          <div className="w-16 h-16 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto shadow-inner">
+            <ReceiptText className="w-7 h-7" />
           </div>
 
           <div className="space-y-1">
@@ -191,14 +208,15 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
           </div>
 
           <button
+            type="button"
             onClick={() => {
               haptic.light();
               onOpenAddModal();
             }}
-            className="w-full max-w-xs mx-auto py-3 bg-[#2563EB] hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full max-w-xs mx-auto min-h-[44px] py-3 bg-[#2563EB] hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span>+ GHI CHÉP GIAO DỊCH (3S)</span>
+            <span>GHI CHÉP GIAO DỊCH (3S)</span>
           </button>
 
           <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-left text-xs text-emerald-800 dark:text-emerald-300 space-y-0.5">
@@ -232,12 +250,16 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${
                         tx.memberId === "HUSBAND"
                           ? "bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30"
-                          : "bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30"
+                          : tx.memberId === "WIFE"
+                          ? "bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30"
+                          : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
                       }`}
                     >
                       {tx.memberId === "HUSBAND"
-                        ? `👨 ${settings.husbandName}`
-                        : `👩 ${settings.wifeName}`}
+                        ? settings.husbandName
+                        : tx.memberId === "WIFE"
+                        ? settings.wifeName
+                        : "Quỹ chung"}
                     </span>
 
                     <span
@@ -247,11 +269,11 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
                           : "bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30"
                       }`}
                     >
-                      {tx.scope === "FAMILY" ? "🏠 Chung" : "👤 Riêng"}
+                      {tx.scope === "FAMILY" ? "Chung" : "Riêng"}
                     </span>
                   </div>
 
-                  <span className="text-[11px] text-slate-400 dark:text-slate-400 font-medium">
+                  <span className="text-[11px] text-slate-400 dark:text-slate-400 font-medium tabular-nums">
                     {formatDateVN(tx.date)}
                   </span>
                 </div>
@@ -259,7 +281,7 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm shrink-0 ${
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                         isExpense
                           ? "bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400"
                           : isTransfer
@@ -267,21 +289,33 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
                           : "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                       }`}
                     >
-                      {isExpense ? "🛒" : isTransfer ? "⇄" : "💰"}
+                      {isExpense ? (
+                        <ShoppingBag className="w-4 h-4" />
+                      ) : isTransfer ? (
+                        <ArrowLeftRight className="w-4 h-4" />
+                      ) : (
+                        <Wallet className="w-4 h-4" />
+                      )}
                     </div>
 
                     <div className="min-w-0">
                       <span className="font-bold text-xs text-slate-800 dark:text-slate-100 block truncate">
-                        {tx.note || (isExpense ? "Chi tiêu" : isTransfer ? "Chuyển tiền" : "Thu nhập")}
+                        {tx.note ||
+                          (isExpense
+                            ? "Chi tiêu"
+                            : isTransfer
+                            ? "Chuyển tiền"
+                            : "Thu nhập")}
                       </span>
                       <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium block truncate">
-                        {isTransfer ? "Chuyển khoản ví" : cat?.name || "Chi tiêu"} · {acc?.name || "Ví"}
+                        {isTransfer ? "Chuyển khoản ví" : cat?.name || "Chi tiêu"} ·{" "}
+                        {acc?.name || "Ví"}
                       </span>
                     </div>
                   </div>
 
                   <span
-                    className={`text-sm sm:text-base font-black shrink-0 ${
+                    className={`text-sm sm:text-base font-black shrink-0 tabular-nums ${
                       isExpense
                         ? "text-[#BE123C] dark:text-rose-400"
                         : isTransfer
@@ -326,18 +360,12 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
         onClose={() => setSelectedTx(null)}
         onEdit={(tx) => {
           setSelectedTx(null);
-          setEditingTx(tx);
+          openEditTransactionModal(tx);
         }}
         onDelete={(id) => {
           setSelectedTx(null);
           deleteTransaction(id);
         }}
-      />
-
-      <TransactionFormModal
-        isOpen={editingTx !== null}
-        onClose={() => setEditingTx(null)}
-        editTransaction={editingTx}
       />
     </div>
   );

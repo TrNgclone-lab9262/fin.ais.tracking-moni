@@ -1,11 +1,14 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import {
   AlertTriangle,
   Armchair,
   Box,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Columns2,
   Copy,
   Eye,
@@ -13,12 +16,16 @@ import {
   Hammer,
   Layers,
   Lock,
+  Maximize2,
+  Minimize2,
   Paintbrush,
   PanelRight,
   Pencil,
   Plus,
   Redo2,
   Search,
+  ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   Undo2,
   Unlock,
@@ -55,6 +62,9 @@ import {
 } from "@/lib/three/interiorSceneController";
 import { FullscreenToggle } from "@/components/common/FullscreenToggle";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
+import { ModalFooter } from "@/components/common/ModalFooter";
+import { TextInput, TextareaInput } from "@/components/common/inputs";
 import {
   Interior3DViewport,
   Interior3DViewportHandle,
@@ -155,12 +165,16 @@ export function StudioWorkspaceTab({
   const exitFullscreen = onExitStageFullscreen;
   const isScenarioLocked = Boolean(activeScenario.isLockedBaseline);
 
+  const prefersReducedMotion = useReducedMotion() ?? false;
   const [isCatalogOpen, setIsCatalogOpen] = useState<boolean>(false);
   const [catalogCategoryFilter, setCatalogCategoryFilter] = useState<string>("ALL");
   const [catalogSearch, setCatalogSearch] = useState<string>("");
   const [showGlbForm, setShowGlbForm] = useState<boolean>(false);
   const [paletteToast, setPaletteToast] = useState<string | null>(null);
   const [fsDrawerOpen, setFsDrawerOpen] = useState<boolean>(false);
+  const [mobileSheetSnap, setMobileSheetSnap] = useState<"PEEK" | "HALF" | "EXPANDED">("PEEK");
+  const [mobileSheetTab, setMobileSheetTab] = useState<"INSPECTOR" | "CATALOG" | "AUDIT">("INSPECTOR");
+  const sheetDragStartYRef = useRef<number | null>(null);
   const [isRenameModalOpen, setIsRenameModalOpen] = useState<boolean>(false);
   const [renameTitle, setRenameTitle] = useState<string>("");
   const [renameShort, setRenameShort] = useState<string>("");
@@ -238,17 +252,55 @@ export function StudioWorkspaceTab({
     if (mode === "ARCHITECTURE") {
       onSelectItem(null);
       if (isFullscreen) setFsDrawerOpen(true);
+      setMobileSheetTab("INSPECTOR");
+      setMobileSheetSnap((prev) => (prev === "PEEK" ? "HALF" : prev));
     } else {
       onSelectArchTarget(null);
     }
   };
 
-  // Auto-open fullscreen side drawer when user picks an item or architecture target in fullscreen
+  // Auto-open fullscreen side drawer or mobile bottom sheet when user picks an item or architecture target
   useEffect(() => {
-    if (isFullscreen && (selectedItemId || selectedArchTarget)) {
-      setFsDrawerOpen(true);
+    if (selectedItemId || selectedArchTarget) {
+      if (isFullscreen) {
+        setFsDrawerOpen(true);
+      } else {
+        setMobileSheetTab("INSPECTOR");
+        setMobileSheetSnap((prev) => (prev === "PEEK" ? "HALF" : prev));
+      }
     }
   }, [isFullscreen, selectedItemId, selectedArchTarget]);
+
+  const handleToggleMobileCatalogOrDesktop = () => {
+    if (typeof window !== "undefined" && window.innerWidth < 1280 && !isFullscreen) {
+      if (mobileSheetTab === "CATALOG" && mobileSheetSnap !== "PEEK") {
+        setMobileSheetSnap("PEEK");
+      } else {
+        setMobileSheetTab("CATALOG");
+        setMobileSheetSnap("HALF");
+      }
+      return;
+    }
+    setIsCatalogOpen((v) => !v);
+  };
+
+  const handleSheetDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    sheetDragStartYRef.current = e.clientY;
+  };
+
+  const handleSheetDragEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (sheetDragStartYRef.current === null) return;
+    const deltaY = e.clientY - sheetDragStartYRef.current;
+    sheetDragStartYRef.current = null;
+    if (Math.abs(deltaY) < 28) return;
+    if (deltaY < 0) {
+      // Swiped up -> expand
+      setMobileSheetSnap((prev) => (prev === "PEEK" ? "HALF" : "EXPANDED"));
+    } else {
+      // Swiped down -> collapse
+      setMobileSheetSnap((prev) => (prev === "EXPANDED" ? "HALF" : "PEEK"));
+    }
+  };
 
   // Desktop CAD Keyboard Shortcuts
   useEffect(() => {
@@ -396,6 +448,8 @@ export function StudioWorkspaceTab({
     onChangeInteractionMode("FURNITURE");
     onSelectItem(created.id);
     setIsCatalogOpen(false);
+    setMobileSheetTab("INSPECTOR");
+    setMobileSheetSnap((prev) => (prev === "EXPANDED" ? "HALF" : prev));
   };
 
   const handleGlbFilePicked = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -457,6 +511,8 @@ export function StudioWorkspaceTab({
       setGlbName("");
       setShowGlbForm(false);
       setIsCatalogOpen(false);
+      setMobileSheetTab("INSPECTOR");
+      setMobileSheetSnap("HALF");
       if (saved.cloudSynced === false && saved.cloudError) {
         setGlbCloudWarning(
           `File 3D "${created.name}" đã lưu cục bộ trên máy này nhưng chưa đồng bộ Cloud: ${saved.cloudError}`
@@ -573,8 +629,325 @@ export function StudioWorkspaceTab({
     return null;
   };
 
+  const renderCatalogBody = (gridClassName: string, listMaxHeightClass: string) => (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="text-sm font-black text-slate-900 dark:text-white">
+            Thư viện {INTERIOR_CATALOG.length} món Nội thất 3D &amp; .GLB
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Chọn món chuẩn căn A2 (51m²) hoặc nạp file 3D `.glb / .gltf` cá nhân
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowGlbForm((v) => !v)}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap cursor-pointer min-h-[36px] ${
+            showGlbForm
+              ? "bg-indigo-600 border-indigo-600 text-white"
+              : "bg-indigo-50 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-800 text-indigo-800 dark:text-indigo-200 hover:bg-indigo-100"
+          }`}
+        >
+          <Upload className="w-3.5 h-3.5" />
+          <span>{showGlbForm ? "Xem thư viện có sẵn" : "Nạp mẫu 3D (.GLB)"}</span>
+        </button>
+      </div>
+
+      {showGlbForm ? (
+        <form
+          onSubmit={handleImportCustomGlb}
+          className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+              Nạp mô hình 3D cá nhân (.GLB / .GLTF · tối đa 15 MB)
+            </p>
+            <span className="text-[11px] font-semibold text-slate-500">
+              Chuẩn hóa W×D×H cm
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                Chọn file mô hình (.glb / .gltf)
+              </label>
+              <input
+                type="file"
+                accept=".glb,.gltf"
+                onChange={handleGlbFilePicked}
+                className="w-full text-xs file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-teal-600 file:text-white hover:file:bg-teal-700 cursor-pointer"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                Tên hiển thị trong BOQ
+              </label>
+              <input
+                type="text"
+                value={glbName}
+                onChange={(e) => setGlbName(e.target.value)}
+                placeholder="VD: Ghế thư giãn Lounge nhập khẩu"
+                className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <label className="space-y-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+              <span>Rộng W (cm)</span>
+              <input
+                type="number"
+                min={10}
+                max={300}
+                value={glbW}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setGlbW(Number.isFinite(v) ? v : 100);
+                }}
+                className="w-full min-h-[38px] px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums"
+              />
+            </label>
+            <label className="space-y-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+              <span>Sâu D (cm)</span>
+              <input
+                type="number"
+                min={4}
+                max={250}
+                value={glbD}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setGlbD(Number.isFinite(v) ? v : 60);
+                }}
+                className="w-full min-h-[38px] px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums"
+              />
+            </label>
+            <label className="space-y-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+              <span>Cao H (cm)</span>
+              <input
+                type="number"
+                min={4}
+                max={280}
+                value={glbH}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setGlbH(Number.isFinite(v) ? v : 80);
+                }}
+                className="w-full min-h-[38px] px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums"
+              />
+            </label>
+            <label className="space-y-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+              <span>Kiểu neo</span>
+              <select
+                value={glbMount}
+                onChange={(e) => setGlbMount(e.target.value as InteriorMountType)}
+                className="w-full min-h-[38px] px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+              >
+                <option value="FLOOR">Đặt sàn</option>
+                <option value="WALL">Gắn tường</option>
+                <option value="SURFACE">Đặt mặt bàn</option>
+              </select>
+            </label>
+            <label className="space-y-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+              <span>Đơn giá (VNĐ)</span>
+              <input
+                type="number"
+                min={0}
+                step={100_000}
+                value={glbPrice}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setGlbPrice(Number.isFinite(v) ? Math.max(0, v) : 0);
+                }}
+                className="w-full min-h-[38px] px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums"
+              />
+            </label>
+          </div>
+
+          {glbError && (
+            <p className="text-xs font-bold text-rose-600 dark:text-rose-400">{glbError}</p>
+          )}
+
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowGlbForm(false)}
+              className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={glbBusy || !glbFile}
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>{glbBusy ? "Đang nạp 3D..." : "Đặt mô hình vào 3D & BOQ"}</span>
+            </button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {catalogCategories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCatalogCategoryFilter(cat)}
+                  className={`min-h-[34px] px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap cursor-pointer ${
+                    catalogCategoryFilter === cat
+                      ? "bg-teal-600 text-white"
+                      : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  {cat === "ALL" ? `Tất cả (${INTERIOR_CATALOG.length})` : cat}
+                </button>
+              ))}
+            </div>
+            <div className="relative min-w-[200px] flex-1 sm:flex-initial">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={catalogSearch}
+                onChange={(e) => setCatalogSearch(e.target.value)}
+                placeholder="Tìm bàn nâng hạ, tủ kính, đèn..."
+                className="w-full min-h-[36px] pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100"
+              />
+            </div>
+          </div>
+
+          <div className={`grid ${gridClassName} gap-2.5 ${listMaxHeightClass} overflow-y-auto pr-1`}>
+            {filteredCatalog.map((tpl) => (
+              <button
+                key={tpl.catalogKey}
+                type="button"
+                onClick={() => handleAddFromCatalog(tpl)}
+                className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-teal-500 bg-slate-50/60 dark:bg-slate-800/50 text-left transition-colors cursor-pointer flex flex-col justify-between gap-1.5"
+              >
+                <div>
+                  <p className="text-xs font-extrabold text-slate-900 dark:text-white">
+                    {tpl.name}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                    {tpl.defaultDimensionsCm.width}×{tpl.defaultDimensionsCm.depth}×
+                    {tpl.defaultDimensionsCm.height} cm · {tpl.categoryLabel}
+                    {tpl.defaultMountType === "WALL"
+                      ? " · Gắn tường"
+                      : tpl.defaultMountType === "SURFACE"
+                        ? " · Đặt mặt bàn"
+                        : ""}
+                  </p>
+                </div>
+                <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
+                  <span className="font-bold text-teal-700 dark:text-teal-300 tabular-nums">
+                    {tpl.unitPriceVnd === 0
+                      ? "CĐT bàn giao (0 đ)"
+                      : `${formatShortVNDMasked(tpl.unitPriceVnd, isPrivacyMode)}${tpl.pricingRule === "PER_LINEAR_METER" ? "/md" : ""}`}
+                  </span>
+                  <span className="text-teal-600 dark:text-teal-400 font-bold">
+                    + Đặt vào 3D
+                  </span>
+                </div>
+              </button>
+            ))}
+            {filteredCatalog.length === 0 && (
+              <p className="col-span-full py-6 text-center text-xs text-slate-500">
+                Không tìm thấy món nội thất phù hợp với từ khóa &ldquo;{catalogSearch}&rdquo;.
+              </p>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+
+  const renderAuditAndWarningsBody = () => (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+            Kiểm định Công thái học &amp; Kiến trúc (6 quy chuẩn)
+          </h3>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+            Độ phủ nội thất {architecturalAudit.footprintCoveragePct}% / 51.0 m² · Chạm mục để xoay camera
+          </p>
+        </div>
+        {architecturalAudit.dangerCount === 0 && architecturalAudit.warningCount === 0 ? (
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+            <CheckCircle2 className="w-3.5 h-3.5" /> Đạt {architecturalAudit.passCount}/{architecturalAudit.totalChecks} chuẩn
+          </span>
+        ) : architecturalAudit.dangerCount > 0 ? (
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 dark:text-rose-400 tabular-nums">
+            <AlertTriangle className="w-3.5 h-3.5" /> {architecturalAudit.passCount}/{architecturalAudit.totalChecks} đạt · {architecturalAudit.dangerCount} cần sửa
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+            <AlertTriangle className="w-3.5 h-3.5" /> {architecturalAudit.passCount}/{architecturalAudit.totalChecks} đạt · {architecturalAudit.warningCount} lưu ý
+          </span>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+        {architecturalAudit.checks.map((chk) => {
+          const statusTone =
+            chk.status === "PASS"
+              ? "border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300"
+              : chk.status === "WARNING"
+                ? "border-amber-200 dark:border-amber-900/70 bg-amber-50/60 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200"
+                : "border-rose-300 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30 text-rose-900 dark:text-rose-200";
+          return (
+            <button
+              key={chk.id}
+              type="button"
+              onClick={() => handleFocusAuditCheck(chk.itemId, chk.cameraPreset)}
+              title={chk.detail}
+              className={`text-left px-2.5 py-2 rounded-lg border transition-colors hover:brightness-95 cursor-pointer ${statusTone}`}
+            >
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-bold truncate">{chk.title}</span>
+                <span className="font-black tabular-nums whitespace-nowrap">
+                  {chk.measuredLabel}
+                </span>
+              </div>
+              <p className="text-[10px] opacity-80 mt-0.5 truncate">
+                Chuẩn: {chk.targetLabel} · {chk.status === "PASS" ? "Đạt" : chk.status === "WARNING" ? "Lưu ý" : "Cần sửa"}
+              </p>
+            </button>
+          );
+        })}
+      </div>
+
+      {warnings.length > 0 && (
+        <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 max-h-28 overflow-y-auto">
+          {warnings.map((w) => {
+            const isDanger = w.severity === "DANGER";
+            return (
+              <button
+                key={w.id}
+                type="button"
+                onClick={() => {
+                  onChangeInteractionMode("FURNITURE");
+                  onSelectItem(w.itemId);
+                }}
+                className={`w-full text-left text-[11px] px-2.5 py-1.5 rounded-lg border cursor-pointer transition-colors ${
+                  isDanger
+                    ? "bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200 font-semibold"
+                    : "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900 text-amber-900 dark:text-amber-200"
+                }`}
+              >
+                {w.message}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-20 xl:pb-0">
       {/* Studio Control Strip */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -770,7 +1143,7 @@ export function StudioWorkspaceTab({
             <button
               type="button"
               disabled={isScenarioLocked}
-              onClick={() => setIsCatalogOpen((v) => !v)}
+              onClick={handleToggleMobileCatalogOrDesktop}
               title={isScenarioLocked ? "Mở khóa hoặc Nhân bản PA để thêm đồ mới" : "Mở thư viện nội thất & nạp file .GLB"}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold bg-teal-600 hover:bg-teal-700 disabled:opacity-45 text-white whitespace-nowrap transition-colors cursor-pointer"
             >
@@ -887,248 +1260,20 @@ export function StudioWorkspaceTab({
         )}
       </div>
 
-      {/* Collapsible 46-Item + Custom GLB Catalog Drawer */}
+      {/* Desktop Inline Collapsible 46-Item + Custom GLB Catalog Drawer (xl+) */}
       {isCatalogOpen && !isScenarioLocked && (
-        <div className="bg-white dark:bg-slate-900 border border-teal-300 dark:border-teal-800 rounded-xl p-4 space-y-3 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                Thư viện {INTERIOR_CATALOG.length} món Nội thất 3D mượt & Cổng nạp .GLB
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Chọn món chuẩn kích thước căn A2 (51m²) hoặc nạp file 3D `.glb / .gltf` cá nhân
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setShowGlbForm((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap cursor-pointer ${
-                  showGlbForm
-                    ? "bg-indigo-600 border-indigo-600 text-white"
-                    : "bg-indigo-50 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-800 text-indigo-800 dark:text-indigo-200 hover:bg-indigo-100"
-                }`}
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span>{showGlbForm ? "Xem thư viện có sẵn" : "Nạp mẫu 3D (.GLB)"}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsCatalogOpen(false)}
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                aria-label="Đóng thư viện nội thất"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+        <div className="hidden xl:block bg-white dark:bg-slate-900 border border-teal-300 dark:border-teal-800 rounded-xl p-4 shadow-sm relative">
+          <button
+            type="button"
+            onClick={() => setIsCatalogOpen(false)}
+            className="absolute top-3.5 right-3.5 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            aria-label="Đóng thư viện nội thất"
+          >
+            <X className="w-4 h-4" />
+          </button>
+          <div className="pr-8">
+            {renderCatalogBody("grid-cols-1 sm:grid-cols-2 lg:grid-cols-3", "max-h-80")}
           </div>
-
-          {showGlbForm ? (
-            <form
-              onSubmit={handleImportCustomGlb}
-              className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                  Nạp mô hình 3D cá nhân (.GLB / .GLTF · tối đa 15 MB · lưu cục bộ trên máy)
-                </p>
-                <span className="text-[11px] font-semibold text-slate-500">
-                  Tự chuẩn hóa kích thước theo W×D×H cm
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                    Chọn file mô hình (.glb / .gltf)
-                  </label>
-                  <input
-                    type="file"
-                    accept=".glb,.gltf"
-                    onChange={handleGlbFilePicked}
-                    className="w-full text-xs file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-teal-600 file:text-white hover:file:bg-teal-700 cursor-pointer"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                    Tên hiển thị trong BOQ
-                  </label>
-                  <input
-                    type="text"
-                    value={glbName}
-                    onChange={(e) => setGlbName(e.target.value)}
-                    placeholder="VD: Ghế thư giãn Lounge nhập khẩu"
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                <label className="space-y-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                  <span>Rộng W (cm)</span>
-                  <input
-                    type="number"
-                    min={10}
-                    max={300}
-                    value={glbW}
-                    onChange={(e) => {
-                      const v = Number(e.target.value);
-                      setGlbW(Number.isFinite(v) ? v : 100);
-                    }}
-                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums"
-                  />
-                </label>
-                <label className="space-y-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                  <span>Sâu D (cm)</span>
-                  <input
-                    type="number"
-                    min={4}
-                    max={250}
-                    value={glbD}
-                    onChange={(e) => {
-                      const v = Number(e.target.value);
-                      setGlbD(Number.isFinite(v) ? v : 60);
-                    }}
-                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums"
-                  />
-                </label>
-                <label className="space-y-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                  <span>Cao H (cm)</span>
-                  <input
-                    type="number"
-                    min={4}
-                    max={280}
-                    value={glbH}
-                    onChange={(e) => {
-                      const v = Number(e.target.value);
-                      setGlbH(Number.isFinite(v) ? v : 80);
-                    }}
-                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums"
-                  />
-                </label>
-                <label className="space-y-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                  <span>Kiểu neo</span>
-                  <select
-                    value={glbMount}
-                    onChange={(e) => setGlbMount(e.target.value as InteriorMountType)}
-                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
-                  >
-                    <option value="FLOOR">Đặt sàn</option>
-                    <option value="WALL">Gắn tường</option>
-                    <option value="SURFACE">Đặt mặt bàn</option>
-                  </select>
-                </label>
-                <label className="space-y-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                  <span>Đơn giá (VNĐ)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    step={100_000}
-                    value={glbPrice}
-                    onChange={(e) => {
-                      const v = Number(e.target.value);
-                      setGlbPrice(Number.isFinite(v) ? Math.max(0, v) : 0);
-                    }}
-                    className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums"
-                  />
-                </label>
-              </div>
-
-              {glbError && (
-                <p className="text-xs font-bold text-rose-600 dark:text-rose-400">{glbError}</p>
-              )}
-
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowGlbForm(false)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={glbBusy || !glbFile}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>{glbBusy ? "Đang nạp 3D..." : "Đặt mô hình vào 3D & BOQ"}</span>
-                </button>
-              </div>
-            </form>
-          ) : (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-1.5">
-                  {catalogCategories.map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setCatalogCategoryFilter(cat)}
-                      className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap cursor-pointer ${
-                        catalogCategoryFilter === cat
-                          ? "bg-teal-600 text-white"
-                          : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
-                      }`}
-                    >
-                      {cat === "ALL" ? `Tất cả (${INTERIOR_CATALOG.length})` : cat}
-                    </button>
-                  ))}
-                </div>
-                <div className="relative min-w-[200px] flex-1 sm:flex-initial">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={catalogSearch}
-                    onChange={(e) => setCatalogSearch(e.target.value)}
-                    placeholder="Tìm bàn nâng hạ, tủ kính, đèn..."
-                    className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-80 overflow-y-auto pr-1">
-                {filteredCatalog.map((tpl) => (
-                  <button
-                    key={tpl.catalogKey}
-                    type="button"
-                    onClick={() => handleAddFromCatalog(tpl)}
-                    className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-teal-500 bg-slate-50/60 dark:bg-slate-800/50 text-left transition-colors cursor-pointer flex flex-col justify-between gap-1.5"
-                  >
-                    <div>
-                      <p className="text-xs font-extrabold text-slate-900 dark:text-white">
-                        {tpl.name}
-                      </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                        {tpl.defaultDimensionsCm.width}×{tpl.defaultDimensionsCm.depth}×
-                        {tpl.defaultDimensionsCm.height} cm · {tpl.categoryLabel}
-                        {tpl.defaultMountType === "WALL"
-                          ? " · Gắn tường"
-                          : tpl.defaultMountType === "SURFACE"
-                            ? " · Đặt mặt bàn"
-                            : ""}
-                      </p>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
-                      <span className="font-bold text-teal-700 dark:text-teal-300 tabular-nums">
-                        {tpl.unitPriceVnd === 0
-                          ? "CĐT bàn giao (0 đ)"
-                          : `${formatShortVNDMasked(tpl.unitPriceVnd, isPrivacyMode)}${tpl.pricingRule === "PER_LINEAR_METER" ? "/md" : ""}`}
-                      </span>
-                      <span className="text-teal-600 dark:text-teal-400 font-bold">
-                        + Đặt vào 3D
-                      </span>
-                    </div>
-                  </button>
-                ))}
-                {filteredCatalog.length === 0 && (
-                  <p className="col-span-full py-6 text-center text-xs text-slate-500">
-                    Không tìm thấy món nội thất phù hợp với từ khóa &ldquo;{catalogSearch}&rdquo;.
-                  </p>
-                )}
-              </div>
-            </>
-          )}
         </div>
       )}
 
@@ -1296,7 +1441,7 @@ export function StudioWorkspaceTab({
                 isFullscreen={isFullscreen}
                 onToggleFullscreen={toggleFullscreen}
                 onFallbackTo2D={() => onChangeViewportMode("2D")}
-                className={isFullscreen ? "h-full" : "h-[480px] sm:h-[580px]"}
+                className={isFullscreen ? "h-full" : "h-[58dvh] min-h-[380px] sm:h-[580px]"}
               />
             )}
 
@@ -1393,11 +1538,188 @@ export function StudioWorkspaceTab({
           )}
         </div>
 
-        {/* Standard Side Inspector (Non-Fullscreen) */}
-        {!isFullscreen && renderInspectorPanel("xl:col-span-4")}
+        {/* Desktop Side Inspector (xl+ Non-Fullscreen) */}
+        {!isFullscreen && renderInspectorPanel("hidden xl:block xl:col-span-4")}
       </div>
 
-      {/* Scenario Description & Ergonomic Clearances */}
+      {/* Mobile & Tablet (<1280px) Collapsible 3-Snap Bottom Sheet */}
+      {!isFullscreen && (
+        <motion.section
+          aria-label="Ngăn kéo điều khiển Studio di động"
+          initial={false}
+          animate={{
+            height:
+              mobileSheetSnap === "EXPANDED"
+                ? "74dvh"
+                : mobileSheetSnap === "HALF"
+                  ? "44dvh"
+                  : "auto",
+          }}
+          transition={{
+            duration: prefersReducedMotion ? 0 : 0.22,
+            ease: [0.16, 1, 0.3, 1],
+          }}
+          className="xl:hidden fixed inset-x-0 bottom-[calc(3.55rem+env(safe-area-inset-bottom,0px))] md:bottom-0 z-[39] bg-white/98 dark:bg-slate-900/98 backdrop-blur-md border-t border-slate-200 dark:border-slate-700 rounded-t-2xl shadow-[0_-10px_35px_rgba(15,23,42,0.18)] flex flex-col overflow-hidden"
+        >
+          {/* Sheet Grab Handle & Header */}
+          <div
+            onPointerDown={handleSheetDragStart}
+            onPointerUp={handleSheetDragEnd}
+            className="shrink-0 px-3.5 pt-2 pb-2 border-b border-slate-100 dark:border-slate-800 space-y-2 select-none touch-none"
+          >
+            <button
+              type="button"
+              onClick={() =>
+                setMobileSheetSnap((prev) => (prev === "PEEK" ? "HALF" : "PEEK"))
+              }
+              aria-label={mobileSheetSnap === "PEEK" ? "Mở ngăn kéo Studio" : "Thu gọn ngăn kéo Studio"}
+              className="w-full flex justify-center py-0.5 cursor-pointer"
+            >
+              <span className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600" />
+            </button>
+
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                  {interactionMode === "ARCHITECTURE"
+                    ? "Tùy biến Tường & Cửa A2"
+                    : selectedItem
+                      ? selectedItem.name
+                      : `Studio ${activeScenario.shortLabel}`}
+                </p>
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                  {selectedItem
+                    ? `${selectedItem.dimensionsCm.width}×${selectedItem.dimensionsCm.depth}×${selectedItem.dimensionsCm.height} cm · Xoay ${selectedItem.rotationDeg}°`
+                    : `${activeScenario.items.length} vật thể · BOQ ${formatShortVNDMasked(activeBoq.grandTotalWithContingency, isPrivacyMode)}`}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMobileSheetSnap((prev) => (prev === "EXPANDED" ? "HALF" : "EXPANDED"))
+                  }
+                  aria-label={mobileSheetSnap === "EXPANDED" ? "Thu vừa ngăn kéo" : "Mở rộng ngăn kéo"}
+                  className="min-w-[36px] min-h-[36px] rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer"
+                >
+                  {mobileSheetSnap === "EXPANDED" ? (
+                    <Minimize2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <Maximize2 className="w-3.5 h-3.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMobileSheetSnap((prev) => (prev === "PEEK" ? "HALF" : "PEEK"))
+                  }
+                  aria-label={mobileSheetSnap === "PEEK" ? "Mở bảng điều khiển" : "Thu gọn xuống đáy"}
+                  className="min-w-[36px] min-h-[36px] rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer"
+                >
+                  {mobileSheetSnap === "PEEK" ? (
+                    <ChevronUp className="w-4 h-4" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Compact Sheet Mode Switcher */}
+            <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200/80 dark:border-slate-700">
+              {(
+                [
+                  { id: "INSPECTOR", label: "Thuộc tính", icon: SlidersHorizontal },
+                  { id: "CATALOG", label: "Thư viện 3D", icon: Plus },
+                  {
+                    id: "AUDIT",
+                    label: `Chuẩn (${architecturalAudit.passCount}/${architecturalAudit.totalChecks})`,
+                    icon: ShieldCheck,
+                  },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = mobileSheetTab === tab.id && mobileSheetSnap !== "PEEK";
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      if (tab.id === mobileSheetTab && mobileSheetSnap !== "PEEK") {
+                        setMobileSheetSnap("PEEK");
+                      } else {
+                        setMobileSheetTab(tab.id);
+                        setMobileSheetSnap((prev) => (prev === "PEEK" ? "HALF" : prev));
+                      }
+                    }}
+                    className={`min-h-[36px] px-2 py-1 rounded-md text-[11px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
+                      active
+                        ? "bg-white dark:bg-slate-700 text-teal-700 dark:text-teal-300 shadow-xs"
+                        : "text-slate-600 dark:text-slate-300"
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Scrollable Body (Hidden when PEEK) */}
+          {mobileSheetSnap !== "PEEK" && (
+            <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3">
+              {mobileSheetTab === "INSPECTOR" &&
+                (hasSideInspector ? (
+                  renderInspectorPanel("w-full border-0 p-0")
+                ) : (
+                  <div className="py-6 text-center space-y-2.5">
+                    <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      Chạm vào món đồ trong 3D/2D để chỉnh sửa vị trí, xoay hoặc vật liệu
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Hoặc chuyển sang tab Thư viện 3D để đặt thêm nội thất vào mặt bằng.
+                    </p>
+                    <div className="flex items-center justify-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={isScenarioLocked}
+                        onClick={() => setMobileSheetTab("CATALOG")}
+                        className="min-h-[40px] px-3.5 py-2 rounded-lg bg-teal-600 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Mở thư viện 3D</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleChangeInteractionMode("ARCHITECTURE")}
+                        className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Hammer className="w-3.5 h-3.5" />
+                        <span>Tường &amp; Cửa</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
+              {mobileSheetTab === "CATALOG" &&
+                (isScenarioLocked ? (
+                  <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-2">
+                    <p className="font-bold">Phương án đã chốt thi công (Baseline).</p>
+                    <p>Hãy mở khóa hoặc Nhân bản PA để thêm mới hoặc chỉnh sửa đồ nội thất.</p>
+                  </div>
+                ) : (
+                  renderCatalogBody("grid-cols-1 sm:grid-cols-2", "max-h-none")
+                ))}
+
+              {mobileSheetTab === "AUDIT" && renderAuditAndWarningsBody()}
+            </div>
+          )}
+        </motion.section>
+      )}
+
+      {/* Scenario Description & Ergonomic Clearances (Desktop xl+ displays inline; mobile keeps Scenario brief & accesses Audit in sheet) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2">
           <div className="flex items-center justify-between">
@@ -1411,7 +1733,7 @@ export function StudioWorkspaceTab({
           <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
             {activeScenario.description}
           </p>
-          <p className="text-[11px] text-slate-400 dark:text-slate-500 pt-1 border-t border-slate-100 dark:border-slate-800">
+          <p className="hidden xl:block text-[11px] text-slate-400 dark:text-slate-500 pt-1 border-t border-slate-100 dark:border-slate-800">
             Phím tắt CAD: <strong className="text-slate-600 dark:text-slate-300">R</strong> xoay 90° ·{" "}
             <strong className="text-slate-600 dark:text-slate-300">Mũi tên</strong> dịch 5 cm ·{" "}
             <strong className="text-slate-600 dark:text-slate-300">Ctrl+Z / Ctrl+Y</strong> hoàn tác ·{" "}
@@ -1419,164 +1741,61 @@ export function StudioWorkspaceTab({
           </p>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                Kiểm định Công thái học & Kiến trúc (6 quy chuẩn mm / %)
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                Độ phủ nội thất {architecturalAudit.footprintCoveragePct}% / 51.0 m² · Chạm từng mục để xoay camera 3D kiểm tra
-              </p>
-            </div>
-            {architecturalAudit.dangerCount === 0 && architecturalAudit.warningCount === 0 ? (
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Đạt {architecturalAudit.passCount}/{architecturalAudit.totalChecks} chuẩn
-              </span>
-            ) : architecturalAudit.dangerCount > 0 ? (
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 dark:text-rose-400 tabular-nums">
-                <AlertTriangle className="w-3.5 h-3.5" /> {architecturalAudit.passCount}/{architecturalAudit.totalChecks} đạt · {architecturalAudit.dangerCount} cần sửa
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-400 tabular-nums">
-                <AlertTriangle className="w-3.5 h-3.5" /> {architecturalAudit.passCount}/{architecturalAudit.totalChecks} đạt · {architecturalAudit.warningCount} lưu ý
-              </span>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-            {architecturalAudit.checks.map((chk) => {
-              const statusTone =
-                chk.status === "PASS"
-                  ? "border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300"
-                  : chk.status === "WARNING"
-                    ? "border-amber-200 dark:border-amber-900/70 bg-amber-50/60 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200"
-                    : "border-rose-300 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30 text-rose-900 dark:text-rose-200";
-              return (
-                <button
-                  key={chk.id}
-                  type="button"
-                  onClick={() => handleFocusAuditCheck(chk.itemId, chk.cameraPreset)}
-                  title={chk.detail}
-                  className={`text-left px-2.5 py-2 rounded-lg border transition-colors hover:brightness-95 cursor-pointer ${statusTone}`}
-                >
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-bold truncate">{chk.title}</span>
-                    <span className="font-black tabular-nums whitespace-nowrap">
-                      {chk.measuredLabel}
-                    </span>
-                  </div>
-                  <p className="text-[10px] opacity-80 mt-0.5 truncate">
-                    Chuẩn: {chk.targetLabel} · {chk.status === "PASS" ? "Đạt" : chk.status === "WARNING" ? "Lưu ý" : "Cần sửa"}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-
-          {warnings.length > 0 && (
-            <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 max-h-24 overflow-y-auto">
-              {warnings.map((w) => {
-                const isDanger = w.severity === "DANGER";
-                return (
-                  <button
-                    key={w.id}
-                    type="button"
-                    onClick={() => {
-                      onChangeInteractionMode("FURNITURE");
-                      onSelectItem(w.itemId);
-                    }}
-                    className={`w-full text-left text-[11px] px-2.5 py-1.5 rounded-lg border cursor-pointer transition-colors ${
-                      isDanger
-                        ? "bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200 font-semibold"
-                        : "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900 text-amber-900 dark:text-amber-200"
-                    }`}
-                  >
-                    {w.message}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+        <div className="hidden xl:block bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+          {renderAuditAndWarningsBody()}
         </div>
       </div>
       {/* Modal: Rename Scenario */}
-      {isRenameModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSaveRenameScenario}
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3.5 shadow-xl"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                Đổi tên &amp; mô tả Phương án thiết kế
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsRenameModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                aria-label="Đóng hộp thoại đổi tên"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                Nhãn ngắn trên thanh công cụ
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={40}
-                value={renameShort}
-                onChange={(e) => setRenameShort(e.target.value)}
-                placeholder="VD: PA-C · Tối ưu 120tr"
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                Tên đầy đủ (hiển thị trên Hồ sơ PDF)
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={120}
-                value={renameTitle}
-                onChange={(e) => setRenameTitle(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                Ghi chú định hướng phương án
-              </label>
-              <textarea
-                rows={3}
-                maxLength={400}
-                value={renameDesc}
-                onChange={(e) => setRenameDesc(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setIsRenameModalOpen(false)}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-extrabold cursor-pointer"
-              >
-                Lưu thay đổi
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <MotionDialog
+        isOpen={isRenameModalOpen}
+        onClose={() => setIsRenameModalOpen(false)}
+        zIndexClass="z-[55]"
+        ariaLabelledBy="studio-rename-scenario-title"
+        panelClassName="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl"
+      >
+        <form onSubmit={handleSaveRenameScenario} className="space-y-3.5">
+          <div className="flex items-center justify-between">
+            <h3 id="studio-rename-scenario-title" className="text-sm font-black text-slate-900 dark:text-white">
+              Đổi tên &amp; mô tả Phương án thiết kế
+            </h3>
+            <button
+              type="button"
+              onClick={() => setIsRenameModalOpen(false)}
+              className="min-w-[36px] min-h-[36px] p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+              aria-label="Đóng hộp thoại đổi tên"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <TextInput
+            label="Nhãn ngắn trên thanh công cụ"
+            required
+            maxLength={40}
+            value={renameShort}
+            onChange={setRenameShort}
+            placeholder="VD: PA-C · Tối ưu 120tr"
+          />
+          <TextInput
+            label="Tên đầy đủ (hiển thị trên Hồ sơ PDF)"
+            required
+            maxLength={120}
+            value={renameTitle}
+            onChange={setRenameTitle}
+          />
+          <TextareaInput
+            label="Ghi chú định hướng phương án"
+            rows={3}
+            maxLength={400}
+            value={renameDesc}
+            onChange={setRenameDesc}
+          />
+          <ModalFooter
+            onCancel={() => setIsRenameModalOpen(false)}
+            confirmLabel="Lưu thay đổi"
+            tone="teal"
+          />
+        </form>
+      </MotionDialog>
 
       <ConfirmDialog
         isOpen={confirmDeleteScenarioOpen}

@@ -21,6 +21,7 @@ import { useFinance } from "@/context/FinanceContext";
 import { useActiveTasks } from "@/context/ActiveTaskContext";
 import { MergeDiffPreview, StoredAppStateV3 } from "@/lib/storage";
 import { StepUpAuthModal } from "@/components/auth/StepUpAuthModal";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
 
 interface ExportImportModalProps {
   isOpen: boolean;
@@ -80,8 +81,6 @@ export function ExportImportModal({
       }
     };
   }, []);
-
-  if (!isOpen) return null;
 
   const resetImportState = () => {
     setImportStatus({ type: "idle" });
@@ -215,11 +214,14 @@ export function ExportImportModal({
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-safe pb-safe bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-        <div
-          className="w-full max-w-lg max-h-[90dvh] bg-white dark:bg-slate-900 rounded-xl shadow-2xl overflow-hidden border border-[#DCE4EE] dark:border-slate-800 flex flex-col"
-          onClick={(e) => e.stopPropagation()}
-        >
+      <MotionDialog
+        isOpen={isOpen}
+        onClose={onClose}
+        ariaLabel="Sao lưu và Đồng bộ 2 máy"
+        zIndexClass="z-[55]"
+        backdropClassName="bg-black/60 backdrop-blur-xs"
+        panelClassName="w-full max-w-lg max-h-[90dvh] bg-white dark:bg-slate-900 rounded-xl shadow-2xl overflow-hidden border border-[#DCE4EE] dark:border-slate-800 flex flex-col"
+      >
           {/* Header */}
           <div className="px-5 sm:px-6 py-4 border-b border-[#E9EEF5] dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/50 shrink-0">
             <div className="flex items-center gap-2">
@@ -606,8 +608,7 @@ export function ExportImportModal({
               </button>
             </div>
           </div>
-        </div>
-      </div>
+      </MotionDialog>
 
       <StepUpAuthModal
         isOpen={isReplaceStepUpOpen}

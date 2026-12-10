@@ -12,6 +12,7 @@ import { SkyOneScheduleTab } from "@/components/skyone/tabs/SkyOneScheduleTab";
 import { SkyOnePrepaymentTab } from "@/components/skyone/tabs/SkyOnePrepaymentTab";
 import { SkyOneContractTab } from "@/components/skyone/tabs/SkyOneContractTab";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
 import { useFinance } from "@/context/FinanceContext";
 import { useActiveTasks } from "@/context/ActiveTaskContext";
 import { useResponsive } from "@/src/hooks/useResponsive";
@@ -317,7 +318,7 @@ export function SkyOneLoanView() {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-6">
       {/* Toast Feedback */}
       {statusFeedback && (
         <div
@@ -401,15 +402,16 @@ export function SkyOneLoanView() {
       )}
 
       {/* SHARED PAYMENT / PREPAYMENT CONFIRMATION MODAL */}
-      {pendingConfirm && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
-          onClick={() => setPendingConfirm(null)}
-        >
-          <div
-            className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-700 shadow-2xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <MotionDialog
+        isOpen={pendingConfirm !== null}
+        onClose={() => setPendingConfirm(null)}
+        zIndexClass="z-[55]"
+        backdropClassName="bg-black/60 backdrop-blur-xs"
+        panelClassName="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-700 shadow-2xl overflow-hidden max-h-[90dvh] overflow-y-auto"
+        ariaLabel={pendingConfirm?.title || "Xác nhận thanh toán"}
+      >
+        {pendingConfirm && (
+          <>
             <div className="px-5 py-4 border-b border-[#E9EEF5] dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60">
               <h3 className="text-base font-extrabold text-[#0F172A] dark:text-slate-100">
                 {pendingConfirm.title}
@@ -550,9 +552,9 @@ export function SkyOneLoanView() {
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionDialog>
 
       {/* CENTRALIZED CONTRACT RESET CONFIRMATION MODAL */}
       <ConfirmDialog

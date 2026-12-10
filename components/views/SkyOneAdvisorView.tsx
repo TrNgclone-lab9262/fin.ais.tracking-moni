@@ -226,7 +226,7 @@ export function SkyOneAdvisorView({
   }, [schedule.rows, nextTranchePeriod]);
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-6">
       {/* 1. HEADER & REAL BIDV ACCOUNT DIAGNOSTIC STRIP */}
       <section className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 p-5 sm:p-6 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">

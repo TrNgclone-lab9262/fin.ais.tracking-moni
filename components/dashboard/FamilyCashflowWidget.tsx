@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Users, Heart, Calendar as CalendarIcon, Scale, CheckCircle2 } from "lucide-react";
+import { Users, Heart, Calendar as CalendarIcon, Scale, CheckCircle2, Lightbulb } from "lucide-react";
+import { MemberBadge } from "@/components/common/MemberBadge";
 import { useFinance } from "@/context/FinanceContext";
 import { formatVNDMasked, getMonthDisplayLabel } from "@/lib/formatters";
 import { calculateHeatmapDays } from "@/lib/financeEngine";
@@ -103,9 +104,15 @@ export function FamilyCashflowWidget() {
 
           <div className="flex justify-between items-center text-xs pt-1">
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
+              <span className="w-2.5 h-2.5 rounded-full bg-blue-600 shrink-0" />
               <div>
-                <span className="font-bold text-slate-800 dark:text-slate-100">👨 {settings.husbandName}</span>
+                <MemberBadge
+                  member="HUSBAND"
+                  husbandName={settings.husbandName}
+                  wifeName={settings.wifeName}
+                  size="sm"
+                  className="font-bold text-slate-800 dark:text-slate-100"
+                />
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                   Thu: {formatVNDMasked(summary.husbandIncome, isPrivacyMode)} · Chi chung: {formatVNDMasked(coupleSettlement.husbandPaid, isPrivacyMode)}
                 </p>
@@ -113,13 +120,19 @@ export function FamilyCashflowWidget() {
             </div>
 
             <div className="flex items-center gap-2 text-right">
-              <div>
-                <span className="font-bold text-slate-800 dark:text-slate-100">👩 {settings.wifeName}</span>
+              <div className="flex flex-col items-end">
+                <MemberBadge
+                  member="WIFE"
+                  husbandName={settings.husbandName}
+                  wifeName={settings.wifeName}
+                  size="sm"
+                  className="font-bold text-slate-800 dark:text-slate-100"
+                />
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                   Thu: {formatVNDMasked(summary.wifeIncome, isPrivacyMode)} · Chi chung: {formatVNDMasked(coupleSettlement.wifePaid, isPrivacyMode)}
                 </p>
               </div>
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0" />
             </div>
           </div>
         </div>
@@ -147,21 +160,27 @@ export function FamilyCashflowWidget() {
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
-              <span>
-                <strong className="text-slate-800 dark:text-slate-100">
-                  {coupleSettlement.fromMember === "WIFE"
-                    ? `👩 ${settings.wifeName}`
-                    : `👨 ${settings.husbandName}`}
-                </strong>{" "}
-                chuyển bù{" "}
-                <strong className="text-blue-700 dark:text-blue-400">
+              <span className="inline-flex flex-wrap items-center gap-1">
+                <strong className="text-slate-800 dark:text-slate-100 inline-flex items-center">
+                  <MemberBadge
+                    member={coupleSettlement.fromMember === "WIFE" ? "WIFE" : "HUSBAND"}
+                    husbandName={settings.husbandName}
+                    wifeName={settings.wifeName}
+                    size="xs"
+                  />
+                </strong>
+                <span>chuyển bù</span>
+                <strong className="text-blue-700 dark:text-blue-400 tabular-nums">
                   {formatVNDMasked(coupleSettlement.transferAmount, isPrivacyMode)}
-                </strong>{" "}
-                cho{" "}
-                <strong className="text-slate-800 dark:text-slate-100">
-                  {coupleSettlement.toMember === "HUSBAND"
-                    ? `👨 ${settings.husbandName}`
-                    : `👩 ${settings.wifeName}`}
+                </strong>
+                <span>cho</span>
+                <strong className="text-slate-800 dark:text-slate-100 inline-flex items-center">
+                  <MemberBadge
+                    member={coupleSettlement.toMember === "HUSBAND" ? "HUSBAND" : "WIFE"}
+                    husbandName={settings.husbandName}
+                    wifeName={settings.wifeName}
+                    size="xs"
+                  />
                 </strong>
               </span>
               <button
@@ -223,10 +242,13 @@ export function FamilyCashflowWidget() {
           })}
         </div>
 
-        <p className="text-[10px] text-slate-500 dark:text-slate-400 text-center font-medium">
-          {heatmap.peakDay && heatmap.peakAmount > 0
-            ? `💡 Ngày cao điểm: Ngày ${heatmap.peakDay}/${monthNum} với tổng chi ${formatVNDMasked(heatmap.peakAmount, isPrivacyMode)}.`
-            : `💡 Chưa phát sinh khoản chi nào trong ${getMonthDisplayLabel(heatmap.targetMonth)}.`}
+        <p className="text-[10px] text-slate-500 dark:text-slate-400 text-center font-medium inline-flex items-center justify-center gap-1.5 w-full">
+          <Lightbulb className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+          <span>
+            {heatmap.peakDay && heatmap.peakAmount > 0
+              ? `Ngày cao điểm: Ngày ${heatmap.peakDay}/${monthNum} với tổng chi ${formatVNDMasked(heatmap.peakAmount, isPrivacyMode)}.`
+              : `Chưa phát sinh khoản chi nào trong ${getMonthDisplayLabel(heatmap.targetMonth)}.`}
+          </span>
         </p>
       </div>
     </div>

@@ -24,6 +24,8 @@ import { useFinance, TransactionInput } from "@/context/FinanceContext";
 import { useActiveTasks } from "@/context/ActiveTaskContext";
 import { FamilyMember, ExpenseScope } from "@/types/finance";
 import { useHaptic } from "@/src/hooks/useHaptic";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
+import { MemberBadge, ScopeBadge } from "@/components/common/MemberBadge";
 
 interface ReceiptScannerModalProps {
   isOpen: boolean;
@@ -83,8 +85,6 @@ export function ReceiptScannerModal({
       setEditAccountId(accounts[0].id);
     }
   }, [isOpen, accounts, editAccountId]);
-
-  if (!isOpen) return null;
 
   const hydrateEditableFields = (res: ParsedReceiptResult) => {
     setEditAmount(res.amount);
@@ -151,6 +151,11 @@ export function ReceiptScannerModal({
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
+  };
+
+  const handleCloseModal = () => {
+    onClose();
+    handleReset();
   };
 
   const handleConfirm = () => {
@@ -225,8 +230,14 @@ export function ReceiptScannerModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-safe pb-safe bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col max-h-[92vh]">
+    <MotionDialog
+      isOpen={isOpen}
+      onClose={handleCloseModal}
+      zIndexClass="z-[60]"
+      backdropClassName="bg-slate-900/60 backdrop-blur-xs"
+      panelClassName="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[92dvh]"
+      ariaLabel="Quét hóa đơn thông minh"
+    >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-[#F6F8FB] dark:bg-slate-800/80">
           <div className="flex items-center gap-2.5">
@@ -243,11 +254,10 @@ export function ReceiptScannerModal({
             </div>
           </div>
           <button
-            onClick={() => {
-              onClose();
-              handleReset();
-            }}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+            type="button"
+            onClick={handleCloseModal}
+            aria-label="Đóng quét hóa đơn"
+            className="w-10 h-10 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -308,7 +318,7 @@ export function ReceiptScannerModal({
               )}
 
               {scanResult && !isScanning && (
-                <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border border-[#DCE4EE] dark:border-slate-700 rounded-xl space-y-3 animate-in fade-in duration-300">
+                <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border border-[#DCE4EE] dark:border-slate-700 rounded-xl space-y-3">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-700">
                     <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
                       <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -399,35 +409,35 @@ export function ReceiptScannerModal({
                         <button
                           type="button"
                           onClick={() => setEditMemberId("HUSBAND")}
-                          className={`py-1.5 rounded-lg font-bold border text-[11px] truncate px-1 cursor-pointer ${
+                          className={`py-1.5 rounded-lg font-bold border text-[11px] flex items-center justify-center px-1 cursor-pointer ${
                             editMemberId === "HUSBAND"
                               ? "bg-blue-600 text-white border-blue-600"
                               : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                           }`}
                         >
-                          👨 {settings.husbandName}
+                          <MemberBadge member="HUSBAND" husbandName={settings.husbandName} size="xs" inheritColor={editMemberId === "HUSBAND"} />
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditMemberId("WIFE")}
-                          className={`py-1.5 rounded-lg font-bold border text-[11px] truncate px-1 cursor-pointer ${
+                          className={`py-1.5 rounded-lg font-bold border text-[11px] flex items-center justify-center px-1 cursor-pointer ${
                             editMemberId === "WIFE"
                               ? "bg-emerald-600 text-white border-emerald-600"
                               : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                           }`}
                         >
-                          👩 {settings.wifeName}
+                          <MemberBadge member="WIFE" wifeName={settings.wifeName} size="xs" inheritColor={editMemberId === "WIFE"} />
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditMemberId("SHARED")}
-                          className={`py-1.5 rounded-lg font-bold border text-[11px] truncate px-1 cursor-pointer ${
+                          className={`py-1.5 rounded-lg font-bold border text-[11px] flex items-center justify-center px-1 cursor-pointer ${
                             editMemberId === "SHARED"
                               ? "bg-amber-600 text-white border-amber-600"
                               : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                           }`}
                         >
-                          🏡 Chung
+                          <MemberBadge member="SHARED" sharedLabel="Chung" size="xs" inheritColor={editMemberId === "SHARED"} />
                         </button>
                       </div>
                     </div>
@@ -440,24 +450,24 @@ export function ReceiptScannerModal({
                         <button
                           type="button"
                           onClick={() => setEditScope("FAMILY")}
-                          className={`py-1.5 rounded-lg font-bold border text-[11px] cursor-pointer ${
+                          className={`py-1.5 rounded-lg font-bold border text-[11px] flex items-center justify-center cursor-pointer ${
                             editScope === "FAMILY"
                               ? "bg-blue-50 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-500"
                               : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                           }`}
                         >
-                          🏠 Chung
+                          <ScopeBadge scope="SHARED" label="Chung" size="xs" inheritColor={editScope === "FAMILY"} />
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditScope("PERSONAL")}
-                          className={`py-1.5 rounded-lg font-bold border text-[11px] cursor-pointer ${
+                          className={`py-1.5 rounded-lg font-bold border text-[11px] flex items-center justify-center cursor-pointer ${
                             editScope === "PERSONAL"
                               ? "bg-purple-50 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 border-purple-500"
                               : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                           }`}
                         >
-                          👤 Riêng
+                          <ScopeBadge scope="PRIVATE" label="Riêng" size="xs" inheritColor={editScope === "PERSONAL"} />
                         </button>
                       </div>
                     </div>
@@ -557,7 +567,6 @@ export function ReceiptScannerModal({
             </p>
           )}
         </div>
-      </div>
-    </div>
+    </MotionDialog>
   );
 }

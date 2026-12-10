@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { CreditCardInfo, useFinance } from "@/context/FinanceContext";
 import { formatVNDMasked } from "@/lib/formatters";
+import { MotionSheet } from "@/components/common/MotionPrimitives";
 
 interface CreditCardRepaymentSheetProps {
   cardInfo: CreditCardInfo | null;
@@ -71,15 +72,15 @@ export function CreditCardRepaymentSheet({
     }
   }, [isOpen, eligibleSourceAccounts, sourceAccountId]);
 
-  if (!isOpen || !cardInfo) return null;
-
-  const fullAmount = cardInfo.usedAmount;
+  const fullAmount = cardInfo?.usedAmount ?? 0;
   const minimumAmount = Math.max(50000, Math.round(fullAmount * 0.05));
   const selectedAmount = paymentOption === "FULL" ? fullAmount : minimumAmount;
 
   const selectedSourceAccount = accounts.find((a) => a.id === sourceAccountId);
 
   const handleConfirmRepayment = () => {
+    if (!cardInfo) return;
+
     if (selectedAmount <= 0) {
       setError("Thẻ này hiện không có dư nợ cần thanh toán!");
       return;
@@ -124,41 +125,35 @@ export function CreditCardRepaymentSheet({
     }
   };
 
-  const isHusband = cardInfo.account.owner === "HUSBAND";
+  const isHusband = cardInfo?.account.owner === "HUSBAND";
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex flex-col justify-end bg-[#0B132B]/60 backdrop-blur-xs animate-in fade-in duration-200"
-      onClick={onClose}
+    <MotionSheet
+      isOpen={isOpen && cardInfo !== null}
+      onClose={onClose}
+      ariaLabel="Thanh toán dư nợ tín dụng"
+      zIndexClass="z-[55]"
+      panelClassName="w-full max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-t-[28px] shadow-2xl border-t border-slate-200 dark:border-slate-800 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] space-y-3.5 max-h-[90dvh] overflow-y-auto flex flex-col"
     >
-      {/* Vùng Backdrop phía trên */}
-      <div className="flex-1 flex flex-col items-center pt-3 pb-4 pointer-events-none">
-        <div className="w-[126px] h-9 rounded-full bg-black shadow-lg flex items-center justify-center pointer-events-auto">
-          <div className="w-3 h-3 rounded-full bg-slate-900 border border-slate-700 mr-2" />
-          <div className="w-2.5 h-2.5 rounded-full bg-blue-900/60" />
-        </div>
-      </div>
+      {cardInfo && (
+        <>
+          {/* Drag Handle */}
+          <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 shrink-0" />
 
-      {/* Bottom Sheet Container */}
-      <div
-        className="w-full max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-t-[32px] shadow-2xl border-t border-slate-200 dark:border-slate-800 p-5 space-y-3.5 animate-in slide-in-from-bottom duration-200 overflow-hidden flex flex-col max-h-[88vh]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Drag Handle */}
-        <div className="w-12 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 cursor-grab" />
-
-        {/* Header Bar */}
-        <div className="flex items-center justify-between pb-1">
-          <h3 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-slate-100">
-            Thanh Toán Dư Nợ Tín Dụng
-          </h3>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+          {/* Header Bar */}
+          <div className="flex items-center justify-between pb-1">
+            <h3 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-slate-100">
+              Thanh Toán Dư Nợ Tín Dụng
+            </h3>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng hộp thoại thanh toán thẻ"
+              className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
 
         {error && (
           <div className="p-3 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold rounded-lg flex items-center gap-2">
@@ -313,6 +308,7 @@ export function CreditCardRepaymentSheet({
 
         {/* CTA Button */}
         <button
+          type="button"
           onClick={handleConfirmRepayment}
           disabled={isSubmitting || fullAmount <= 0 || eligibleSourceAccounts.length === 0}
           className="w-full h-12 rounded-xl bg-[#1D4ED8] hover:bg-blue-800 disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-colors cursor-pointer"
@@ -324,10 +320,8 @@ export function CreditCardRepaymentSheet({
               : `XÁC NHẬN THANH TOÁN ${formatVNDMasked(selectedAmount, isPrivacyMode)}`}
           </span>
         </button>
-
-        {/* Home Indicator */}
-        <div className="w-32 h-1 rounded-full bg-slate-800 dark:bg-slate-600 mx-auto mt-2" />
-      </div>
-    </div>
+        </>
+      )}
+    </MotionSheet>
   );
 }

@@ -1447,7 +1447,7 @@ export function SkyOneScheduleTab({
           >
             {isCellFlashed("dueDate") && (
               <Check
-                className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0 animate-in zoom-in-75 duration-150"
+                className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0"
                 aria-label="Đã lưu"
               />
             )}
@@ -1538,7 +1538,7 @@ export function SkyOneScheduleTab({
           >
             {isCellFlashed("appliedRate") && (
               <Check
-                className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0 animate-in zoom-in-75 duration-150"
+                className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0"
                 aria-label="Đã lưu"
               />
             )}
@@ -1620,7 +1620,7 @@ export function SkyOneScheduleTab({
             >
               {isCellFlashed("principal") && (
                 <Check
-                  className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0 animate-in zoom-in-75 duration-150"
+                  className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0"
                   aria-label="Đã lưu"
                 />
               )}
@@ -1697,7 +1697,7 @@ export function SkyOneScheduleTab({
             >
               {isCellFlashed("interest") && (
                 <Check
-                  className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0 animate-in zoom-in-75 duration-150"
+                  className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0"
                   aria-label="Đã lưu"
                 />
               )}
@@ -1858,7 +1858,7 @@ export function SkyOneScheduleTab({
             </span>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               {lastSavedFeedback && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100/90 dark:bg-emerald-950/80 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-[11px] font-bold animate-in fade-in duration-150">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100/90 dark:bg-emerald-950/80 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-[11px] font-bold">
                   <Check className="w-3 h-3 shrink-0" />
                   <span>{lastSavedFeedback.label}</span>
                 </span>

@@ -14,6 +14,9 @@ import {
   verifyMemberBiometric,
 } from "@/lib/authSecurity";
 import { useHaptic } from "@/src/hooks/useHaptic";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
+import { MemberBadge } from "@/components/common/MemberBadge";
+import { useIsFinePointer } from "@/src/hooks/useDialogA11y";
 
 const STEP_UP_LOCKOUT_SCOPE = "step_up";
 
@@ -34,6 +37,7 @@ export function StepUpAuthModal({
 }: StepUpAuthModalProps) {
   const { settings, verifyMemberPasscode, hasPasscodeProtection } = useFinance();
   const haptic = useHaptic();
+  const isFinePointer = useIsFinePointer();
   const [selectedMember, setSelectedMember] = useState<AuthMemberId>(
     settings.authActiveProfile || "HUSBAND"
   );
@@ -66,8 +70,6 @@ export function StepUpAuthModal({
     }, 1000);
     return () => window.clearInterval(timer);
   }, [lockoutRemaining]);
-
-  if (!isOpen) return null;
 
   const memberConfig = getMemberAuthConfig(settings, selectedMember);
   const memberName =
@@ -137,17 +139,14 @@ export function StepUpAuthModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs animate-in fade-in duration-150"
-      onClick={onCancel}
+    <MotionDialog
+      isOpen={isOpen}
+      onClose={onCancel}
+      zIndexClass="z-[70]"
+      backdropClassName="bg-slate-950/65 backdrop-blur-xs"
+      panelClassName="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-[#DCE4EE] dark:border-slate-800 p-5 space-y-4"
+      ariaLabelledBy="stepup-auth-title"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="stepup-auth-title"
-        className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-[#DCE4EE] dark:border-slate-800 p-5 space-y-4"
-        onClick={(e) => e.stopPropagation()}
-      >
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-start gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
@@ -172,27 +171,27 @@ export function StepUpAuthModal({
 
         {/* Profile Selector */}
         <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
-          {(
-            [
-              { id: "HUSBAND" as AuthMemberId, emoji: "👨", label: settings.husbandName },
-              { id: "WIFE" as AuthMemberId, emoji: "👩", label: settings.wifeName },
-            ] as const
-          ).map((item) => (
+          {(["HUSBAND", "WIFE"] as AuthMemberId[]).map((slotId) => (
             <button
-              key={item.id}
+              key={slotId}
               type="button"
               onClick={() => {
-                setSelectedMember(item.id);
+                setSelectedMember(slotId);
                 if (lockoutRemaining <= 0) setError(null);
               }}
               className={`min-h-[38px] rounded-lg px-2.5 py-1.5 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                selectedMember === item.id
+                selectedMember === slotId
                   ? "bg-[#1E3A8A] text-white shadow-xs"
                   : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
-              <span aria-hidden="true">{item.emoji}</span>
-              <span className="truncate">{item.label}</span>
+              <MemberBadge
+                member={slotId}
+                husbandName={settings.husbandName}
+                wifeName={settings.wifeName}
+                size="sm"
+                inheritColor={selectedMember === slotId}
+              />
             </button>
           ))}
         </div>
@@ -221,7 +220,7 @@ export function StepUpAuthModal({
                 type="password"
                 inputMode="numeric"
                 disabled={lockoutRemaining > 0}
-                autoFocus
+                autoFocus={isFinePointer}
                 maxLength={6}
                 value={code}
                 onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
@@ -280,7 +279,6 @@ export function StepUpAuthModal({
             )}
           </div>
         )}
-      </div>
-    </div>
+    </MotionDialog>
   );
 }

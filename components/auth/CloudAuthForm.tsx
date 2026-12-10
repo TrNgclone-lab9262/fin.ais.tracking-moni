@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { AuthMemberId } from "@/types/finance";
+import { MemberBadge } from "@/components/common/MemberBadge";
 import {
   SavedCloudEmailEntry,
   getRememberCloudEmailPreference,
@@ -860,29 +861,16 @@ export function CloudAuthForm({
                   Vai trò trong gia đình
                 </span>
                 <div className="grid grid-cols-2 gap-2.5">
-                  {(
-                    [
-                      {
-                        id: "HUSBAND" as AuthMemberId,
-                        emoji: "👨",
-                        label: settings.husbandName,
-                      },
-                      {
-                        id: "WIFE" as AuthMemberId,
-                        emoji: "👩",
-                        label: settings.wifeName,
-                      },
-                    ] as const
-                  ).map((slot) => {
-                    const active = memberSlot === slot.id;
+                  {(["HUSBAND", "WIFE"] as AuthMemberId[]).map((slotId) => {
+                    const active = memberSlot === slotId;
                     return (
                       <motion.button
-                        key={slot.id}
+                        key={slotId}
                         type="button"
                         whileHover={prefersReducedMotion ? undefined : { scale: 1.01 }}
                         whileTap={prefersReducedMotion ? undefined : { scale: 0.975 }}
                         transition={TACTILE_TRANSITION}
-                        onClick={() => setMemberSlot(slot.id)}
+                        onClick={() => setMemberSlot(slotId)}
                         className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
                           active
                             ? isDarkSurface
@@ -893,8 +881,13 @@ export function CloudAuthForm({
                             : "bg-white dark:bg-slate-900 border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                         }`}
                       >
-                        <span aria-hidden="true">{slot.emoji}</span>
-                        <span className="truncate">{slot.label}</span>
+                        <MemberBadge
+                          member={slotId}
+                          husbandName={settings.husbandName}
+                          wifeName={settings.wifeName}
+                          size="sm"
+                          inheritColor={active}
+                        />
                       </motion.button>
                     );
                   })}

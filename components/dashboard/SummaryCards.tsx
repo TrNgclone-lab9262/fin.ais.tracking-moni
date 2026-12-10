@@ -12,7 +12,11 @@ import { useFinance } from "@/context/FinanceContext";
 import { formatVNDMasked, getMonthDisplayLabel } from "@/lib/formatters";
 import { KpiHeroCard, KpiStatCard } from "@/components/shell/KpiCards";
 
-export function SummaryCards() {
+interface SummaryCardsProps {
+  hideNetWorthHero?: boolean;
+}
+
+export function SummaryCards({ hideNetWorthHero = false }: SummaryCardsProps) {
   const { summary, selectedMonth, activePerspective, settings, isPrivacyMode } = useFinance();
   const periodLabel =
     selectedMonth === "ALL" ? "Toàn thời gian" : getMonthDisplayLabel(selectedMonth);
@@ -25,20 +29,28 @@ export function SummaryCards() {
       : settings.wifeName;
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      {/* 1. THẺ HERO TÀI SẢN RÒNG (Blue Gradient) */}
-      <KpiHeroCard
-        appId="FINANCE"
-        label={`Tài sản ròng (${perspectiveLabel})`}
-        icon={Wallet}
-        badge={
-          <span className="w-7 h-7 rounded-lg bg-white/15 border border-white/20 text-white inline-flex items-center justify-center">
-            <Sparkles className="w-3.5 h-3.5" />
-          </span>
-        }
-        value={formatVNDMasked(summary.netWorth, isPrivacyMode)}
-        subtitle={`Ví: ${formatVNDMasked(summary.currentBalance, isPrivacyMode)} · Nợ thẻ: ${formatVNDMasked(summary.totalCreditDebt, isPrivacyMode)}`}
-      />
+    <div
+      className={
+        hideNetWorthHero
+          ? "grid grid-cols-1 sm:grid-cols-3 gap-4"
+          : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+      }
+    >
+      {/* 1. THẺ HERO TÀI SẢN RÒNG (ẩn khi đã có UnifiedNetWorthBanner phía trên) */}
+      {!hideNetWorthHero && (
+        <KpiHeroCard
+          appId="FINANCE"
+          label={`Tài sản ròng (${perspectiveLabel})`}
+          icon={Wallet}
+          badge={
+            <span className="w-7 h-7 rounded-lg bg-white/15 border border-white/20 text-white inline-flex items-center justify-center">
+              <Sparkles className="w-3.5 h-3.5" />
+            </span>
+          }
+          value={formatVNDMasked(summary.netWorth, isPrivacyMode)}
+          subtitle={`Ví: ${formatVNDMasked(summary.currentBalance, isPrivacyMode)} · Nợ thẻ: ${formatVNDMasked(summary.totalCreditDebt, isPrivacyMode)}`}
+        />
+      )}
 
       {/* 2. THẺ THU NHẬP */}
       <KpiStatCard

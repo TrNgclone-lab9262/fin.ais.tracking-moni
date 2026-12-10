@@ -10,11 +10,14 @@ import {
   Users,
   User,
   Home,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { ExpenseScope, FamilyMember } from "@/types/finance";
 import { formatVND } from "@/lib/formatters";
 import { CategoryIcon } from "@/components/common/CategoryIcon";
+import { MemberBadge } from "@/components/common/MemberBadge";
 import { useHaptic } from "@/src/hooks/useHaptic";
 
 interface QuickAddCardProps {
@@ -51,9 +54,11 @@ export function QuickAddCard({ compact = false, onOpenFullForm }: QuickAddCardPr
   const {
     accounts,
     categories,
+    transactions,
     activePerspective,
     settings,
     addTransaction,
+    openAddTransactionModal,
   } = useFinance();
   const haptic = useHaptic();
 
@@ -71,6 +76,7 @@ export function QuickAddCard({ compact = false, onOpenFullForm }: QuickAddCardPr
   const [note, setNote] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [isCategoriesExpanded, setIsCategoriesExpanded] = useState(false);
 
   const prevPerspectiveRef = useRef(activePerspective);
   const toastTimerRef = useRef<number | null>(null);
@@ -104,10 +110,39 @@ export function QuickAddCard({ compact = false, onOpenFullForm }: QuickAddCardPr
     }
   }, [accounts, accountId, memberId]);
 
-  const filteredCategories = useMemo(
-    () => categories.filter((c) => c.type === type && !c.isHidden),
-    [categories, type]
-  );
+  const filteredCategories = useMemo(() => {
+    const visible = categories.filter((c) => c.type === type && !c.isHidden);
+    const freqMap = new Map<string, number>();
+    for (const tx of transactions) {
+      if (tx.type === type && tx.categoryId) {
+        freqMap.set(tx.categoryId, (freqMap.get(tx.categoryId) ?? 0) + 1);
+      }
+    }
+    const orderIndex = new Map<string, number>();
+    visible.forEach((cat, idx) => orderIndex.set(cat.id, idx));
+
+    return [...visible].sort((a, b) => {
+      const diff = (freqMap.get(b.id) ?? 0) - (freqMap.get(a.id) ?? 0);
+      if (diff !== 0) return diff;
+      return (orderIndex.get(a.id) ?? 0) - (orderIndex.get(b.id) ?? 0);
+    });
+  }, [categories, transactions, type]);
+
+  const displayedCategories = useMemo(() => {
+    if (isCategoriesExpanded || filteredCategories.length <= 6) {
+      return filteredCategories;
+    }
+    const topSix = filteredCategories.slice(0, 6);
+    if (categoryId && !topSix.some((c) => c.id === categoryId)) {
+      const selected = filteredCategories.find((c) => c.id === categoryId);
+      if (selected) {
+        return [...topSix.slice(0, 5), selected];
+      }
+    }
+    return topSix;
+  }, [filteredCategories, isCategoriesExpanded, categoryId]);
+
+  const hiddenCategoryCount = Math.max(0, filteredCategories.length - displayedCategories.length);
 
   useEffect(() => {
     if (
@@ -234,12 +269,6 @@ export function QuickAddCard({ compact = false, onOpenFullForm }: QuickAddCardPr
     }, 3200);
   };
 
-  const memberDisplay =
-    memberId === "WIFE"
-      ? `👩 ${settings.wifeName}`
-      : memberId === "SHARED"
-        ? "🏡 Quỹ chung"
-        : `👨 ${settings.husbandName}`;
   const isExpense = type === "EXPENSE";
 
   return (
@@ -294,17 +323,21 @@ export function QuickAddCard({ compact = false, onOpenFullForm }: QuickAddCardPr
             </button>
           </div>
 
-          {onOpenFullForm && (
-            <button
-              type="button"
-              onClick={onOpenFullForm}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0 cursor-pointer"
-              title="Mở biểu mẫu đầy đủ (chuyển ví, sửa ngày, quét hóa đơn)"
-            >
-              <span>Đầy đủ</span>
-              <ArrowUpRight className="w-3 h-3" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (onOpenFullForm) {
+                onOpenFullForm();
+              } else {
+                openAddTransactionModal(type);
+              }
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0 cursor-pointer"
+            title="Mở biểu mẫu đầy đủ (chuyển ví, sửa ngày, quét hóa đơn)"
+          >
+            <span>Đầy đủ</span>
+            <ArrowUpRight className="w-3 h-3" />
+          </button>
         </div>
       </div>
 
@@ -420,8 +453,12 @@ export function QuickAddCard({ compact = false, onOpenFullForm }: QuickAddCardPr
             title="Chạm để đổi nhanh thành viên thực hiện"
             className="min-h-[36px] sm:min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-slate-700 border border-[#DCE4EE] dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
-            <Users className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-            <span>{memberDisplay}</span>
+            <MemberBadge
+              member={memberId}
+              husbandName={settings.husbandName}
+              wifeName={settings.wifeName}
+              size="sm"
+            />
           </button>
 
           <button
@@ -461,21 +498,49 @@ export function QuickAddCard({ compact = false, onOpenFullForm }: QuickAddCardPr
         </div>
       </div>
 
-      {/* 1-Tap Category Grid */}
+      {/* 1-Tap Category Grid (Top 6 most-used + expand toggle) */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
-          <span>Chọn nhanh danh mục {isExpense ? "chi tiêu" : "thu nhập"}</span>
-          <span className="tabular-nums">{filteredCategories.length} danh mục</span>
+          <span>
+            {filteredCategories.length > 6 && !isCategoriesExpanded
+              ? "Top 6 danh mục hay dùng"
+              : `Danh mục ${isExpense ? "chi tiêu" : "thu nhập"}`}
+          </span>
+          {filteredCategories.length > 6 ? (
+            <button
+              type="button"
+              onClick={() => {
+                haptic.light();
+                setIsCategoriesExpanded((prev) => !prev);
+              }}
+              aria-expanded={isCategoriesExpanded}
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer tabular-nums"
+            >
+              {isCategoriesExpanded ? (
+                <>
+                  <span>Thu gọn</span>
+                  <ChevronUp className="w-3.5 h-3.5" />
+                </>
+              ) : (
+                <>
+                  <span>Mở rộng (+{hiddenCategoryCount})</span>
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </>
+              )}
+            </button>
+          ) : (
+            <span className="tabular-nums">{filteredCategories.length} danh mục</span>
+          )}
         </div>
 
         <div
           className={
             compact
-              ? "grid grid-cols-2 sm:grid-cols-4 gap-1.5"
+              ? "grid grid-cols-2 sm:grid-cols-3 gap-1.5"
               : "flex flex-wrap gap-1.5"
           }
         >
-          {filteredCategories.map((cat) => {
+          {displayedCategories.map((cat) => {
             const isSelected = cat.id === categoryId;
             return (
               <button

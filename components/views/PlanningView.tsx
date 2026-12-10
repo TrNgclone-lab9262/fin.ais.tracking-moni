@@ -29,6 +29,7 @@ import {
   getBudgetWarningStatus,
 } from "@/lib/browserNotifications";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
 import { ExpenseScope, FamilyMember, RecurringRule, SavingsGoal, TransactionType } from "@/types/finance";
 import { GoalDepositSheet } from "@/components/mobile/sheets/GoalDepositSheet";
 import { SavingsChallengesSection } from "@/components/planning/SavingsChallengesSection";
@@ -468,7 +469,7 @@ export function PlanningView() {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-6">
       {/* Tab Switcher */}
       <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-[#E9EEF5] dark:border-slate-700 w-fit">
         <button
@@ -940,7 +941,14 @@ export function PlanningView() {
 
                         <div className="flex justify-between items-center text-[11px] mt-2 font-medium">
                           <span className="text-slate-500 dark:text-slate-400">
-                            {isDone ? "🎉 Đã hoàn thành!" : `Tiến độ: ${pct}%`}
+                            {isDone ? (
+                              <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>Đã hoàn thành!</span>
+                              </span>
+                            ) : (
+                              `Tiến độ: ${pct}%`
+                            )}
                           </span>
                           {!isDone && (
                             <span className="text-blue-600 dark:text-blue-400 font-semibold">
@@ -1459,15 +1467,14 @@ export function PlanningView() {
       )}
 
       {/* Modal Cài đặt Ngân sách hàng loạt */}
-      {isBudgetModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
-          onClick={() => setIsBudgetModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-6 border border-[#DCE4EE] dark:border-slate-800 max-h-[85vh] flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <MotionDialog
+        isOpen={isBudgetModalOpen}
+        onClose={() => setIsBudgetModalOpen(false)}
+        zIndexClass="z-[55]"
+        backdropClassName="bg-black/60 backdrop-blur-xs"
+        panelClassName="w-full max-w-xl bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-6 border border-[#DCE4EE] dark:border-slate-800 max-h-[85dvh] flex flex-col"
+        ariaLabel="Cài đặt hạn mức ngân sách"
+      >
             <div className="flex items-center justify-between pb-3 border-b border-[#E9EEF5] dark:border-slate-800">
               <div>
                 <h3 className="text-base font-bold text-[#172B4D] dark:text-slate-100">
@@ -1583,9 +1590,7 @@ export function PlanningView() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </MotionDialog>
 
       <GoalDepositSheet
         goal={goals.find((g) => g.id === depositGoalId) || null}
@@ -1594,12 +1599,17 @@ export function PlanningView() {
       />
 
       {/* Modal Tạo / Sửa Goal */}
-      {isGoalModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div
-            className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-6 border border-[#DCE4EE] dark:border-slate-800"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <MotionDialog
+        isOpen={isGoalModalOpen}
+        onClose={() => {
+          setIsGoalModalOpen(false);
+          setEditingGoal(null);
+        }}
+        zIndexClass="z-[55]"
+        backdropClassName="bg-black/60 backdrop-blur-xs"
+        panelClassName="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-6 border border-[#DCE4EE] dark:border-slate-800 max-h-[90dvh] overflow-y-auto"
+        ariaLabel={editingGoal ? "Chỉnh sửa mục tiêu tiết kiệm" : "Thêm mục tiêu tiết kiệm"}
+      >
             <div className="flex items-center justify-between pb-3 border-b border-[#E9EEF5] dark:border-slate-800">
               <h3 className="text-base font-bold text-[#172B4D] dark:text-slate-100">
                 {editingGoal ? "Chỉnh sửa mục tiêu tiết kiệm" : "Thêm mục tiêu tiết kiệm"}
@@ -1691,17 +1701,17 @@ export function PlanningView() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </MotionDialog>
 
       {/* Modal Tạo / Sửa Recurring Rule */}
-      {isRecModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div
-            className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-6 border border-[#DCE4EE] dark:border-slate-800"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <MotionDialog
+        isOpen={isRecModalOpen}
+        onClose={() => setIsRecModalOpen(false)}
+        zIndexClass="z-[55]"
+        backdropClassName="bg-black/60 backdrop-blur-xs"
+        panelClassName="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-6 border border-[#DCE4EE] dark:border-slate-800 max-h-[90dvh] overflow-y-auto"
+        ariaLabel={editingRule ? "Sửa quy tắc định kỳ" : "Thêm quy tắc định kỳ mới"}
+      >
             <div className="flex items-center justify-between pb-3 border-b border-[#E9EEF5] dark:border-slate-800">
               <h3 className="text-base font-bold text-[#172B4D] dark:text-slate-100">
                 {editingRule ? "Sửa quy tắc định kỳ" : "Thêm quy tắc định kỳ mới"}
@@ -1819,9 +1829,9 @@ export function PlanningView() {
                     onChange={(e) => setRecMemberId(e.target.value as FamilyMember)}
                     className="w-full bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-800 dark:text-slate-100 font-semibold outline-none focus:border-blue-500"
                   >
-                    <option value="HUSBAND">👨 {settings.husbandName}</option>
-                    <option value="WIFE">👩 {settings.wifeName}</option>
-                    <option value="SHARED">🏡 Quỹ chung</option>
+                    <option value="HUSBAND">{settings.husbandName}</option>
+                    <option value="WIFE">{settings.wifeName}</option>
+                    <option value="SHARED">Quỹ chung</option>
                   </select>
                 </div>
               </div>
@@ -1860,25 +1870,27 @@ export function PlanningView() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </MotionDialog>
 
       {/* Modal Sửa nhanh / Đặt mới Hạn mức Danh mục */}
-      {editingCategoryBudget && (() => {
+      {(() => {
         const previewVal = parseInt(categoryBudgetInput.replace(/[^0-9]/g, ""), 10) || 0;
         const previewPct =
-          previewVal > 0 ? Math.round((editingCategoryBudget.spentAmount / previewVal) * 100) : 0;
+          editingCategoryBudget && previewVal > 0
+            ? Math.round((editingCategoryBudget.spentAmount / previewVal) * 100)
+            : 0;
 
         return (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
-            onClick={() => setEditingCategoryBudget(null)}
+          <MotionDialog
+            isOpen={editingCategoryBudget !== null}
+            onClose={() => setEditingCategoryBudget(null)}
+            zIndexClass="z-[55]"
+            backdropClassName="bg-black/60 backdrop-blur-xs"
+            panelClassName="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-6 border border-[#DCE4EE] dark:border-slate-800"
+            ariaLabel={editingCategoryBudget ? `Hạn mức ${editingCategoryBudget.categoryName}` : "Hạn mức danh mục"}
           >
-            <div
-              className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-6 border border-[#DCE4EE] dark:border-slate-800"
-              onClick={(e) => e.stopPropagation()}
-            >
+            {editingCategoryBudget && (
+              <>
               <div className="flex items-center justify-between pb-3 border-b border-[#E9EEF5] dark:border-slate-800">
                 <div className="flex items-center gap-2 min-w-0">
                   <span
@@ -1985,8 +1997,9 @@ export function PlanningView() {
                   </button>
                 </div>
               </form>
-            </div>
-          </div>
+              </>
+            )}
+          </MotionDialog>
         );
       })()}
 

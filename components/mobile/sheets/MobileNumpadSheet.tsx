@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   Delete,
   AlertCircle,
@@ -13,6 +13,8 @@ import { FamilyMember, ExpenseScope, TransactionType } from "@/types/finance";
 import { ReceiptScannerModal } from "@/components/transactions/ReceiptScannerModal";
 import { ParsedReceiptResult, parseNaturalLanguageTransactions } from "@/lib/geminiReceiptService";
 import { useHaptic } from "@/src/hooks/useHaptic";
+import { MotionSheet } from "@/components/common/MotionPrimitives";
+import { MemberBadge, ScopeBadge } from "@/components/common/MemberBadge";
 
 interface MobileNumpadSheetProps {
   isOpen: boolean;
@@ -104,14 +106,15 @@ export function MobileNumpadSheet({
   }, [isOpen, accounts, accountId, toAccountId]);
 
   // Tự động gán category đầu tiên theo type
-  const availableCategories = categories.filter((c) => c.type === type && !c.isHidden);
+  const availableCategories = useMemo(
+    () => categories.filter((c) => c.type === type && !c.isHidden),
+    [categories, type]
+  );
   useEffect(() => {
     if (availableCategories.length > 0 && !availableCategories.some((c) => c.id === categoryId)) {
       setCategoryId(availableCategories[0].id);
     }
   }, [type, availableCategories, categoryId]);
-
-  if (!isOpen) return null;
 
   // Numpad key tap handlers
   const handleDigit = (digit: string) => {
@@ -201,52 +204,44 @@ export function MobileNumpadSheet({
   const isExpense = type === "EXPENSE";
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex flex-col justify-end bg-[#0B132B]/60 backdrop-blur-xs pt-safe animate-in fade-in duration-200"
-      onClick={onClose}
-    >
-      {/* Top Backdrop Area with Dynamic Island */}
-      <div className="flex-1 flex flex-col items-center pt-3 pb-2 pointer-events-none">
-        <div className="w-[126px] h-9 rounded-full bg-black shadow-lg flex items-center justify-center pointer-events-auto">
-          <div className="w-3 h-3 rounded-full bg-slate-900 border border-slate-700 mr-2" />
-          <div className="w-2.5 h-2.5 rounded-full bg-blue-900/60" />
-        </div>
-      </div>
-
-      {/* Bottom Sheet Container */}
-      <div
-        className="w-full max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-t-[32px] shadow-2xl border-t border-slate-200 dark:border-slate-800 p-4 pb-safe space-y-2.5 animate-in slide-in-from-bottom duration-200 overflow-hidden flex flex-col select-none"
-        onClick={(e) => e.stopPropagation()}
+    <>
+      <MotionSheet
+        isOpen={isOpen}
+        onClose={onClose}
+        zIndexClass="z-[55]"
+        panelClassName="w-full max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-t-[28px] shadow-2xl border-t border-slate-200 dark:border-slate-800 px-4 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] space-y-2.5 max-h-[90dvh] overflow-y-auto flex flex-col select-none"
+        ariaLabel="Ghi chép giao dịch nhanh"
       >
         {/* Drag Handle */}
-        <div className="w-12 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-0.5 cursor-grab" />
+        <div aria-hidden="true" className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto shrink-0" />
 
         {/* Header Bar */}
-        <div className="flex items-center justify-between pb-1">
+        <div className="flex items-center justify-between gap-2 pb-1">
           <button
+            type="button"
             onClick={onClose}
-            className="text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 px-2 py-1 cursor-pointer"
+            className="min-h-[40px] px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
           >
             Hủy
           </button>
-          <div className="flex items-center gap-1.5">
-            <h3 className="text-sm sm:text-base font-bold text-[#0F172A] dark:text-slate-100 flex items-center gap-1">
-              <span>⚡</span>
-              <span>Ghi Chép 3 Giây</span>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h3 className="text-sm sm:text-base font-bold text-[#0F172A] dark:text-slate-100 truncate">
+              Ghi Chép Nhanh
             </h3>
             <button
               type="button"
               onClick={() => setIsScannerOpen(true)}
-              className="flex items-center gap-1 px-2.5 py-1 bg-gradient-to-r from-indigo-500 to-blue-600 hover:from-indigo-600 hover:to-blue-700 active:scale-95 text-white rounded-lg text-xs font-bold shadow-xs transition-all cursor-pointer ml-1"
+              className="min-h-[36px] flex items-center gap-1 px-2.5 py-1 bg-gradient-to-r from-indigo-500 to-blue-600 hover:from-indigo-600 hover:to-blue-700 active:scale-95 text-white rounded-lg text-xs font-bold shadow-xs transition-all cursor-pointer shrink-0"
               title="Quét hóa đơn bằng Gemini AI"
             >
               <Camera className="w-3.5 h-3.5" />
-              <span>Quét 📷</span>
+              <span>Quét</span>
             </button>
           </div>
           <button
+            type="button"
             onClick={handleSave}
-            className="text-xs font-bold bg-[#2563EB] text-white px-3 py-1.5 rounded-lg shadow-xs hover:bg-blue-700 transition-all active:scale-95 cursor-pointer"
+            className="min-h-[40px] text-xs font-bold bg-[#2563EB] text-white px-3.5 py-1.5 rounded-lg shadow-xs hover:bg-blue-700 transition-all active:scale-95 cursor-pointer shrink-0"
           >
             Lưu GD
           </button>
@@ -264,52 +259,54 @@ export function MobileNumpadSheet({
           <button
             type="button"
             onClick={() => setMemberId("HUSBAND")}
-            className={`py-1.5 px-1 rounded-lg font-bold border transition-all flex items-center justify-center gap-1 truncate cursor-pointer ${
+            className={`py-1.5 px-1.5 rounded-lg font-bold border transition-all flex items-center justify-center truncate cursor-pointer ${
               memberId === "HUSBAND"
                 ? "bg-blue-50 dark:bg-blue-500/15 border-blue-600 text-blue-700 dark:text-blue-300"
                 : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
             }`}
           >
-            <span>👨</span>
-            <span className="truncate">{settings.husbandName}</span>
+            <MemberBadge member="HUSBAND" husbandName={settings.husbandName} size="xs" inheritColor={memberId === "HUSBAND"} />
           </button>
 
           <button
             type="button"
             onClick={() => setMemberId("WIFE")}
-            className={`py-1.5 px-1 rounded-lg font-bold border transition-all flex items-center justify-center gap-1 truncate cursor-pointer ${
+            className={`py-1.5 px-1.5 rounded-lg font-bold border transition-all flex items-center justify-center truncate cursor-pointer ${
               memberId === "WIFE"
                 ? "bg-rose-50 dark:bg-rose-500/15 border-rose-500 text-rose-700 dark:text-rose-300"
                 : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
             }`}
           >
-            <span>👩</span>
-            <span className="truncate">{settings.wifeName}</span>
+            <MemberBadge member="WIFE" wifeName={settings.wifeName} size="xs" inheritColor={memberId === "WIFE"} />
           </button>
 
           <button
             type="button"
             onClick={() => setMemberId("SHARED")}
-            className={`py-1.5 px-1 rounded-lg font-bold border transition-all flex items-center justify-center gap-1 truncate cursor-pointer ${
+            className={`py-1.5 px-1.5 rounded-lg font-bold border transition-all flex items-center justify-center truncate cursor-pointer ${
               memberId === "SHARED"
                 ? "bg-amber-50 dark:bg-amber-500/15 border-amber-500 text-amber-700 dark:text-amber-300"
                 : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
             }`}
           >
-            <span>🏡</span>
-            <span className="truncate">Chung</span>
+            <MemberBadge member="SHARED" sharedLabel="Chung" size="xs" inheritColor={memberId === "SHARED"} />
           </button>
 
           <button
             type="button"
             onClick={() => setScope(scope === "FAMILY" ? "PERSONAL" : "FAMILY")}
-            className={`py-1.5 px-1 rounded-lg font-bold border transition-all flex items-center justify-center gap-1 truncate cursor-pointer ${
+            className={`py-1.5 px-1.5 rounded-lg font-bold border transition-all flex items-center justify-center truncate cursor-pointer ${
               scope === "FAMILY"
                 ? "bg-emerald-50 dark:bg-emerald-500/15 border-emerald-600 text-emerald-700 dark:text-emerald-300"
                 : "bg-purple-50 dark:bg-purple-500/15 border-purple-500 text-purple-700 dark:text-purple-300"
             }`}
           >
-            <span>{scope === "FAMILY" ? "🏠 Chung" : "👤 Riêng"}</span>
+            <ScopeBadge
+              scope={scope === "FAMILY" ? "SHARED" : "PRIVATE"}
+              label={scope === "FAMILY" ? "Chung" : "Riêng"}
+              size="xs"
+              inheritColor
+            />
           </button>
         </div>
 
@@ -404,7 +401,7 @@ export function MobileNumpadSheet({
               >
                 {availableCategories.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.icon || "🏷️"} {c.name}
+                    {c.name}
                   </option>
                 ))}
               </select>
@@ -464,35 +461,35 @@ export function MobileNumpadSheet({
           <button
             type="button"
             onClick={handleAppendZeros}
-            className="h-8 rounded-lg bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/25 text-blue-700 dark:text-blue-300 text-xs font-black border border-blue-200 dark:border-blue-500/30 transition-colors cursor-pointer"
+            className="h-9 rounded-lg bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/25 text-blue-700 dark:text-blue-300 text-xs font-black border border-blue-200 dark:border-blue-500/30 transition-colors cursor-pointer font-tabular"
           >
             +000
           </button>
           <button
             type="button"
             onClick={() => handleAddQuick(50000)}
-            className="h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+            className="h-9 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer font-tabular"
           >
             +50k
           </button>
           <button
             type="button"
             onClick={() => handleAddQuick(100000)}
-            className="h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+            className="h-9 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer font-tabular"
           >
             +100k
           </button>
           <button
             type="button"
             onClick={() => handleAddQuick(200000)}
-            className="h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+            className="h-9 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer font-tabular"
           >
             +200k
           </button>
           <button
             type="button"
             onClick={() => handleAddQuick(500000)}
-            className="h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+            className="h-9 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer font-tabular"
           >
             +500k
           </button>
@@ -536,12 +533,9 @@ export function MobileNumpadSheet({
             <Delete className="w-5 h-5" />
           </button>
         </div>
+      </MotionSheet>
 
-        {/* Home Indicator */}
-        <div className="w-32 h-1 rounded-full bg-slate-800 dark:bg-slate-600 mx-auto mt-1" />
-      </div>
-
-      {/* Modal Quét Hóa Đơn Bằng Gemini AI */}
+      {/* Modal Quét Hóa Đơn Bằng Gemini AI (z-[60] nằm trên sheet z-[55]) */}
       <ReceiptScannerModal
         isOpen={isScannerOpen}
         onClose={() => setIsScannerOpen(false)}
@@ -552,6 +546,6 @@ export function MobileNumpadSheet({
           onClose();
         }}
       />
-    </div>
+    </>
   );
 }

@@ -18,6 +18,8 @@ import {
   formatChiWeight,
 } from "@/lib/goldEngine";
 import { formatDateVN, formatShortVNDMasked, formatVNDMasked } from "@/lib/formatters";
+import { MotionDialog } from "@/components/common/MotionPrimitives";
+import { ModalFooter } from "@/components/common/ModalFooter";
 import { GOLD_CATEGORIES, SALE_PURPOSE_LABELS } from "./goldConstants";
 
 export interface GoldSellPrefill {
@@ -144,8 +146,6 @@ export function GoldSellModal({
     };
   }, [sellQtyInput, sellPriceInput, sellMode, sellSpecificLotId, sellCategory, goldPortfolio.lots]);
 
-  if (!open) return null;
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setSellError(null);
@@ -176,32 +176,31 @@ export function GoldSellModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
-      onClick={onClose}
+    <MotionDialog
+      isOpen={open}
+      onClose={onClose}
+      zIndexClass="z-[55]"
+      ariaLabelledBy="gold-sell-modal-title"
+      panelClassName="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-xl max-h-[90dvh] overflow-y-auto"
     >
-      <div
-        className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-          <div>
-            <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
-              Ghi nhận bán vàng / Thanh khoản
-            </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Hỗ trợ xuất lô FIFO, Bình quân gia quyền (WAC) hoặc chỉ định lô cụ thể kèm xem trước lãi/lỗ.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng hộp thoại bán vàng"
-            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+      <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+        <div>
+          <h3 id="gold-sell-modal-title" className="text-base font-black text-slate-900 dark:text-slate-100">
+            Ghi nhận bán vàng / Thanh khoản
+          </h3>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            Hỗ trợ xuất lô FIFO, Bình quân gia quyền (WAC) hoặc chỉ định lô cụ thể kèm xem trước lãi/lỗ.
+          </p>
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Đóng hộp thoại bán vàng"
+          className="min-w-[36px] min-h-[36px] p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
           {sellError && (
@@ -447,26 +446,15 @@ export function GoldSellModal({
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-lg font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              Hủy
-            </button>
-            <button
-              type="submit"
-              disabled={Boolean(livePreview && !livePreview.ok)}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg font-bold bg-slate-900 dark:bg-amber-600 hover:opacity-90 disabled:opacity-50 text-white cursor-pointer"
-            >
-              <Check className="w-4 h-4" />
-              <span>Xác nhận bán vàng</span>
-            </button>
-          </div>
+          <ModalFooter
+            onCancel={onClose}
+            confirmLabel="Xác nhận bán vàng"
+            tone="amber"
+            disabled={Boolean(livePreview && !livePreview.ok)}
+            leadingIcon={<Check className="w-4 h-4" />}
+          />
         </form>
-      </div>
-    </div>
+    </MotionDialog>
   );
 }
 

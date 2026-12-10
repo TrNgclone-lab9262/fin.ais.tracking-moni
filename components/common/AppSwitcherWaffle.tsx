@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useMemo } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   LayoutGrid,
   Check,
@@ -58,8 +59,10 @@ export function AppSwitcherWaffle({
     goldPortfolio,
     interiorStudio,
     budgetSummary,
+    isAppLocked,
   } = useFinance();
   const [isOpen, setIsOpen] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -93,7 +96,18 @@ export function AppSwitcherWaffle({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.altKey && event.key.toLowerCase() === "m") {
+      if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "m") {
+        if (isAppLocked) return;
+        const targetEl = event.target as HTMLElement | null;
+        if (
+          targetEl &&
+          (targetEl.tagName === "INPUT" ||
+            targetEl.tagName === "TEXTAREA" ||
+            targetEl.tagName === "SELECT" ||
+            targetEl.isContentEditable)
+        ) {
+          return;
+        }
         event.preventDefault();
         setIsOpen((prev) => !prev);
         return;
@@ -129,7 +143,7 @@ export function AppSwitcherWaffle({
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen]);
+  }, [isOpen, isAppLocked]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -173,7 +187,7 @@ export function AppSwitcherWaffle({
           triggerClassName || "bg-white/10 hover:bg-white/20 text-white border-white/10"
         }`
       : `relative flex items-center justify-center rounded-lg border transition-colors duration-150 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-          isCompact ? "w-8 h-8" : "w-9 h-9"
+          isCompact ? "w-10 h-10 min-w-[40px] min-h-[40px]" : "w-9 h-9"
         } ${
           isOpen
             ? "bg-blue-50 dark:bg-slate-800 border-blue-400 dark:border-indigo-500 text-blue-700 dark:text-indigo-300"
@@ -212,16 +226,29 @@ export function AppSwitcherWaffle({
         )}
       </button>
 
-      {isOpen && (
-        <div
-          ref={menuRef}
-          role="menu"
-          aria-label="Chuyển đổi phân hệ ứng dụng"
-          data-testid="waffle-menu-popover"
-          className={`absolute w-72 sm:w-80 bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-700 shadow-xl z-50 overflow-hidden animate-in fade-in duration-150 ${
-            placement === "top" ? "bottom-full mb-2" : "top-full mt-2"
-          } ${align === "right" ? "right-0" : "left-0"}`}
-        >
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            ref={menuRef}
+            role="menu"
+            aria-label="Chuyển đổi phân hệ ứng dụng"
+            data-testid="waffle-menu-popover"
+            initial={
+              prefersReducedMotion
+                ? { opacity: 0 }
+                : { opacity: 0, scale: 0.96, y: placement === "top" ? 6 : -6 }
+            }
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={
+              prefersReducedMotion
+                ? { opacity: 0 }
+                : { opacity: 0, scale: 0.96, y: placement === "top" ? 6 : -6 }
+            }
+            transition={{ duration: prefersReducedMotion ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
+            className={`absolute w-72 sm:w-80 bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-700 shadow-xl z-50 overflow-hidden ${
+              placement === "top" ? "bottom-full mb-2" : "top-full mt-2"
+            } ${align === "right" ? "right-0" : "left-0"}`}
+          >
           {/* Header */}
           <div className="px-4 py-3 border-b border-[#E9EEF5] dark:border-slate-800 flex items-center justify-between gap-2">
             <div className="min-w-0">
@@ -358,8 +385,9 @@ export function AppSwitcherWaffle({
               );
             })}
           </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
