@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Check, ShieldCheck } from "lucide-react";
 
@@ -33,6 +33,23 @@ export function AuthGateShell({
   hasDarkWallpaper = false,
   children,
 }: AuthGateShellProps) {
+  useEffect(() => {
+    if (mode !== "fullscreen" || !hasDarkWallpaper || typeof document === "undefined") {
+      return;
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    const prevContent = metaTheme?.getAttribute("content") ?? null;
+    if (metaTheme) {
+      metaTheme.setAttribute("content", "#0B1220");
+    }
+    return () => {
+      if (metaTheme && prevContent) {
+        const isDocDark = document.documentElement.classList.contains("dark");
+        metaTheme.setAttribute("content", isDocDark ? "#0B1220" : "#F6F8FB");
+      }
+    };
+  }, [mode, hasDarkWallpaper]);
+
   if (mode === "embedded") {
     return <div className="w-full max-w-md mx-auto my-6 sm:my-10">{children}</div>;
   }
@@ -41,17 +58,20 @@ export function AuthGateShell({
     ? "text-white"
     : "text-[#172B4D] dark:text-white";
   const headerTextSecondary = hasDarkWallpaper
-    ? "text-slate-200/90"
-    : "text-slate-600 dark:text-slate-300/85";
+    ? "text-slate-200/95"
+    : "text-slate-600 dark:text-slate-300";
   const headerBadgeCls = hasDarkWallpaper
-    ? "bg-white/15 border-white/20 text-sky-200"
-    : "bg-white/85 dark:bg-white/10 border-[#DCE4EE] dark:border-white/15 text-[#1E3A8A] dark:text-sky-300 shadow-xs";
+    ? "bg-white/12 border-white/20 text-sky-200"
+    : "bg-white dark:bg-slate-900 border-[#DCE4EE] dark:border-white/15 text-[#1E3A8A] dark:text-sky-300 shadow-xs";
+  const mobileHeaderSurfaceCls = hasDarkWallpaper
+    ? "bg-[#0B1220] border-b border-white/12 md:bg-transparent md:border-b-0"
+    : "bg-[#F6F8FB] dark:bg-[#0B1220] border-b border-[#DCE4EE] dark:border-white/12 md:bg-transparent md:dark:bg-transparent md:border-b-0";
 
   return (
     <div
-      className={`relative min-h-[100dvh] w-full overflow-x-hidden flex flex-col justify-between md:justify-center pt-safe ${
+      className={`relative min-h-[100dvh] w-full overflow-x-hidden flex flex-col md:justify-center ${
         hasDarkWallpaper
-          ? "bg-[#0F172A] text-white"
+          ? "bg-[#0B1220] text-white"
           : "bg-gradient-to-br from-[#F1F5F9] via-[#E8EFF8] to-[#DCE8FA] dark:from-[#0B1120] dark:via-[#0F172A] dark:to-[#172554] text-[#172B4D] dark:text-slate-100"
       }`}
     >
@@ -60,17 +80,19 @@ export function AuthGateShell({
       ) : (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top_left,_rgba(37,99,235,0.12),_transparent_55%),radial-gradient(ellipse_at_bottom_right,_rgba(15,118,110,0.09),_transparent_55%)] dark:bg-[radial-gradient(ellipse_at_top_left,_rgba(37,99,235,0.2),_transparent_55%),radial-gradient(ellipse_at_bottom_right,_rgba(15,118,110,0.14),_transparent_55%)]"
+          className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top_left,_rgba(37,99,235,0.10),_transparent_55%),radial-gradient(ellipse_at_bottom_right,_rgba(15,118,110,0.08),_transparent_55%)] dark:bg-[radial-gradient(ellipse_at_top_left,_rgba(37,99,235,0.18),_transparent_55%),radial-gradient(ellipse_at_bottom_right,_rgba(15,118,110,0.12),_transparent_55%)]"
         />
       )}
 
       <div
-        className={`relative z-10 w-full ${maxWidthClass} mx-auto flex-1 md:flex-none flex flex-col justify-between md:justify-center md:px-6 lg:px-8 md:py-8 md:gap-5`}
+        className={`relative z-10 w-full ${maxWidthClass} mx-auto flex-1 md:flex-none flex flex-col md:justify-center md:px-6 lg:px-8 md:py-8 md:gap-5 pb-safe`}
       >
-        <header className="px-4 sm:px-6 md:px-0 pt-3 pb-3 md:py-0 flex items-center justify-between gap-3 shrink-0">
+        <header
+          className={`sticky top-0 z-30 md:static w-full pt-[calc(0.625rem+env(safe-area-inset-top,0px))] pb-2.5 px-4 sm:px-6 md:p-0 flex items-center justify-between gap-3 shrink-0 transition-colors ${mobileHeaderSurfaceCls}`}
+        >
           <div className="flex items-center gap-3 min-w-0">
             <div
-              className={`w-10 h-10 rounded-xl border backdrop-blur-md flex items-center justify-center shrink-0 ${headerBadgeCls}`}
+              className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${headerBadgeCls}`}
             >
               {brandIcon || <ShieldCheck className="w-5 h-5" />}
             </div>
@@ -80,7 +102,7 @@ export function AuthGateShell({
               >
                 HOME MONI
               </h1>
-              <p className={`text-[11px] sm:text-xs truncate ${headerTextSecondary}`}>
+              <p className={`text-[11px] sm:text-xs leading-tight truncate ${headerTextSecondary}`}>
                 {brandSubtitle}
               </p>
             </div>
@@ -91,7 +113,7 @@ export function AuthGateShell({
 
         {mobileContextStrip}
 
-        <main className="flex-1 md:flex-none flex flex-col justify-end md:block">
+        <main className="flex-1 md:flex-none flex flex-col justify-start md:block">
           {children}
         </main>
 
@@ -113,13 +135,13 @@ interface AuthCardSurfaceProps {
 }
 
 /**
- * Unified dual Light/Dark glassmorphism card surface used across all Auth states.
+ * Unified dual Light/Dark elevated card surface used across all Auth states.
  */
 export function AuthCardSurface({
   children,
   className = "",
-  showMobileHandle = true,
-  bottomSheetOnMobile = true,
+  showMobileHandle = false,
+  bottomSheetOnMobile = false,
   dataTestId,
   surfaceRef,
   onFocusCapture,
@@ -133,12 +155,14 @@ export function AuthCardSurface({
       data-testid={dataTestId}
       onFocusCapture={onFocusCapture}
       onBlurCapture={onBlurCapture}
-      initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+      initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: prefersReducedMotion ? 0.12 : 0.18, ease: [0.16, 1, 0.3, 1] }}
       className={`${
-        bottomSheetOnMobile ? "rounded-t-3xl md:rounded-3xl border-t md:border pb-safe" : "rounded-3xl border"
-      } bg-white/95 dark:bg-[#111C33]/92 backdrop-blur-xl text-[#172B4D] dark:text-slate-100 border-[#DCE4EE]/90 dark:border-white/15 shadow-2xl ${className}`}
+        bottomSheetOnMobile
+          ? "rounded-t-3xl md:rounded-3xl border-t md:border pb-safe"
+          : "rounded-2xl sm:rounded-3xl border"
+      } bg-white/98 dark:bg-[#111C33]/96 text-[#172B4D] dark:text-slate-100 border-[#DCE4EE] dark:border-white/14 shadow-xl md:shadow-2xl ${className}`}
     >
       {showMobileHandle && bottomSheetOnMobile && (
         <div

@@ -2112,17 +2112,23 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const themeMode: ThemeMode = settings.themeMode === "dark" ? "dark" : "light";
 
   const syncThemeDocumentState = useCallback(
-    (mode: ThemeMode, locked: boolean) => {
+    (mode: ThemeMode, _locked: boolean) => {
       if (typeof document === "undefined") return;
       const isDark = mode === "dark";
       document.documentElement.classList.toggle("dark", isDark);
+      document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+      try {
+        window.localStorage.setItem("HOME_MONI_THEME_MODE", mode);
+      } catch {
+        // ignore storage write error
+      }
       let metaTheme = document.querySelector('meta[name="theme-color"]');
       if (!metaTheme) {
         metaTheme = document.createElement("meta");
         metaTheme.setAttribute("name", "theme-color");
         document.head.appendChild(metaTheme);
       }
-      metaTheme.setAttribute("content", isDark || locked ? "#0f172a" : "#ffffff");
+      metaTheme.setAttribute("content", isDark ? "#0B1220" : "#F6F8FB");
     },
     []
   );

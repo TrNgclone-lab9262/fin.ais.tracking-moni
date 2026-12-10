@@ -439,38 +439,19 @@ export function CloudGateScreen() {
           </motion.button>
         ) : undefined
       }
-      mobileContextStrip={
-        <div className="md:hidden px-5 pb-3 min-h-[40px] flex items-center">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.h2
-              key={isNeedsHousehold ? "needs-household" : activeQuote.id}
-              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
-              transition={{
-                duration: prefersReducedMotion ? 0.16 : 0.34,
-                ease: CALM_EASE,
-              }}
-              className="font-display text-xl font-bold text-[#172B4D] dark:text-white leading-snug [text-wrap:balance]"
-            >
-              {isNeedsHousehold ? "Kết nối vào Tổ ấm gia đình" : activeQuote.shortTitle}
-            </motion.h2>
-          </AnimatePresence>
-        </div>
-      }
       footer={
-        <footer className="hidden md:flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+        <footer className="flex flex-col sm:flex-row items-center justify-between gap-1 text-center sm:text-left px-4 md:px-0 pb-5 md:pb-0 text-[11px] text-slate-500 dark:text-slate-400 pt-1">
           <span>HOME MONI · Không gian tài chính riêng tư cho gia đình</span>
           <span>Chỉ hiển thị dữ liệu thật sau khi xác thực và phê duyệt</span>
         </footer>
       }
     >
-          <div className="w-full grid grid-cols-1 md:grid-cols-12 md:gap-6 items-stretch">
-            {/* Desktop Left Showcase Panel: Style 1 (3:4 Artwork) + Style 2 (Compact Vector Icons) inside existing border */}
+          <div className="w-full px-4 pt-3.5 pb-4 md:p-0 grid grid-cols-1 md:grid-cols-12 gap-3.5 md:gap-6 items-stretch">
+            {/* Responsive Showcase Panel: Compact Mobile Architectural Card + Full Desktop 3:4 Showcase */}
             <section
               onMouseEnter={() => setIsArtworkHovered(true)}
               onMouseLeave={() => setIsArtworkHovered(false)}
-              className="relative hidden md:flex md:col-span-5 rounded-3xl overflow-hidden border border-white/15 bg-[#0D162B] shadow-2xl flex-col justify-between min-h-[520px] md:min-h-[572px]"
+              className="relative flex md:col-span-5 rounded-2xl md:rounded-3xl overflow-hidden border border-slate-900/10 dark:border-white/15 bg-[#0D162B] shadow-lg md:shadow-2xl flex-col justify-between min-h-[188px] sm:min-h-[208px] md:min-h-[572px]"
             >
               {/* Underlying Resilient CSS Fallback Layer (prevents empty flashes on image load/error) */}
               <div
@@ -571,14 +552,14 @@ export function CloudGateScreen() {
               {/* Measured Scrim Overlay ensuring WCAG AA legibility at bottom & top bar */}
               <div
                 aria-hidden="true"
-                className="absolute inset-0 z-[1] bg-gradient-to-t from-[#080E1C] via-[#080E1C]/55 to-[#080E1C]/35 pointer-events-none"
+                className="absolute inset-0 z-[1] bg-gradient-to-t from-[#080E1C]/95 via-[#080E1C]/62 to-[#080E1C]/32 md:from-[#080E1C] md:via-[#080E1C]/55 md:to-[#080E1C]/35 pointer-events-none"
               />
 
               {/* Top Row: Minimalist Vector Icon Row + Subtle Artwork Switcher */}
-              <div className="relative z-10 p-6 flex items-center justify-between gap-2">
+              <div className="relative z-10 p-3.5 md:p-6 flex items-center justify-between gap-2">
                 <div
                   aria-label="Phân hệ HOME MONI"
-                  className="inline-flex items-center gap-2 px-3 py-2 rounded-2xl bg-slate-950/55 backdrop-blur-md border border-white/12"
+                  className="inline-flex items-center gap-1.5 md:gap-2 px-2.5 py-1.5 md:px-3 md:py-2 rounded-xl md:rounded-2xl bg-slate-950/60 backdrop-blur-md border border-white/15"
                 >
                   {COMPACT_PILLAR_ICONS.map((item) => {
                     const Icon = item.icon;
@@ -586,7 +567,7 @@ export function CloudGateScreen() {
                       <span
                         key={item.id}
                         title={item.label}
-                        className="w-6 h-6 rounded-lg bg-white/6 flex items-center justify-center"
+                        className="w-6 h-6 rounded-lg bg-white/8 flex items-center justify-center"
                       >
                         <Icon className={`w-3.5 h-3.5 ${item.colorCls}`} />
                       </span>
@@ -602,7 +583,7 @@ export function CloudGateScreen() {
                   transition={TACTILE_TRANSITION}
                   title="Đổi khung ảnh & trích dẫn"
                   aria-label="Đổi khung ảnh và trích dẫn"
-                  className="w-9 h-9 rounded-xl bg-slate-950/55 hover:bg-slate-900/80 backdrop-blur-md border border-white/15 text-slate-200 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
+                  className="w-10 h-10 md:w-9 md:h-9 rounded-xl bg-slate-950/60 hover:bg-slate-900/85 backdrop-blur-md border border-white/15 text-slate-200 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
                 >
                   <motion.span
                     animate={{ rotate: prefersReducedMotion ? 0 : spinCount * 180 }}
@@ -615,7 +596,7 @@ export function CloudGateScreen() {
               </div>
 
               {/* Bottom Overlay: Editorial Staggered Title + Verified Quote & Author */}
-              <div className="relative z-10 p-6 pt-12 mt-auto">
+              <div className="relative z-10 p-3.5 pt-8 md:p-6 md:pt-12 mt-auto">
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div
                     key={isNeedsHousehold ? "needs-household" : activeQuote.id}
@@ -626,7 +607,7 @@ export function CloudGateScreen() {
                       duration: prefersReducedMotion ? 0.14 : 0.18,
                       ease: CALM_EASE,
                     }}
-                    className="space-y-2"
+                    className="space-y-1.5 md:space-y-2"
                   >
                     <motion.h2
                       initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
@@ -636,7 +617,7 @@ export function CloudGateScreen() {
                         delay: 0,
                         ease: CALM_EASE,
                       }}
-                      className="font-display text-2xl font-bold text-white leading-tight [text-wrap:balance]"
+                      className="font-display text-lg sm:text-xl md:text-2xl font-bold text-white leading-tight [text-wrap:balance]"
                     >
                       {isNeedsHousehold ? "Kết nối vào Tổ ấm" : activeQuote.shortTitle}
                     </motion.h2>
@@ -652,7 +633,7 @@ export function CloudGateScreen() {
                           delay: prefersReducedMotion ? 0 : 0.05,
                           ease: CALM_EASE,
                         }}
-                        className="text-[13px] text-slate-200/95 leading-relaxed"
+                        className="text-xs md:text-[13px] text-slate-100/95 leading-relaxed"
                       >
                         {activeQuote.quote}
                       </motion.blockquote>
@@ -666,7 +647,7 @@ export function CloudGateScreen() {
                           delay: prefersReducedMotion ? 0 : 0.1,
                           ease: CALM_EASE,
                         }}
-                        className="text-[11px] font-semibold text-amber-300/90"
+                        className="text-[11px] font-semibold text-amber-300/95"
                       >
                         — {activeQuote.author}
                       </motion.figcaption>
@@ -676,12 +657,14 @@ export function CloudGateScreen() {
               </div>
             </section>
 
-            {/* Right Auth Panel (Unified Light/Dark Card / Mobile Bottom-Sheet) */}
+            {/* Right Auth Panel (Unified Light/Dark Balanced Rounded Card) */}
             <AuthCardSurface
+              bottomSheetOnMobile={false}
+              showMobileHandle={false}
               surfaceRef={authPanelRef}
               onFocusCapture={() => setIsFormInteracting(true)}
               onBlurCapture={handleAuthPanelBlur}
-              className="md:col-span-7 px-5 pt-3 pb-7 sm:p-7 md:p-8 flex flex-col justify-center"
+              className="md:col-span-7 p-5 sm:p-7 md:p-8 flex flex-col justify-center"
             >
               <AnimatePresence mode="wait" initial={false}>
                 {isNeedsHousehold ? (
@@ -985,7 +968,12 @@ export function PasswordRecoveryScreen() {
 
   return (
     <AuthGateShell maxWidthClass="max-w-lg" brandSubtitle="Khôi phục quyền truy cập tài khoản">
-      <AuthCardSurface className="mt-auto md:mt-0 px-5 pt-3 pb-7 sm:p-7">
+      <div className="px-4 pt-3.5 pb-6 md:p-0">
+        <AuthCardSurface
+          bottomSheetOnMobile={false}
+          showMobileHandle={false}
+          className="px-5 py-6 sm:p-7"
+        >
         <div className="space-y-1.5">
           <h2 className="font-display text-xl font-bold text-[#172B4D] dark:text-white">
             Đặt lại mật khẩu mới
@@ -1138,7 +1126,8 @@ export function PasswordRecoveryScreen() {
             </div>
           </form>
         )}
-      </AuthCardSurface>
+        </AuthCardSurface>
+      </div>
     </AuthGateShell>
   );
 }

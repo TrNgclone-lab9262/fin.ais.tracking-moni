@@ -48,8 +48,13 @@ export function PendingApprovalView() {
 
   return (
     <AuthGateShell maxWidthClass="max-w-lg" brandSubtitle="Tài chính & Tổ ấm Riêng tư">
-      <AuthCardSurface className="mt-auto md:mt-0 px-5 pt-3 pb-7 sm:p-7 space-y-5">
-        <AuthStepper currentStep={2} />
+      <div className="px-4 pt-3.5 pb-6 md:p-0">
+        <AuthCardSurface
+          bottomSheetOnMobile={false}
+          showMobileHandle={false}
+          className="px-5 py-6 sm:p-7 space-y-5"
+        >
+          <AuthStepper currentStep={2} />
 
         <div className="flex items-start gap-3.5">
           <div
@@ -146,7 +151,8 @@ export function PendingApprovalView() {
         <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
           Ngay khi Quản trị viên bấm phê duyệt, màn hình này sẽ tự động mở khóa theo thời gian thực.
         </p>
-      </AuthCardSurface>
+        </AuthCardSurface>
+      </div>
     </AuthGateShell>
   );
 }

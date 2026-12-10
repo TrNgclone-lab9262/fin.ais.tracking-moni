@@ -465,7 +465,7 @@ export function LoginGateView() {
         aria-label="Chọn ảnh nền từ thư viện thiết bị"
       />
 
-      <div className="w-full max-w-[430px] lg:max-w-none mx-auto flex flex-col lg:grid lg:grid-cols-12 gap-2.5 sm:gap-5 lg:gap-8 items-stretch px-3.5 sm:px-8 md:px-0 pb-4 md:pb-0">
+      <div className="w-full max-w-[430px] lg:max-w-none mx-auto flex flex-col lg:grid lg:grid-cols-12 gap-3 sm:gap-5 lg:gap-8 items-stretch px-4 sm:px-8 md:px-0 pt-3 pb-6 md:py-0">
           {/* Mobile Compact Status Strip (< lg) */}
           <section
             className={`lg:hidden rounded-2xl backdrop-blur-md border px-3.5 py-2 flex items-center justify-between gap-3 shadow-lg ${
