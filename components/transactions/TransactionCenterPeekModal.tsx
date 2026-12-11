@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowDownLeft,
   ArrowLeftRight,
@@ -22,6 +23,7 @@ import { useFinance } from "@/context/FinanceContext";
 import { formatDateVN, formatVNDMasked } from "@/lib/formatters";
 import { ExpenseScope, FamilyMember, Transaction } from "@/types/finance";
 import { MotionDialog } from "@/components/common/MotionPrimitives";
+import { useDialogA11y } from "@/src/hooks/useDialogA11y";
 
 export type CenterPeekSaveAction = "UPDATED" | "DUPLICATED";
 
@@ -82,6 +84,14 @@ export function TransactionCenterPeekModal({
   const [scope, setScope] = useState<ExpenseScope>("FAMILY");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const sideDrawerRef = useRef<HTMLElement>(null);
+  const detailPeekMode = settings.detailPeekMode ?? "CENTER";
+
+  useDialogA11y({
+    isOpen: isOpen && transaction !== null && detailPeekMode === "SIDE",
+    onClose,
+    containerRef: sideDrawerRef,
+  });
 
   useEffect(() => {
     if (!isOpen || !transaction) return;
@@ -215,64 +225,54 @@ export function TransactionCenterPeekModal({
     onClose();
   };
 
-  return (
-    <MotionDialog
-      isOpen={isOpen && transaction !== null}
-      onClose={onClose}
-      zIndexClass="z-[55]"
-      backdropClassName="bg-slate-950/60 backdrop-blur-xs"
-      panelClassName="w-full max-w-lg max-h-[90dvh] flex flex-col bg-white dark:bg-slate-900 rounded-2xl border border-[#DCE4EE] dark:border-slate-700 shadow-2xl overflow-hidden"
-      ariaLabelledBy="tx-center-peek-title"
-      dataTestId="transaction-center-peek-modal"
-    >
-      {transaction && (
-        <>
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-[#E9EEF5] dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span
-              aria-hidden="true"
-              className={`w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0 ${
-                isTransfer
-                  ? "bg-blue-600"
-                  : isExpense
-                  ? "bg-rose-600"
-                  : "bg-emerald-600"
-              }`}
-            >
-              {isTransfer ? (
-                <ArrowLeftRight className="w-4 h-4" />
-              ) : isExpense ? (
-                <ArrowUpRight className="w-4 h-4" />
-              ) : (
-                <ArrowDownLeft className="w-4 h-4" />
-              )}
-            </span>
-            <div className="min-w-0">
-              <h3
-                id="tx-center-peek-title"
-                className="text-sm sm:text-base font-extrabold text-[#0F172A] dark:text-slate-100 truncate"
-              >
-                Chi tiết &amp; Sửa giao dịch
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
-                {formatDateVN(transaction.date)} ·{" "}
-                {formatVNDMasked(transaction.amount, isPrivacyMode)}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng hộp thoại chi tiết giao dịch"
-            className="w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+  const dialogContent = transaction ? (
+    <>
+      {/* Header */}
+      <div className="px-5 py-4 border-b border-[#E9EEF5] dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60 flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span
+            aria-hidden="true"
+            className={`w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0 ${
+              isTransfer
+                ? "bg-blue-600"
+                : isExpense
+                ? "bg-rose-600"
+                : "bg-emerald-600"
+            }`}
           >
-            <X className="w-4 h-4" />
-          </button>
+            {isTransfer ? (
+              <ArrowLeftRight className="w-4 h-4" />
+            ) : isExpense ? (
+              <ArrowUpRight className="w-4 h-4" />
+            ) : (
+              <ArrowDownLeft className="w-4 h-4" />
+            )}
+          </span>
+          <div className="min-w-0">
+            <h3
+              id="tx-center-peek-title"
+              className="text-sm sm:text-base font-extrabold text-[#0F172A] dark:text-slate-100 truncate"
+            >
+              Chi tiết &amp; Sửa giao dịch
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+              {formatDateVN(transaction.date)} ·{" "}
+              {formatVNDMasked(transaction.amount, isPrivacyMode)}
+            </p>
+          </div>
         </div>
 
-        {/* Scrollable Body: Read-Only Audit Box + Read-and-Write Form */}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Đóng hộp thoại chi tiết giao dịch"
+          className="w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Scrollable Body: Read-Only Audit Box + Read-and-Write Form */}
         <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-5 space-y-4">
           {/* 1. Read-Only Audit Metadata */}
           <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/90 dark:border-slate-700/80 p-3.5 space-y-2 text-xs">
@@ -609,8 +609,56 @@ export function TransactionCenterPeekModal({
             </div>
           </div>
         </form>
-        </>
-      )}
+    </>
+  ) : null;
+
+  if (detailPeekMode === "SIDE") {
+    return (
+      <AnimatePresence>
+        {isOpen && transaction !== null && (
+          <motion.div
+            key="tx-side-peek-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            className="fixed inset-0 z-[55] flex justify-end bg-black/35 backdrop-blur-[1px]"
+            onClick={onClose}
+          >
+            <motion.aside
+              ref={sideDrawerRef}
+              tabIndex={-1}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="tx-center-peek-title"
+              data-testid="transaction-center-peek-modal"
+              data-peek-mode="SIDE"
+              initial={{ opacity: 0, x: 40 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 40 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="outline-none w-full max-w-lg h-full flex flex-col bg-white dark:bg-slate-900 border-l border-[#DCE4EE] dark:border-slate-800 shadow-2xl overflow-hidden"
+            >
+              {dialogContent}
+            </motion.aside>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    );
+  }
+
+  return (
+    <MotionDialog
+      isOpen={isOpen && transaction !== null}
+      onClose={onClose}
+      zIndexClass="z-[55]"
+      backdropClassName="bg-slate-950/60 backdrop-blur-xs"
+      panelClassName="w-full max-w-xl sm:max-w-2xl max-h-[90dvh] flex flex-col bg-white dark:bg-slate-900 rounded-2xl border border-[#DCE4EE] dark:border-slate-700 shadow-2xl overflow-hidden"
+      ariaLabelledBy="tx-center-peek-title"
+      dataTestId="transaction-center-peek-modal"
+    >
+      {dialogContent}
     </MotionDialog>
   );
 }

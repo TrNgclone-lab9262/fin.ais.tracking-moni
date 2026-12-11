@@ -24,6 +24,7 @@ export interface TextInputProps {
   maxLength?: number;
   className?: string;
   inputClassName?: string;
+  inputRef?: React.Ref<HTMLInputElement>;
   onKeyDown?: React.KeyboardEventHandler<HTMLInputElement>;
   "data-testid"?: string;
 }
@@ -50,6 +51,7 @@ export function TextInput({
   maxLength,
   className = "",
   inputClassName = "",
+  inputRef,
   onKeyDown,
   "data-testid": dataTestId,
 }: TextInputProps) {
@@ -85,6 +87,7 @@ export function TextInput({
         )}
 
         <input
+          ref={inputRef}
           id={inputId}
           name={name}
           type={type}

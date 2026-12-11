@@ -4,19 +4,23 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AnimatePresence } from "motion/react";
 import {
   AlertTriangle,
-  ArrowDown,
   ArrowRight,
-  ArrowUp,
   BadgeCheck,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock,
+  Copy,
+  Crosshair,
   Database,
+  Eye,
+  FileText,
   Lock,
   PanelRightOpen,
+  Pencil,
   Redo2,
+  RotateCcw,
   Undo2,
 } from "lucide-react";
 import {
@@ -24,6 +28,7 @@ import {
   formatShortVNDMasked,
   formatVNDMasked,
 } from "@/lib/formatters";
+import { downloadUtf8Csv } from "@/lib/tableCsv";
 import {
   buildSkyOneAmortizationChartData,
   generateMortgageSchedule,
@@ -33,18 +38,25 @@ import {
   SkyOneTabSpecificMetrics,
 } from "@/lib/mortgageEngine";
 import {
+  DetailPeekMode,
   MortgageContract,
   MortgagePeriodCashflowOverride,
 } from "@/types/finance";
 import {
+  applyQuickStatusTab,
   applyScheduleFilters,
+  buildMonthlyScheduleCsvData,
+  buildYearlyScheduleCsvData,
   CALCULATE_MODE_LABELS,
   CALCULATE_MODE_SHORT,
   CalculateMode,
+  computeScheduleStatusCounts,
   createDefaultCalculateModes,
   createDefaultColumns,
   createDefaultSchedulePreferences,
+  findPageForSchedulePeriod,
   formatCalculateValue,
+  getActiveQuickStatusTab,
   getGroupKeyForRow,
   groupScheduleRows,
   loadActiveViewId,
@@ -60,6 +72,8 @@ import {
   ScheduleFilterField,
   ScheduleFilterRule,
   ScheduleGroupBy,
+  ScheduleQuickTabId,
+  ScheduleRowGroup,
   ScheduleSavedView,
   ScheduleSortField,
   ScheduleSortRule,
@@ -79,10 +93,17 @@ import {
   createSavedFlashKey,
   HighlightText,
   InlineConfirmButtons,
+  RowActionMenu,
+  RowActionMenuItem,
   SelectionHeaderCell,
   SelectionRowCell,
+  SortableHeaderCell,
   TABLE_DENSITY_META,
+  TableEmptyState,
+  TablePagination,
   useSavedCellFlash,
+  useTableKeyboardNavigation,
+  useTablePagination,
 } from "@/components/common/table";
 
 type ScheduleViewMode = "MONTHLY" | "YEARLY";
@@ -98,6 +119,7 @@ interface SkyOneScheduleTabProps {
   schedule: MortgageScheduleSummary;
   tabMetrics: SkyOneTabSpecificMetrics;
   isPrivacyMode: boolean;
+  peekMode?: DetailPeekMode;
   highlightPeriod: number | null;
   onClearHighlightPeriod: () => void;
   onSetCashflowLocked: (locked: boolean) => void;
@@ -121,6 +143,7 @@ export function SkyOneScheduleTab({
   schedule: lockedSchedule,
   tabMetrics,
   isPrivacyMode,
+  peekMode = "CENTER",
   highlightPeriod,
   onClearHighlightPeriod,
   onSetCashflowLocked,
@@ -162,8 +185,11 @@ export function SkyOneScheduleTab({
   const [selectedPeriods, setSelectedPeriods] = useState<number[]>([]);
   const [highlightedPeriod, setHighlightedPeriod] = useState<number | null>(null);
   const [activePeekPeriod, setActivePeekPeriod] = useState<number | null>(null);
+  const [peekFocusSection, setPeekFocusSection] = useState<"edit" | "note" | null>(null);
   const [isPropertiesOpen, setIsPropertiesOpen] = useState(false);
+  const [shortcutsHelpOpen, setShortcutsHelpOpen] = useState(false);
   const [activeCalcMenuCol, setActiveCalcMenuCol] = useState<ScheduleColumnId | null>(null);
+  const [actionToast, setActionToast] = useState<string | null>(null);
 
   // Inline Click-to-Edit & Undo/Redo Stack
   const [draftOverrides, setDraftOverrides] = useState<MortgagePeriodCashflowOverride[]>(
@@ -180,11 +206,13 @@ export function SkyOneScheduleTab({
   const { triggerFlash: triggerScheduleFlash, isFlashed: isScheduleFlashed } =
     useSavedCellFlash();
 
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const rowRefs = useRef<Record<number, HTMLElement | null>>({});
   const calcMenuAnchorRef = useRef<HTMLTableRowElement | null>(null);
   const lastPeriodAnchorRef = useRef<number | null>(null);
   const skipNextBlurCommitRef = useRef(false);
   const savedFeedbackTimerRef = useRef<number | null>(null);
+  const actionToastTimerRef = useRef<number | null>(null);
   const resizeStateRef = useRef<{
     colId: ScheduleColumnId;
     startX: number;
@@ -196,8 +224,30 @@ export function SkyOneScheduleTab({
       if (savedFeedbackTimerRef.current !== null) {
         window.clearTimeout(savedFeedbackTimerRef.current);
       }
+      if (actionToastTimerRef.current !== null) {
+        window.clearTimeout(actionToastTimerRef.current);
+      }
     };
   }, []);
+
+  const showActionToast = useCallback((msg: string) => {
+    setActionToast(msg);
+    if (actionToastTimerRef.current !== null) {
+      window.clearTimeout(actionToastTimerRef.current);
+    }
+    actionToastTimerRef.current = window.setTimeout(() => {
+      setActionToast(null);
+      actionToastTimerRef.current = null;
+    }, 2200);
+  }, []);
+
+  const openPeekForPeriod = useCallback(
+    (period: number, focusSection: "edit" | "note" | null = null) => {
+      setPeekFocusSection(focusSection);
+      setActivePeekPeriod(period);
+    },
+    []
+  );
 
   // Reload per-contract state if contract.id changes
   useEffect(() => {
@@ -372,6 +422,66 @@ export function SkyOneScheduleTab({
     return groupedRows.flatMap((g) => g.rows);
   }, [prefs.groupBy, processedFlatRows, groupedRows]);
 
+  const statusCounts = useMemo(
+    () => computeScheduleStatusCounts(schedule.rows, periodNotes),
+    [schedule.rows, periodNotes]
+  );
+
+  const activeQuickTab = useMemo(
+    () => getActiveQuickStatusTab(filters),
+    [filters]
+  );
+
+  const handleSelectQuickTab = useCallback((tabId: ScheduleQuickTabId) => {
+    setFilters((prev) => applyQuickStatusTab(prev, tabId));
+  }, []);
+
+  const {
+    currentPage,
+    setCurrentPage,
+    pageSize,
+    setPageSize,
+    totalPages,
+    startIndex,
+    endIndex,
+  } = useTablePagination("skyone_schedule", allOrderedFilteredRows.length, 25);
+
+  const paginatedOrderedRows = useMemo(
+    () => allOrderedFilteredRows.slice(startIndex, endIndex),
+    [allOrderedFilteredRows, startIndex, endIndex]
+  );
+
+  const groupedRowsMap = useMemo(() => {
+    const map = new Map<string, ScheduleRowGroup>();
+    groupedRows.forEach((g) => map.set(g.key, g));
+    return map;
+  }, [groupedRows]);
+
+  const paginatedGroupSegments = useMemo(() => {
+    if (prefs.groupBy === "NONE") return [];
+    const segments: Array<{ group: ScheduleRowGroup; rows: MortgageScheduleRow[] }> = [];
+    paginatedOrderedRows.forEach((row) => {
+      const gKey = getGroupKeyForRow(row, prefs.groupBy);
+      const groupMeta = groupedRowsMap.get(gKey);
+      if (!groupMeta) return;
+      const last = segments[segments.length - 1];
+      if (last && last.group.key === gKey) {
+        last.rows.push(row);
+      } else {
+        segments.push({ group: groupMeta, rows: [row] });
+      }
+    });
+    return segments;
+  }, [prefs.groupBy, paginatedOrderedRows, groupedRowsMap]);
+
+  const paginatedVisibleRows = useMemo(() => {
+    if (prefs.groupBy === "NONE") return paginatedOrderedRows;
+    return paginatedOrderedRows.filter((row) => {
+      const gKey = getGroupKeyForRow(row, prefs.groupBy);
+      return !prefs.collapsedGroups.includes(gKey);
+    });
+  }, [prefs.groupBy, prefs.collapsedGroups, paginatedOrderedRows]);
+
   // Calculate Row target: prioritize checked periods, otherwise filteredRows
   const calculateTargetRows = useMemo(() => {
     if (selectedPeriods.length > 0) {
@@ -390,10 +500,10 @@ export function SkyOneScheduleTab({
     );
   }, [selectedPeriods, schedule.rows]);
 
-  // Header Select-All Unpaid Checkbox State
+  // Header Select-All Unpaid Checkbox State (scoped to current visible page)
   const visibleUnpaidPeriods = useMemo(
-    () => visibleOrderedRows.filter((r) => r.status !== "PAID").map((r) => r.period),
-    [visibleOrderedRows]
+    () => paginatedVisibleRows.filter((r) => r.status !== "PAID").map((r) => r.period),
+    [paginatedVisibleRows]
   );
 
   const allVisibleUnpaidSelected =
@@ -1035,6 +1145,16 @@ export function SkyOneScheduleTab({
       setFilters([]);
       setSearchQuery("");
       ensureGroupExpandedForPeriod(highlightPeriod);
+      const targetOrder =
+        prefs.groupBy === "NONE"
+          ? sortScheduleRows(schedule.rows, sortRules)
+          : groupScheduleRows(schedule.rows, prefs.groupBy, sortRules).flatMap(
+              (g) => g.rows
+            );
+      const found = findPageForSchedulePeriod(targetOrder, highlightPeriod, pageSize);
+      if (found) {
+        setCurrentPage(found.page);
+      }
       setHighlightedPeriod(highlightPeriod);
       const scrollTimer = setTimeout(() => {
         const targetEl = rowRefs.current[highlightPeriod];
@@ -1042,30 +1162,50 @@ export function SkyOneScheduleTab({
           targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
         }
         onClearHighlightPeriod();
-      }, 150);
+      }, 180);
       const clearTimer = setTimeout(() => setHighlightedPeriod(null), 3500);
       return () => {
         clearTimeout(scrollTimer);
         clearTimeout(clearTimer);
       };
     }
-  }, [highlightPeriod, onClearHighlightPeriod, ensureGroupExpandedForPeriod]);
+  }, [
+    highlightPeriod,
+    onClearHighlightPeriod,
+    ensureGroupExpandedForPeriod,
+    prefs.groupBy,
+    schedule.rows,
+    sortRules,
+    pageSize,
+    setCurrentPage,
+  ]);
 
   const jumpToPeriod = (period: number) => {
     setViewMode("MONTHLY");
     const isCurrentlyVisible = filteredRows.some((r) => r.period === period);
+    let targetOrder = allOrderedFilteredRows;
     if (!isCurrentlyVisible) {
       setFilters([]);
       setSearchQuery("");
+      targetOrder =
+        prefs.groupBy === "NONE"
+          ? sortScheduleRows(schedule.rows, sortRules)
+          : groupScheduleRows(schedule.rows, prefs.groupBy, sortRules).flatMap(
+              (g) => g.rows
+            );
     }
     ensureGroupExpandedForPeriod(period);
+    const found = findPageForSchedulePeriod(targetOrder, period, pageSize);
+    if (found) {
+      setCurrentPage(found.page);
+    }
     setHighlightedPeriod(period);
     setTimeout(() => {
       const targetEl = rowRefs.current[period];
       if (targetEl) {
         targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
       }
-    }, 100);
+    }, 140);
     setTimeout(() => setHighlightedPeriod(null), 3500);
   };
 
@@ -1231,8 +1371,58 @@ export function SkyOneScheduleTab({
     ) {
       return;
     }
-    setActivePeekPeriod(period);
+    openPeekForPeriod(period);
   };
+
+  const keyboardRowIds = useMemo(
+    () => (viewMode === "MONTHLY" ? paginatedVisibleRows.map((r) => String(r.period)) : []),
+    [viewMode, paginatedVisibleRows]
+  );
+
+  const { focusedRowId: focusedScheduleRowId } = useTableKeyboardNavigation({
+    rowIds: keyboardRowIds,
+    enabled:
+      viewMode === "MONTHLY" &&
+      !activeEditCell &&
+      !isPropertiesOpen &&
+      activeCalcMenuCol === null,
+    searchInputRef,
+    onOpenRow: (id) => openPeekForPeriod(Number(id)),
+    onToggleSelectRow: (id) => {
+      const period = Number(id);
+      const row = paginatedVisibleRows.find((r) => r.period === period);
+      if (row && row.status !== "PAID") {
+        togglePeriodSelection(period, false);
+      }
+    },
+    onToggleShortcutsHelp: () => setShortcutsHelpOpen((prev) => !prev),
+  });
+
+  const handleExportCsv = useCallback(() => {
+    if (viewMode === "YEARLY") {
+      const { headers, rows } = buildYearlyScheduleCsvData(
+        schedule.yearlySummary,
+        isPrivacyMode
+      );
+      downloadUtf8Csv("skyone_lich_tra_no_theo_nam", headers, rows);
+      showActionToast("Đã xuất CSV tổng hợp theo năm.");
+      return;
+    }
+    const { headers, rows } = buildMonthlyScheduleCsvData(
+      allOrderedFilteredRows,
+      periodNotes,
+      isPrivacyMode
+    );
+    downloadUtf8Csv("skyone_lich_tra_no_chi_tiet", headers, rows);
+    showActionToast(`Đã xuất ${rows.length} kỳ ra tập tin CSV.`);
+  }, [
+    viewMode,
+    schedule.yearlySummary,
+    allOrderedFilteredRows,
+    periodNotes,
+    isPrivacyMode,
+    showActionToast,
+  ]);
 
   const renderStatusLabel = (row: MortgageScheduleRow) => {
     if (row.status === "PAID") {
@@ -1357,31 +1547,33 @@ export function SkyOneScheduleTab({
     switch (colId) {
       case "period":
         return (
-          <div className="flex items-center justify-between gap-1">
-            <div className="font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">
-              <HighlightText text={`#${row.period}`} query={searchQuery} />
-              {row.period <= 3 && (
-                <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                  3 kỳ đầu Đ1
-                </span>
-              )}
-              {row.isCashflowOverridden && (
+          <div className="flex items-center justify-between gap-1.5 min-w-0">
+            <div className="min-w-0 tabular-nums leading-tight">
+              <div className="font-extrabold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                <HighlightText text={`#${row.period}`} query={searchQuery} />
+                {row.period <= 3 && (
+                  <span className="ml-1 text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                    · Đợt 1
+                  </span>
+                )}
+              </div>
+              {(row.isCashflowOverridden || hasPersonalNote) && (
                 <span
-                  title={row.overrideNote || "Đã chỉnh tay dòng tiền"}
-                  className="block text-[10px] font-bold text-indigo-700 dark:text-indigo-300"
+                  title={row.overrideNote || periodNotes[row.period] || "Đã chỉnh tay"}
+                  className="block text-[10px] font-semibold text-indigo-700 dark:text-indigo-300 truncate mt-0.5"
                 >
-                  Đã chỉnh tay
-                </span>
-              )}
-              {hasPersonalNote && (
-                <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                  Có ghi chú
+                  {[
+                    row.isCashflowOverridden ? "Chỉnh tay" : null,
+                    hasPersonalNote ? "Ghi chú" : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               )}
             </div>
             <button
               type="button"
-              onClick={() => setActivePeekPeriod(row.period)}
+              onClick={() => openPeekForPeriod(row.period)}
               title={`Mở chi tiết kỳ #${row.period}`}
               aria-label={`Mở chi tiết kỳ ${row.period}`}
               data-testid={`open-side-peek-${row.period}`}
@@ -1742,39 +1934,94 @@ export function SkyOneScheduleTab({
       case "status":
         return renderStatusLabel(row);
 
-      case "actions":
+      case "actions": {
+        const handleCopySummary = () => {
+          if (typeof navigator === "undefined" || !navigator.clipboard) return;
+          const summaryText = `Kỳ #${row.period} (${formatDateVN(ov?.paidAt || row.dueDate)}) · Tổng đóng ${formatVNDMasked(row.totalPayment, isPrivacyMode)}`;
+          void navigator.clipboard.writeText(summaryText).then(() => {
+            showActionToast(`Đã sao chép tóm tắt kỳ #${row.period}.`);
+          });
+        };
+
+        const menuItems: RowActionMenuItem[] = [
+          {
+            id: "view-details",
+            label: "Xem chi tiết kỳ",
+            icon: Eye,
+            onClick: () => openPeekForPeriod(row.period),
+            testId: `schedule-row-view-${row.period}`,
+          },
+          {
+            id: "edit-cashflow",
+            label: isCashflowLocked
+              ? "Mở khóa & sửa dòng tiền"
+              : "Sửa dòng tiền kỳ này",
+            icon: Pencil,
+            onClick: () => {
+              if (isCashflowLocked) {
+                onSetCashflowLocked(false);
+              }
+              openPeekForPeriod(row.period, "edit");
+            },
+          },
+          {
+            id: "edit-note",
+            label: hasPersonalNote
+              ? "Sửa ghi chú cá nhân"
+              : "Thêm ghi chú cá nhân",
+            icon: FileText,
+            onClick: () => openPeekForPeriod(row.period, "note"),
+          },
+          {
+            id: "copy-summary",
+            label: "Sao chép tóm tắt kỳ",
+            icon: Copy,
+            separatorBefore: true,
+            onClick: handleCopySummary,
+          },
+          {
+            id: "locate-row",
+            label: "Định vị trên bảng",
+            icon: Crosshair,
+            onClick: () => jumpToPeriod(row.period),
+          },
+        ];
+
+        if (!isCashflowLocked && ov) {
+          menuItems.push({
+            id: "restore-default",
+            label: "Khôi phục mặc định kỳ này",
+            icon: RotateCcw,
+            tone: "danger",
+            separatorBefore: true,
+            onClick: () => clearOverride(row.period),
+          });
+        }
+
         return (
-          <div className="inline-flex items-center justify-end gap-1.5">
-            {!isCashflowLocked && ov && (
-              <button
-                type="button"
-                onClick={() => clearOverride(row.period)}
-                title="Khôi phục số mặc định cho kỳ này"
-                className="px-2 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 text-[11px] font-semibold cursor-pointer"
-              >
-                Mặc định
-              </button>
-            )}
-            {row.status === "PAID" ? (
-              <button
-                type="button"
-                onClick={() => onUndoPeriod(row.period)}
-                className="px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                <Undo2 className="w-3 h-3" />
-                Hoàn tác
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onOpenConfirmPeriods([row.period])}
-                className="px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold cursor-pointer whitespace-nowrap"
-              >
-                Xác nhận đóng
-              </button>
-            )}
-          </div>
+          <RowActionMenu
+            menuAriaLabel={`Thao tác cho kỳ #${row.period}`}
+            primaryAction={
+              row.status === "PAID"
+                ? {
+                    label: "Hoàn tác",
+                    icon: Undo2,
+                    tone: "default",
+                    title: `Hoàn tác xác nhận kỳ #${row.period}`,
+                    onClick: () => onUndoPeriod(row.period),
+                  }
+                : {
+                    label: "Đóng kỳ",
+                    icon: CheckCircle2,
+                    tone: "blue",
+                    title: `Xác nhận đóng kỳ #${row.period}`,
+                    onClick: () => onOpenConfirmPeriods([row.period]),
+                  }
+            }
+            menuItems={menuItems}
+          />
         );
+      }
     }
   };
 
@@ -1791,6 +2038,7 @@ export function SkyOneScheduleTab({
     const isChecked = selectedPeriods.includes(row.period);
     const isHighlighted = highlightedPeriod === row.period;
     const isPeeking = activePeekPeriod === row.period;
+    const isKeyboardFocused = focusedScheduleRowId === String(row.period);
     const ov = overrideMap.get(row.period);
     const rowBgClass = getRowBgHexClass(row, isHighlighted, isPeeking, ov);
 
@@ -1802,7 +2050,11 @@ export function SkyOneScheduleTab({
         }}
         onClick={(e) => handleRowClickForPeek(e, row.period)}
         className={`group/row transition-colors cursor-pointer ${scheduleDensityMeta.rowClassName} ${rowBgClass} ${
-          isHighlighted ? "ring-1 ring-inset ring-blue-400" : ""
+          isHighlighted
+            ? "ring-1 ring-inset ring-blue-400"
+            : isKeyboardFocused
+            ? "ring-2 ring-inset ring-blue-500/75"
+            : ""
         }`}
       >
         <SelectionRowCell
@@ -2004,41 +2256,28 @@ export function SkyOneScheduleTab({
                 const activeSort = sortIdx >= 0 ? sortRules[sortIdx] : null;
 
                 return (
-                  <th
+                  <SortableHeaderCell
                     key={col.id}
+                    label={meta.label}
+                    align={meta.align}
+                    sortable={Boolean(meta.sortField)}
+                    active={Boolean(activeSort)}
+                    direction={activeSort?.direction || "asc"}
+                    sortPriority={sortRules.length > 1 && sortIdx >= 0 ? sortIdx + 1 : undefined}
+                    onSort={
+                      meta.sortField
+                        ? () => handleAddOrToggleSort(meta.sortField!, undefined, false)
+                        : undefined
+                    }
+                    title={
+                      meta.sortField
+                        ? `Sắp xếp theo ${meta.label}`
+                        : meta.label
+                    }
                     style={style}
-                    className={`relative py-2.5 px-2 select-none bg-slate-50 dark:bg-slate-800 ${
-                      isLast ? "pr-4" : ""
-                    } ${meta.align === "right" ? "text-right" : "text-left"} ${pinClass}`}
+                    paddingClassName={`relative py-2.5 px-2.5 ${isLast ? "pr-4" : ""}`}
+                    className={`bg-slate-50 dark:bg-slate-800 ${pinClass}`}
                   >
-                    {meta.sortField ? (
-                      <button
-                        type="button"
-                        onClick={(e) =>
-                          handleAddOrToggleSort(meta.sortField!, undefined, e.shiftKey)
-                        }
-                        title={`Sắp xếp theo ${meta.label} (giữ Shift để sắp xếp nhiều cột)`}
-                        className={`w-full inline-flex items-center gap-1 cursor-pointer hover:text-slate-900 dark:hover:text-white transition-colors ${
-                          meta.align === "right" ? "justify-end" : "justify-start"
-                        } ${activeSort ? "text-indigo-700 dark:text-indigo-300" : ""}`}
-                      >
-                        <span className="truncate">{meta.label}</span>
-                        {activeSort &&
-                          (activeSort.direction === "asc" ? (
-                            <ArrowUp className="w-3 h-3 shrink-0" />
-                          ) : (
-                            <ArrowDown className="w-3 h-3 shrink-0" />
-                          ))}
-                        {activeSort && sortRules.length > 1 && (
-                          <span className="text-[9px] font-extrabold tabular-nums">
-                            {sortIdx + 1}
-                          </span>
-                        )}
-                      </button>
-                    ) : (
-                      <span className="truncate block">{meta.label}</span>
-                    )}
-
                     {/* Column Width Resize Handle */}
                     <span
                       role="separator"
@@ -2047,7 +2286,7 @@ export function SkyOneScheduleTab({
                       onMouseDown={(e) => startResizeColumn(e, col.id, col.width)}
                       className="absolute right-0 top-1.5 bottom-1.5 w-1.5 cursor-col-resize rounded-full hover:bg-blue-500/50 active:bg-blue-600 transition-colors"
                     />
-                  </th>
+                  </SortableHeaderCell>
                 );
               })}
             </tr>
@@ -2056,26 +2295,26 @@ export function SkyOneScheduleTab({
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {filteredRows.length === 0 ? (
               <tr>
-                <td
-                  colSpan={visibleColumns.length + 1}
-                  className="py-12 text-center text-slate-400 font-semibold space-y-2"
-                >
-                  <div>Không có kỳ trả nợ nào khớp với bộ lọc hiện tại.</div>
-                  {(filters.length > 0 || searchQuery) && (
-                    <button
-                      type="button"
-                      onClick={handleClearAllFilters}
-                      className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                    >
-                      Xóa tất cả bộ lọc
-                    </button>
-                  )}
+                <td colSpan={visibleColumns.length + 1}>
+                  <TableEmptyState
+                    mode={filters.length > 0 || searchQuery ? "filtered" : "empty"}
+                    searchQuery={searchQuery}
+                    title={
+                      filters.length > 0 || searchQuery
+                        ? "Không tìm thấy kỳ trả nợ phù hợp"
+                        : "Chưa có dữ liệu lịch trả nợ"
+                    }
+                    onResetFilters={
+                      filters.length > 0 || searchQuery ? handleClearAllFilters : undefined
+                    }
+                    accentTone="blue"
+                  />
                 </td>
               </tr>
             ) : prefs.groupBy === "NONE" ? (
-              processedFlatRows.map((row) => renderScheduleRow(row))
+              paginatedOrderedRows.map((row) => renderScheduleRow(row))
             ) : (
-              groupedRows.map((group) => {
+              paginatedGroupSegments.map(({ group, rows }) => {
                 const isCollapsed = prefs.collapsedGroups.includes(group.key);
                 return (
                   <React.Fragment key={group.key}>
@@ -2132,7 +2371,7 @@ export function SkyOneScheduleTab({
                         </div>
                       </td>
                     </tr>
-                    {!isCollapsed && group.rows.map((row) => renderScheduleRow(row))}
+                    {!isCollapsed && rows.map((row) => renderScheduleRow(row))}
                   </React.Fragment>
                 );
               })
@@ -2225,18 +2464,22 @@ export function SkyOneScheduleTab({
                               Tính +
                             </span>
                           ) : (
-                            <span className="truncate">
-                              <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 mr-1">
+                            <span
+                              className={`flex flex-col leading-tight ${
+                                meta.align === "right" ? "items-end" : "items-start"
+                              }`}
+                            >
+                              <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                                 {CALCULATE_MODE_SHORT[mode]}
                               </span>
                               <strong
-                                className={
+                                className={`whitespace-nowrap ${
                                   col.id === "principal"
                                     ? "text-blue-700 dark:text-blue-400"
                                     : col.id === "interest"
                                     ? "text-amber-700 dark:text-amber-300"
                                     : "text-slate-900 dark:text-slate-100"
-                                }
+                                }`}
                               >
                                 {formattedVal}
                               </strong>
@@ -2295,6 +2538,20 @@ export function SkyOneScheduleTab({
           )}
         </table>
       </div>
+
+      {allOrderedFilteredRows.length > 0 && (
+        <TablePagination
+          totalItems={allOrderedFilteredRows.length}
+          currentPage={currentPage}
+          totalPages={totalPages}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          itemLabel="kỳ"
+          accentTone="blue"
+          ariaLabel="Phân trang lịch trả nợ"
+        />
+      )}
     </div>
   );
 
@@ -2318,11 +2575,24 @@ export function SkyOneScheduleTab({
       )}
 
       {allOrderedFilteredRows.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 p-6 text-center text-xs text-slate-400 font-semibold">
-          Không có kỳ trả nợ nào khớp với bộ lọc hiện tại.
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800">
+          <TableEmptyState
+            mode={filters.length > 0 || searchQuery ? "filtered" : "empty"}
+            searchQuery={searchQuery}
+            title={
+              filters.length > 0 || searchQuery
+                ? "Không tìm thấy kỳ trả nợ phù hợp"
+                : "Chưa có dữ liệu lịch trả nợ"
+            }
+            onResetFilters={
+              filters.length > 0 || searchQuery ? handleClearAllFilters : undefined
+            }
+            accentTone="blue"
+            compact
+          />
         </div>
       ) : (
-        allOrderedFilteredRows.slice(0, 60).map((row) => {
+        paginatedOrderedRows.map((row) => {
           const isChecked = selectedPeriods.includes(row.period);
           const isHighlighted = highlightedPeriod === row.period;
           const ov = overrideMap.get(row.period);
@@ -2356,7 +2626,7 @@ export function SkyOneScheduleTab({
                     />
                   )}
                   <div
-                    onClick={() => setActivePeekPeriod(row.period)}
+                    onClick={() => openPeekForPeriod(row.period)}
                     className="cursor-pointer"
                   >
                     <span className="text-sm font-black text-slate-900 dark:text-slate-100 tabular-nums">
@@ -2504,7 +2774,7 @@ export function SkyOneScheduleTab({
               <div className="flex items-center justify-between gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => setActivePeekPeriod(row.period)}
+                  onClick={() => openPeekForPeriod(row.period)}
                   className="text-[11px] font-semibold text-blue-700 dark:text-blue-400 inline-flex items-center gap-1 cursor-pointer"
                 >
                   <PanelRightOpen className="w-3.5 h-3.5" />
@@ -2535,10 +2805,20 @@ export function SkyOneScheduleTab({
           );
         })
       )}
-      {allOrderedFilteredRows.length > 60 && (
-        <p className="text-center text-xs text-slate-500 dark:text-slate-400 py-2">
-          Đang hiển thị 60 kỳ đầu theo bộ lọc. Dùng chip lọc Năm vay hoặc chế độ Theo Năm để xem nhanh các năm sau.
-        </p>
+      {allOrderedFilteredRows.length > 0 && (
+        <div className="rounded-xl border border-[#DCE4EE] dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+          <TablePagination
+            totalItems={allOrderedFilteredRows.length}
+            currentPage={currentPage}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+            itemLabel="kỳ"
+            accentTone="blue"
+            ariaLabel="Phân trang lịch trả nợ di động"
+          />
+        </div>
       )}
     </div>
   );
@@ -2737,6 +3017,8 @@ export function SkyOneScheduleTab({
         override={activePeekRow ? overrideMap.get(activePeekRow.period) : undefined}
         isPrivacyMode={isPrivacyMode}
         isCashflowLocked={isCashflowLocked}
+        peekMode={peekMode}
+        focusSection={peekFocusSection}
         isSplitEmbedded={splitEmbedded}
         canGoPrev={activePeekIndex > 0}
         canGoNext={activePeekIndex >= 0 && activePeekIndex < allOrderedFilteredRows.length - 1}
@@ -2746,7 +3028,7 @@ export function SkyOneScheduleTab({
         onClearPeriodOverride={clearOverride}
         onGoPrev={() => {
           if (activePeekIndex > 0) {
-            setActivePeekPeriod(allOrderedFilteredRows[activePeekIndex - 1].period);
+            openPeekForPeriod(allOrderedFilteredRows[activePeekIndex - 1].period);
           }
         }}
         onGoNext={() => {
@@ -2754,7 +3036,7 @@ export function SkyOneScheduleTab({
             activePeekIndex >= 0 &&
             activePeekIndex < allOrderedFilteredRows.length - 1
           ) {
-            setActivePeekPeriod(allOrderedFilteredRows[activePeekIndex + 1].period);
+            openPeekForPeriod(allOrderedFilteredRows[activePeekIndex + 1].period);
           }
         }}
         onJumpToRow={(p) => jumpToPeriod(p)}
@@ -2764,7 +3046,10 @@ export function SkyOneScheduleTab({
           onSetCashflowLocked(false);
           setViewMode("MONTHLY");
         }}
-        onClose={() => setActivePeekPeriod(null)}
+        onClose={() => {
+          setActivePeekPeriod(null);
+          setPeekFocusSection(null);
+        }}
       />
     );
   };
@@ -2791,6 +3076,10 @@ export function SkyOneScheduleTab({
       onSwitchViewMode={setViewMode}
       filters={filters}
       searchQuery={searchQuery}
+      searchInputRef={searchInputRef}
+      statusCounts={statusCounts}
+      activeQuickTab={activeQuickTab}
+      onSelectQuickTab={handleSelectQuickTab}
       sortRules={sortRules}
       onChangeSearchQuery={setSearchQuery}
       onAddOrUpdateFilter={handleAddOrUpdateFilter}
@@ -2823,6 +3112,9 @@ export function SkyOneScheduleTab({
       }
       onSelectDuePeriods={selectUpToCurrentPeriods}
       onJumpToReference={() => jumpToPeriod(schedule.currentReferencePeriod)}
+      onExportCsv={handleExportCsv}
+      shortcutsHelpOpen={shortcutsHelpOpen}
+      onShortcutsHelpOpenChange={setShortcutsHelpOpen}
       isCashflowLocked={isCashflowLocked}
       invalidDateCount={invalidDateRows.length}
       onUnlockCashflow={() => {
@@ -2899,6 +3191,15 @@ export function SkyOneScheduleTab({
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 px-3.5 py-2.5 space-y-2 shrink-0">
           {renderToolbarSection(true)}
           {renderLockNoticeBanner(true)}
+          {actionToast && (
+            <div
+              role="status"
+              className="rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-3 py-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-200 inline-flex items-center gap-1.5"
+            >
+              <Check className="w-3.5 h-3.5 shrink-0" />
+              <span>{actionToast}</span>
+            </div>
+          )}
         </div>
 
         {schedule.rows.length === 0 ? (
@@ -3023,10 +3324,19 @@ export function SkyOneScheduleTab({
         </div>
       </section>
 
-      {/* Notion-style View Tabs + Filter/Sort Chips Toolbar */}
+      {/* Notion-style View Tabs + Quick Status + Filter/Sort Chips Toolbar */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-3.5 sm:p-4 space-y-2.5">
         {renderToolbarSection(false)}
         {renderLockNoticeBanner(false)}
+        {actionToast && (
+          <div
+            role="status"
+            className="rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-3 py-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-200 inline-flex items-center gap-1.5"
+          >
+            <Check className="w-3.5 h-3.5 shrink-0" />
+            <span>{actionToast}</span>
+          </div>
+        )}
       </div>
 
       {schedule.rows.length === 0 ? renderEmptyRecovery() : null}

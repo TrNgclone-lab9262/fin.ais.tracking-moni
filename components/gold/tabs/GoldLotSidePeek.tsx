@@ -19,6 +19,7 @@ import {
   formatChiWeight,
 } from "@/lib/goldEngine";
 import {
+  DetailPeekMode,
   FamilyMember,
   GoldCategory,
   GoldLot,
@@ -35,6 +36,7 @@ import {
 interface GoldLotSidePeekProps {
   evaluation: GoldLotEvaluation | null;
   sales: GoldSaleEvent[];
+  peekMode?: DetailPeekMode;
   isPrivacyMode: boolean;
   husbandName: string;
   wifeName: string;
@@ -51,6 +53,7 @@ interface GoldLotSidePeekProps {
 export function GoldLotSidePeek({
   evaluation,
   sales,
+  peekMode = "CENTER",
   isPrivacyMode,
   husbandName,
   wifeName,
@@ -250,6 +253,7 @@ export function GoldLotSidePeek({
   return (
     <TableSidePeekDrawer
       isOpen={Boolean(evaluation)}
+      peekMode={peekMode}
       title={lot ? lot.brand : "Chi tiết lô vàng"}
       subtitle={subtitleNode}
       onClose={onClose}

@@ -4,12 +4,14 @@ import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertCircle, Check, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useDialogA11y } from "@/src/hooks/useDialogA11y";
+import { DetailPeekMode } from "@/types/finance";
 
 export interface TableSidePeekDrawerProps {
   isOpen: boolean;
   title: string;
   subtitle?: React.ReactNode;
   onClose: () => void;
+  peekMode?: DetailPeekMode;
   isSplitEmbedded?: boolean;
   canGoPrev?: boolean;
   canGoNext?: boolean;
@@ -40,6 +42,7 @@ export function TableSidePeekDrawer({
   title,
   subtitle,
   onClose,
+  peekMode = "SIDE",
   isSplitEmbedded = false,
   canGoPrev = false,
   canGoNext = false,
@@ -47,7 +50,7 @@ export function TableSidePeekDrawer({
   onGoNext,
   prevAriaLabel = "Dòng trước",
   nextAriaLabel = "Dòng sau",
-  closeAriaLabel = "Đóng ngăn kéo chi tiết",
+  closeAriaLabel = "Đóng chi tiết",
   closeTestId = "side-peek-close-btn",
   isDirty = false,
   onDiscardChanges,
@@ -85,6 +88,33 @@ export function TableSidePeekDrawer({
     else if (action === "PREV") onGoPrev?.();
     else if (action === "NEXT") onGoNext?.();
   };
+
+  useEffect(() => {
+    if (!isOpen || typeof window === "undefined") return;
+    if (!onGoPrev && !onGoNext) return;
+    const handleStepKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === "ArrowLeft" && canGoPrev) {
+        e.preventDefault();
+        requestAction("PREV");
+      } else if (e.key === "ArrowRight" && canGoNext) {
+        e.preventDefault();
+        requestAction("NEXT");
+      }
+    };
+    window.addEventListener("keydown", handleStepKey);
+    return () => window.removeEventListener("keydown", handleStepKey);
+  });
 
   useDialogA11y({
     isOpen: isOpen && !isSplitEmbedded,
@@ -128,7 +158,7 @@ export function TableSidePeekDrawer({
                 type="button"
                 disabled={!canGoPrev}
                 onClick={() => requestAction("PREV")}
-                title={`${prevAriaLabel} trong danh sách`}
+                title={`${prevAriaLabel} trong danh sách (Alt + ←)`}
                 aria-label={prevAriaLabel}
                 className="p-1.5 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
               >
@@ -138,7 +168,7 @@ export function TableSidePeekDrawer({
                 type="button"
                 disabled={!canGoNext}
                 onClick={() => requestAction("NEXT")}
-                title={`${nextAriaLabel} trong danh sách`}
+                title={`${nextAriaLabel} trong danh sách (Alt + →)`}
                 aria-label={nextAriaLabel}
                 className="p-1.5 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
               >
@@ -149,7 +179,7 @@ export function TableSidePeekDrawer({
           <button
             type="button"
             onClick={() => requestAction("CLOSE")}
-            title="Đóng ngăn kéo (Esc)"
+            title="Đóng chi tiết (Esc)"
             aria-label={closeAriaLabel}
             data-testid={closeTestId}
             className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-700/70 cursor-pointer ml-1"
@@ -230,6 +260,41 @@ export function TableSidePeekDrawer({
           >
             {panelBody}
           </motion.aside>
+        )}
+      </AnimatePresence>
+    );
+  }
+
+  if (peekMode === "CENTER") {
+    return (
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            key="center-peek-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-[50] flex items-center justify-center p-3 sm:p-6 bg-slate-950/55 backdrop-blur-xs"
+            onClick={() => requestAction("CLOSE")}
+          >
+            <motion.aside
+              ref={overlayPanelRef}
+              tabIndex={-1}
+              role="dialog"
+              aria-modal="true"
+              data-table-center-peek="true"
+              initial={{ opacity: 0, scale: 0.97, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.97, y: 8 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              aria-label={ariaLabel || title}
+              onClick={(e) => e.stopPropagation()}
+              className="outline-none w-full max-w-2xl lg:max-w-3xl h-[min(90dvh,780px)] rounded-2xl border border-[#DCE4EE] dark:border-slate-700 shadow-2xl overflow-hidden"
+            >
+              {panelBody}
+            </motion.aside>
+          </motion.div>
         )}
       </AnimatePresence>
     );

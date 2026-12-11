@@ -2,15 +2,22 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowRight,
+  ArrowRightLeft,
   Check,
   CheckCircle2,
+  CheckSquare,
+  ClipboardCopy,
+  Copy,
   Download,
+  Eye,
   FileText,
   GitCompareArrows,
   History,
   Lock,
   Plus,
   Search,
+  Square,
   Trash2,
   Wallet,
   X,
@@ -22,23 +29,34 @@ import { ModalFooter } from "@/components/common/ModalFooter";
 import { BoqItemSidePeek, BoqItemSidePeekPatch } from "@/components/interior/BoqItemSidePeek";
 import { InteriorBoqAiAndPaymentPanel } from "@/components/interior/InteriorBoqAiAndPaymentPanel";
 import {
+  ActiveFilterChipItem,
+  ActiveFilterChips,
   ColumnVisibilityMenu,
   ContextualBulkBar,
   createSavedFlashKey,
   DensitySwitcher,
   HighlightText,
   InlineEditableCell,
+  QuickStatusTabs,
+  RowActionMenu,
+  RowActionMenuItem,
   SelectionHeaderCell,
   SelectionRowCell,
   SortableHeaderCell,
   SortDirection,
   TableColumnToggleItem,
+  TableEmptyState,
+  TablePagination,
+  TableShortcutsHelp,
   TableStickyFooter,
   useRowSelection,
   useSavedCellFlash,
   useTableDensity,
+  useTableKeyboardNavigation,
+  useTablePagination,
 } from "@/components/common/table";
 import { getScopedStorageKey } from "@/lib/storage";
+import { copyTextToClipboard } from "@/lib/rowClipboard";
 import { useFinance } from "@/context/FinanceContext";
 import {
   FamilyMember,
@@ -80,11 +98,11 @@ type BoqColumnId =
   | "paidRemaining"
   | "status";
 
-const BOQ_COLS_STORAGE_KEY = "HOME_MONI_TABLE_COLS_V1::interior_boq";
+const BOQ_COLS_STORAGE_KEY = "HOME_MONI_TABLE_COLS_V2::interior_boq";
 
 const DEFAULT_BOQ_COLUMNS: TableColumnToggleItem[] = [
   { id: "name", label: "Hạng mục & NCC", visible: true, hideable: false },
-  { id: "spec", label: "Quy cách", visible: true, hideable: true },
+  { id: "spec", label: "Quy cách (cột riêng)", visible: false, hideable: true },
   { id: "unitPrice", label: "Đơn giá (VNĐ)", visible: true, hideable: true },
   { id: "totalPrice", label: "Thành tiền (VNĐ)", visible: true, hideable: true },
   { id: "paidRemaining", label: "Đã chi / Còn", visible: true, hideable: true },
@@ -94,7 +112,7 @@ const DEFAULT_BOQ_COLUMNS: TableColumnToggleItem[] = [
 function readStoredBoqColumns(): Record<BoqColumnId, boolean> {
   const fallback: Record<BoqColumnId, boolean> = {
     name: true,
-    spec: true,
+    spec: false,
     unitPrice: true,
     totalPrice: true,
     paidRemaining: true,
@@ -108,7 +126,7 @@ function readStoredBoqColumns(): Record<BoqColumnId, boolean> {
     const parsed = JSON.parse(raw) as Partial<Record<BoqColumnId, boolean>>;
     return {
       name: true,
-      spec: typeof parsed.spec === "boolean" ? parsed.spec : true,
+      spec: typeof parsed.spec === "boolean" ? parsed.spec : false,
       unitPrice: typeof parsed.unitPrice === "boolean" ? parsed.unitPrice : true,
       totalPrice: typeof parsed.totalPrice === "boolean" ? parsed.totalPrice : true,
       paidRemaining:
@@ -155,6 +173,7 @@ export function BoqProcurementTab({
   const isScenarioLocked = Boolean(activeScenario.isLockedBaseline);
   const [boqGroupFilter, setBoqGroupFilter] = useState<InteriorBoqGroup | "ALL">("ALL");
   const [phaseFilter, setPhaseFilter] = useState<InteriorExecutionPhase | "ALL">("ALL");
+  const [boqStatusFilter, setBoqStatusFilter] = useState<InteriorProcurementStatus | "ALL">("ALL");
   const [boqSearch, setBoqSearch] = useState<string>("");
   const [boqSortField, setBoqSortField] = useState<BoqSortField | null>(null);
   const [boqSortDir, setBoqSortDir] = useState<SortDirection>("desc");
@@ -211,6 +230,9 @@ export function BoqProcurementTab({
   const [payNotice, setPayNotice] = useState<string | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
   const [extraError, setExtraError] = useState<string | null>(null);
+  const [isMobileSelectMode, setIsMobileSelectMode] = useState<boolean>(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState<boolean>(false);
+  const boqSearchInputRef = useRef<HTMLInputElement>(null);
   const noticeTimerRef = useRef<number | null>(null);
   const { triggerFlash: triggerBoqFlash, isFlashed: isBoqCellFlashed } = useSavedCellFlash();
 
@@ -252,7 +274,7 @@ export function BoqProcurementTab({
   const handleResetBoqColumns = () => {
     setBoqColVisibility({
       name: true,
-      spec: true,
+      spec: false,
       unitPrice: true,
       totalPrice: true,
       paidRemaining: true,
@@ -280,16 +302,51 @@ export function BoqProcurementTab({
       setBoqSortField(field);
       setBoqSortDir(field === "name" || field === "status" ? "asc" : "desc");
     }
+    setBoqPage(1);
   };
 
   const nhanBidPerChi = goldPortfolio.quotes.NHAN_9999?.buyPricePerChi || 9_050_000;
+
+  const boqStatusCounts = useMemo(() => {
+    const q = boqSearch.trim().toLowerCase();
+    const counts: Record<InteriorProcurementStatus | "ALL", number> = {
+      ALL: 0,
+      PLANNED: 0,
+      QUOTED: 0,
+      DEPOSITED: 0,
+      INSTALLED: 0,
+    };
+    for (const r of activeBoq.rows) {
+      const groupOk = boqGroupFilter === "ALL" || r.boqGroup === boqGroupFilter;
+      const phaseOk = phaseFilter === "ALL" || r.executionPhase === phaseFilter;
+      if (!groupOk || !phaseOk) continue;
+      if (q) {
+        const hay = [
+          r.name,
+          r.vendorName || "",
+          r.note || "",
+          r.specLabel,
+          BOQ_GROUP_META[r.boqGroup].shortLabel,
+          PROCUREMENT_STATUS_META[r.procurementStatus].label,
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+      counts.ALL += 1;
+      counts[r.procurementStatus] += 1;
+    }
+    return counts;
+  }, [activeBoq.rows, boqGroupFilter, phaseFilter, boqSearch]);
 
   const filteredRows = useMemo(() => {
     const q = boqSearch.trim().toLowerCase();
     const list = activeBoq.rows.filter((r) => {
       const groupOk = boqGroupFilter === "ALL" || r.boqGroup === boqGroupFilter;
       const phaseOk = phaseFilter === "ALL" || r.executionPhase === phaseFilter;
-      if (!groupOk || !phaseOk) return false;
+      const statusOk =
+        boqStatusFilter === "ALL" || r.procurementStatus === boqStatusFilter;
+      if (!groupOk || !phaseOk || !statusOk) return false;
       if (!q) return true;
       const hay = [
         r.name,
@@ -335,12 +392,81 @@ export function BoqProcurementTab({
       }
       return cmp * dir;
     });
-  }, [activeBoq.rows, boqGroupFilter, phaseFilter, boqSearch, boqSortField, boqSortDir]);
+  }, [
+    activeBoq.rows,
+    boqGroupFilter,
+    phaseFilter,
+    boqStatusFilter,
+    boqSearch,
+    boqSortField,
+    boqSortDir,
+  ]);
 
   const isFilteredBoq =
     boqGroupFilter !== "ALL" ||
     phaseFilter !== "ALL" ||
+    boqStatusFilter !== "ALL" ||
     boqSearch.trim().length > 0;
+
+  const boqActiveFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (boqStatusFilter !== "ALL") {
+      chips.push({
+        id: "status",
+        label: "Trạng thái",
+        value: PROCUREMENT_STATUS_META[boqStatusFilter].label,
+        onRemove: () => setBoqStatusFilter("ALL"),
+      });
+    }
+    if (boqGroupFilter !== "ALL") {
+      chips.push({
+        id: "group",
+        label: "Nhóm",
+        value: BOQ_GROUP_META[boqGroupFilter].shortLabel,
+        onRemove: () => setBoqGroupFilter("ALL"),
+      });
+    }
+    if (phaseFilter !== "ALL") {
+      chips.push({
+        id: "phase",
+        label: "Giai đoạn",
+        value: EXECUTION_PHASE_META[phaseFilter].shortLabel,
+        onRemove: () => setPhaseFilter("ALL"),
+      });
+    }
+    if (boqSearch.trim()) {
+      chips.push({
+        id: "search",
+        label: "Từ khóa",
+        value: boqSearch.trim(),
+        onRemove: () => setBoqSearch(""),
+      });
+    }
+    return chips;
+  }, [boqStatusFilter, boqGroupFilter, phaseFilter, boqSearch]);
+
+  const {
+    currentPage: boqPage,
+    setCurrentPage: setBoqPage,
+    pageSize: boqPageSize,
+    setPageSize: setBoqPageSize,
+    totalPages: boqTotalPages,
+    startIndex: boqStartIndex,
+    endIndex: boqEndIndex,
+  } = useTablePagination("interior_boq", filteredRows.length, 25);
+
+  const paginatedBoqRows = useMemo(
+    () => filteredRows.slice(boqStartIndex, boqEndIndex),
+    [filteredRows, boqStartIndex, boqEndIndex]
+  );
+
+  const handleResetAllBoqFilters = () => {
+    setBoqStatusFilter("ALL");
+    setBoqGroupFilter("ALL");
+    setPhaseFilter("ALL");
+    setBoqSearch("");
+    setBoqPage(1);
+  };
 
   const filteredBoqSummary = useMemo(
     () =>
@@ -363,8 +489,8 @@ export function BoqProcurementTab({
   const boqPaidIdx = boqVisibleDataCols.indexOf("paidRemaining");
 
   const visibleBoqRowKeys = useMemo(
-    () => filteredRows.map((r) => `${r.origin}_${r.id}`),
-    [filteredRows]
+    () => paginatedBoqRows.map((r) => `${r.origin}_${r.id}`),
+    [paginatedBoqRows]
   );
 
   const {
@@ -376,6 +502,14 @@ export function BoqProcurementTab({
     selectAllIds: selectAllBoqIds,
     clearSelection: clearBoqSelection,
   } = useRowSelection(visibleBoqRowKeys);
+
+  const { focusedRowId: focusedBoqRowKey } = useTableKeyboardNavigation({
+    rowIds: visibleBoqRowKeys,
+    searchInputRef: boqSearchInputRef,
+    onOpenRow: (rowKey) => setActivePeekRowKey(rowKey),
+    onToggleSelectRow: (rowKey) => toggleBoqRow(rowKey, false),
+    onToggleShortcutsHelp: () => setIsShortcutsOpen((prev) => !prev),
+  });
 
   const validSelectedBoqRows = useMemo(
     () => activeBoq.rows.filter((r) => selectedBoqKeys.has(`${r.origin}_${r.id}`)),
@@ -590,6 +724,73 @@ export function BoqProcurementTab({
     triggerBoqFlash(createSavedFlashKey(rowKey, "phase"));
   };
 
+  const handleDuplicateBoqRow = (row: BoqUnifiedRow) => {
+    if (isScenarioLocked) return;
+    const created = addInteriorExtraBoqItem({
+      name: `${row.name} (Bản sao)`,
+      roomId: row.roomId || "room_living_dining",
+      boqGroup: row.boqGroup,
+      executionPhase: row.executionPhase,
+      source: row.source === "DEVELOPER_INCLUDED" ? "NEW_PURCHASE" : row.source,
+      unit: row.unit || "gói",
+      quantity: row.quantity || 1,
+      unitPriceVnd: row.unitPriceVnd,
+      procurementStatus: "PLANNED",
+      vendorName: row.vendorName,
+      leadTimeDays: row.leadTimeDays,
+      warrantyMonths: row.warrantyMonths,
+      note: row.note,
+    });
+    triggerBoqFlash(createSavedFlashKey(`EXTRA_LINE_${created.id}`, "peek"));
+    flashNotice(`Đã nhân bản hạng mục "${row.name}" vào BOQ ✓`, 2600);
+  };
+
+  const handleAdvanceBoqStatus = (row: BoqUnifiedRow) => {
+    if (isScenarioLocked || row.source === "DEVELOPER_INCLUDED") return;
+    const order: InteriorProcurementStatus[] = [
+      "PLANNED",
+      "QUOTED",
+      "DEPOSITED",
+      "INSTALLED",
+    ];
+    const currentIdx = order.indexOf(row.procurementStatus);
+    if (currentIdx === -1 || currentIdx >= order.length - 1) return;
+    const nextStatus = order[currentIdx + 1];
+    updateBoqItemStatus(row.origin, row.id, nextStatus);
+    const rowKey = `${row.origin}_${row.id}`;
+    triggerBoqFlash(createSavedFlashKey(rowKey, "status"));
+    flashNotice(
+      `Đã chuyển "${row.name}" → ${PROCUREMENT_STATUS_META[nextStatus].label} ✓`,
+      2400
+    );
+  };
+
+  const handleCopyBoqSummary = async (row: BoqUnifiedRow) => {
+    const summaryLine = [
+      row.name,
+      row.specLabel,
+      `Thành tiền: ${formatVNDMasked(row.totalPriceVnd, isPrivacyMode)}`,
+      `Đã chi: ${formatVNDMasked(row.paidAmountVnd, isPrivacyMode)}`,
+      PROCUREMENT_STATUS_META[row.procurementStatus].label,
+      row.vendorName ? `NCC: ${row.vendorName}` : null,
+      `ID: ${row.id}`,
+    ]
+      .filter(Boolean)
+      .join(" | ");
+    const ok = await copyTextToClipboard(summaryLine);
+    flashNotice(
+      ok ? "Đã sao chép tóm tắt hạng mục BOQ ✓" : "Không thể truy cập Clipboard.",
+      2400
+    );
+  };
+
+  const handleExportBoqRowCsv = (row: BoqUnifiedRow) => {
+    exportSelectedBoqRowsToCsv(activeScenario, [row], {
+      maskSensitive: isPrivacyMode,
+    });
+    flashNotice(`Đã xuất CSV cho hạng mục "${row.name}" ✓`, 2400);
+  };
+
   const handleRowStatusChange = (
     row: BoqUnifiedRow,
     nextStatus: InteriorProcurementStatus
@@ -731,7 +932,10 @@ export function BoqProcurementTab({
             <button
               key={pf.id}
               type="button"
-              onClick={() => setPhaseFilter(pf.id)}
+              onClick={() => {
+                setPhaseFilter(pf.id);
+                setBoqPage(1);
+              }}
               className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap transition-colors cursor-pointer ${
                 phaseFilter === pf.id
                   ? "bg-teal-600 border-teal-600 text-white"
@@ -745,7 +949,24 @@ export function BoqProcurementTab({
       </div>
 
       {/* Action Bar & BOQ Table */}
-      <div className="bg-[var(--surface)] border border-[var(--border-subtle)] shadow-xs rounded-xl p-4 sm:p-5 space-y-4">
+      <div className="bg-[var(--surface)] border border-[var(--border-subtle)] shadow-xs rounded-xl px-4 sm:px-5 pt-2 pb-4 sm:pb-5 space-y-3.5">
+        <QuickStatusTabs
+          accentTone="teal"
+          ariaLabel="Lọc nhanh hạng mục theo trạng thái mua sắm"
+          activeId={boqStatusFilter}
+          onChange={(id) => {
+            setBoqStatusFilter(id as InteriorProcurementStatus | "ALL");
+            setBoqPage(1);
+          }}
+          items={[
+            { id: "ALL", label: "Tất cả", count: boqStatusCounts.ALL },
+            { id: "PLANNED", label: "Dự kiến", count: boqStatusCounts.PLANNED },
+            { id: "QUOTED", label: "Đã báo giá", count: boqStatusCounts.QUOTED },
+            { id: "DEPOSITED", label: "Đã đặt cọc", count: boqStatusCounts.DEPOSITED },
+            { id: "INSTALLED", label: "Đã nghiệm thu", count: boqStatusCounts.INSTALLED },
+          ]}
+        />
+
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {(
@@ -754,14 +975,17 @@ export function BoqProcurementTab({
               <button
                 key={grp}
                 type="button"
-                onClick={() => setBoqGroupFilter(grp)}
+                onClick={() => {
+                  setBoqGroupFilter(grp);
+                  setBoqPage(1);
+                }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                   boqGroupFilter === grp
                     ? "bg-slate-900 dark:bg-teal-500 text-white dark:text-slate-950"
                     : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
                 }`}
               >
-                {grp === "ALL" ? `Tất cả (${activeBoq.rows.length})` : BOQ_GROUP_META[grp].shortLabel}
+                {grp === "ALL" ? `Tất cả nhóm (${activeBoq.rows.length})` : BOQ_GROUP_META[grp].shortLabel}
               </button>
             ))}
           </div>
@@ -791,11 +1015,19 @@ export function BoqProcurementTab({
             </button>
             <button
               type="button"
-              onClick={() => exportBoqToCsv(activeScenario, activeBoq)}
+              onClick={() => {
+                if (isFilteredBoq && filteredRows.length > 0) {
+                  exportSelectedBoqRowsToCsv(activeScenario, filteredRows);
+                  flashNotice(`Đã xuất CSV ${filteredRows.length} hạng mục đang lọc ✓`, 2600);
+                } else {
+                  exportBoqToCsv(activeScenario, activeBoq);
+                  flashNotice("Đã xuất CSV toàn bộ bảng BOQ ✓", 2600);
+                }
+              }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Xuất CSV</span>
+              <span>{isFilteredBoq ? `Xuất CSV (${filteredRows.length})` : "Xuất CSV"}</span>
             </button>
             <button
               type="button"
@@ -808,22 +1040,29 @@ export function BoqProcurementTab({
           </div>
         </div>
 
-        {/* Sub-Toolbar: Search + Density + Column Visibility */}
+        {/* Sub-Toolbar: Search + Density + Column Visibility + Mobile Multi-select */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
           <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
-            <div className="relative w-full sm:w-64">
+            <div className="relative flex-1 min-w-[180px] sm:flex-none sm:w-72">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                ref={boqSearchInputRef}
                 type="text"
                 value={boqSearch}
-                onChange={(e) => setBoqSearch(e.target.value)}
-                placeholder="Tìm hạng mục, NCC, ghi chú..."
-                className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-teal-600"
+                onChange={(e) => {
+                  setBoqSearch(e.target.value);
+                  setBoqPage(1);
+                }}
+                placeholder="Tìm hạng mục, NCC, quy cách... (/)"
+                className="w-full h-9 sm:h-8 pl-8 pr-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-teal-600"
               />
               {boqSearch && (
                 <button
                   type="button"
-                  onClick={() => setBoqSearch("")}
+                  onClick={() => {
+                    setBoqSearch("");
+                    setBoqPage(1);
+                  }}
                   aria-label="Xóa tìm kiếm BOQ"
                   className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                 >
@@ -834,6 +1073,29 @@ export function BoqProcurementTab({
             <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
               {filteredRows.length}/{activeBoq.rows.length} hạng mục
             </span>
+            <button
+              type="button"
+              onClick={() => {
+                setIsMobileSelectMode((prev) => {
+                  const next = !prev;
+                  if (!next) clearBoqSelection();
+                  return next;
+                });
+              }}
+              aria-pressed={isMobileSelectMode}
+              className={`md:hidden ml-auto min-h-[36px] px-2.5 py-1 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer transition-colors ${
+                isMobileSelectMode
+                  ? "bg-teal-600 border-teal-600 text-white"
+                  : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+              }`}
+            >
+              {isMobileSelectMode ? (
+                <CheckSquare className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <Square className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{isMobileSelectMode ? "Xong" : "Chọn nhiều"}</span>
+            </button>
           </div>
 
           <div className="hidden md:flex items-center gap-2 shrink-0">
@@ -843,11 +1105,274 @@ export function BoqProcurementTab({
               onResetColumns={handleResetBoqColumns}
             />
             <DensitySwitcher value={boqDensity} onChange={setBoqDensity} />
+            <TableShortcutsHelp
+              isOpen={isShortcutsOpen}
+              onOpenChange={setIsShortcutsOpen}
+            />
           </div>
         </div>
 
-        {/* BOQ Table */}
-        <div className="overflow-auto max-h-[600px] rounded-xl border border-slate-100 dark:border-slate-800">
+        <ActiveFilterChips
+          chips={boqActiveFilterChips}
+          onClearAll={handleResetAllBoqFilters}
+          accentTone="teal"
+        />
+
+        {/* Mobile BOQ Dual-View Card List (< md) */}
+        <div className="md:hidden space-y-2.5">
+          {isMobileSelectMode && paginatedBoqRows.length > 0 && (
+            <div className="rounded-xl bg-teal-50/90 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-teal-900 dark:text-teal-200 tabular-nums">
+                Đã chọn {validSelectedBoqRows.length}/{filteredRows.length} mục
+              </span>
+              <button
+                type="button"
+                onClick={toggleAllBoqVisible}
+                className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-teal-300 dark:border-teal-700 font-bold text-teal-800 dark:text-teal-200 cursor-pointer"
+              >
+                {allBoqSelected ? "Bỏ chọn trang" : "Chọn trang này"}
+              </button>
+            </div>
+          )}
+
+          {filteredRows.length === 0 ? (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+              <TableEmptyState
+                compact
+                accentTone="teal"
+                mode={isFilteredBoq ? "filtered" : "empty"}
+                title={
+                  isFilteredBoq
+                    ? "Không có hạng mục BOQ nào khớp bộ lọc"
+                    : "Phương án này chưa có hạng mục BOQ nào"
+                }
+                description={
+                  isFilteredBoq
+                    ? "Thử đổi nhóm hạng mục, giai đoạn thi công, trạng thái hoặc xóa từ khóa tìm kiếm."
+                    : "Thêm hạng mục nội thất hoặc gói hoàn thiện để bắt đầu lập dự toán chi tiết."
+                }
+                onResetFilters={isFilteredBoq ? handleResetAllBoqFilters : undefined}
+                primaryAction={
+                  !isScenarioLocked
+                    ? {
+                        label: "Thêm hạng mục BOQ",
+                        onClick: () => {
+                          setExtraError(null);
+                          setIsAddExtraModalOpen(true);
+                        },
+                      }
+                    : undefined
+                }
+              />
+            </div>
+          ) : (
+            <>
+              {paginatedBoqRows.map((row) => {
+                const rowKey = `${row.origin}_${row.id}`;
+                const isRowSelected = selectedBoqKeys.has(rowKey);
+                const isRowPeeking = activePeekRowKey === rowKey;
+                const isRowFlashed = isBoqCellFlashed(createSavedFlashKey(rowKey, "peek"));
+                const isPaymentsOpen = expandedPaymentsRowKey === rowKey;
+                const paidPct =
+                  row.totalPriceVnd > 0
+                    ? Math.min(100, Math.round((row.paidAmountVnd / row.totalPriceVnd) * 100))
+                    : 0;
+
+                return (
+                  <article
+                    key={`mobile-boq-${rowKey}`}
+                    className={`rounded-xl border p-3.5 space-y-2.5 transition-colors ${
+                      isRowFlashed
+                        ? "bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-700"
+                        : isRowPeeking || isRowSelected
+                          ? "bg-teal-50/70 dark:bg-teal-950/35 border-teal-400 dark:border-teal-600"
+                          : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-start gap-2 min-w-0">
+                        {isMobileSelectMode && (
+                          <button
+                            type="button"
+                            onClick={(e) => toggleBoqRow(rowKey, e.shiftKey)}
+                            aria-label={`Chọn hạng mục ${row.name}`}
+                            aria-pressed={isRowSelected}
+                            className="w-9 h-9 min-w-[36px] min-h-[36px] -ml-1 rounded-lg flex items-center justify-center text-teal-600 dark:text-teal-400 cursor-pointer shrink-0"
+                          >
+                            {isRowSelected ? (
+                              <CheckSquare className="w-5 h-5" />
+                            ) : (
+                              <Square className="w-5 h-5 text-slate-400" />
+                            )}
+                          </button>
+                        )}
+                        <div className="min-w-0 space-y-0.5">
+                          <h4 className="text-sm font-extrabold text-slate-900 dark:text-white leading-snug">
+                            <HighlightText text={row.name} query={boqSearch} />
+                          </h4>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                            <HighlightText
+                              text={BOQ_GROUP_META[row.boqGroup].shortLabel}
+                              query={boqSearch}
+                            />
+                            {row.specLabel ? (
+                              <>
+                                {" · "}
+                                <HighlightText text={row.specLabel} query={boqSearch} />
+                              </>
+                            ) : null}
+                            {row.source !== "DEVELOPER_INCLUDED"
+                              ? ` · ${EXECUTION_PHASE_META[row.executionPhase].shortLabel}`
+                              : ""}
+                          </p>
+                          {row.vendorName && (
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              NCC: <HighlightText text={row.vendorName} query={boqSearch} />
+                              {row.leadTimeDays ? ` · ${row.leadTimeDays} ngày` : ""}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0 tabular-nums space-y-0.5">
+                        <p className="text-sm font-black text-slate-900 dark:text-white">
+                          {row.totalPriceVnd === 0
+                            ? "0 đ"
+                            : formatShortVNDMasked(row.totalPriceVnd, isPrivacyMode)}
+                        </p>
+                        {row.source !== "DEVELOPER_INCLUDED" && (
+                          <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                            Đơn giá {formatShortVNDMasked(row.unitPriceVnd, isPrivacyMode)}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {row.totalPriceVnd > 0 && (
+                      <div className="space-y-1 pt-1">
+                        <div className="flex items-center justify-between text-[11px] tabular-nums">
+                          <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                            Đã chi {formatShortVNDMasked(row.paidAmountVnd, isPrivacyMode)} ({paidPct}%)
+                          </span>
+                          <span className="text-slate-500 dark:text-slate-400">
+                            Còn {formatShortVNDMasked(row.remainingAmountVnd, isPrivacyMode)}
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-teal-600 transition-all"
+                            style={{ width: `${paidPct}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          value={row.procurementStatus}
+                          disabled={row.source === "DEVELOPER_INCLUDED"}
+                          onChange={(e) =>
+                            handleRowStatusChange(
+                              row,
+                              e.target.value as InteriorProcurementStatus
+                            )
+                          }
+                          aria-label={`Trạng thái mua sắm ${row.name}`}
+                          className={`min-h-[34px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-[11px] font-bold ${PROCUREMENT_STATUS_META[row.procurementStatus].colorClass}`}
+                        >
+                          <option value="PLANNED">Dự kiến</option>
+                          <option value="QUOTED">Đã báo giá</option>
+                          <option value="DEPOSITED">Đã đặt cọc</option>
+                          <option value="INSTALLED">Đã nghiệm thu</option>
+                        </select>
+                        {row.payments.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedPaymentsRowKey(isPaymentsOpen ? null : rowKey)
+                            }
+                            className={`min-h-[34px] inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                              isPaymentsOpen
+                                ? "bg-teal-600 text-white"
+                                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                            }`}
+                          >
+                            <History className="w-3 h-3" />
+                            <span>{row.payments.length} đợt</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 ml-auto">
+                        <button
+                          type="button"
+                          onClick={() => setActivePeekRowKey(rowKey)}
+                          className="min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                        >
+                          Chi tiết
+                        </button>
+                        {row.totalPriceVnd > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenPayModal(row)}
+                            className="min-h-[36px] px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold cursor-pointer"
+                          >
+                            {row.payments.length > 0 ? "+ Đợt tiếp" : "Ghi chi"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {isPaymentsOpen && row.payments.length > 0 && (
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                        {row.payments.map((pm) => (
+                          <div
+                            key={`mobile-pm-${pm.id}`}
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between gap-2 text-[11px] tabular-nums"
+                          >
+                            <span className="text-slate-600 dark:text-slate-300 truncate">
+                              {pm.date} · {BOQ_PAYMENT_STAGE_META[pm.stage].label}
+                            </span>
+                            <span className="font-black text-slate-900 dark:text-white shrink-0">
+                              {formatShortVNDMasked(pm.amountVnd, isPrivacyMode)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3.5 flex items-center justify-between gap-3 text-xs tabular-nums">
+                <div className="space-y-0.5">
+                  <p className="font-extrabold text-slate-900 dark:text-white">
+                    {isFilteredBoq
+                      ? `Tổng đang lọc (${filteredRows.length} mục)`
+                      : `Tổng BOQ (${activeBoq.rows.length} mục)`}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Gồm dự phòng {activeScenario.contingencyPercent}%:{" "}
+                    {formatShortVNDMasked(activeBoq.grandTotalWithContingency, isPrivacyMode)}
+                  </p>
+                </div>
+                <div className="text-right space-y-0.5">
+                  <p className="font-black text-slate-900 dark:text-white">
+                    {formatShortVNDMasked(filteredBoqSummary.totalPriceVnd, isPrivacyMode)}
+                  </p>
+                  <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                    Đã chi {formatShortVNDMasked(filteredBoqSummary.paidAmountVnd, isPrivacyMode)} · Còn{" "}
+                    {formatShortVNDMasked(filteredBoqSummary.remainingAmountVnd, isPrivacyMode)}
+                  </p>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* BOQ Table: Desktop (>= md) */}
+        <div className="hidden md:block overflow-auto max-h-[600px] rounded-xl border border-slate-100 dark:border-slate-800">
           <table className={`w-full text-left border-collapse ${boqDensityConfig.textSizeClass}`}>
             <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               <tr>
@@ -916,17 +1441,18 @@ export function BoqProcurementTab({
                   />
                 )}
                 <th className={`${boqDensityConfig.headerPaddingClass} text-right whitespace-nowrap`}>
-                  Thu Chi
+                  Thao tác
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-              {filteredRows.map((row) => {
+              {paginatedBoqRows.map((row) => {
                 const rowKey = `${row.origin}_${row.id}`;
                 const isRowPeeking = activePeekRowKey === rowKey;
                 const isRowFlashed = isBoqCellFlashed(createSavedFlashKey(rowKey, "peek"));
                 const isPaymentsOpen = expandedPaymentsRowKey === rowKey;
                 const isRowSelected = selectedBoqKeys.has(rowKey);
+                const isKeyboardFocused = focusedBoqRowKey === rowKey;
                 return (
                   <React.Fragment key={rowKey}>
                     <tr
@@ -947,6 +1473,8 @@ export function BoqProcurementTab({
                           ? "bg-teal-50/80 dark:bg-teal-950/35 ring-1 ring-inset ring-teal-500/35"
                           : isRowSelected
                           ? "bg-teal-50/60 dark:bg-teal-950/25 hover:bg-teal-50/80 dark:hover:bg-teal-950/35"
+                          : isKeyboardFocused
+                          ? "bg-teal-50/45 dark:bg-teal-950/20 ring-2 ring-inset ring-teal-500/60"
                           : "hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                       } ${boqDensityConfig.rowClassName}`}
                     >
@@ -960,68 +1488,60 @@ export function BoqProcurementTab({
                       />
                       {boqColVisibility.name && (
                         <td className={`${boqDensityConfig.cellPaddingClass} align-top`}>
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <p className="font-bold text-slate-900 dark:text-white">
-                                  <HighlightText text={row.name} query={boqSearch} />
-                                </p>
-                                {row.source !== "DEVELOPER_INCLUDED" && (
-                                  <button
-                                    type="button"
-                                    disabled={isScenarioLocked}
-                                    onClick={() => handleToggleRowPhase(row)}
-                                    title="Chuyển giữa Giai đoạn 1 (Nhận nhà) và Giai đoạn 2 (Hoãn nâng cấp)"
-                                    className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-extrabold border whitespace-nowrap disabled:opacity-45 cursor-pointer transition-all ${
-                                      isBoqCellFlashed(createSavedFlashKey(rowKey, "phase"))
-                                        ? "ring-1 ring-emerald-500/70 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-400 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200"
-                                        : row.executionPhase === "PHASE_2_UPGRADE"
-                                        ? "bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300"
-                                        : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-teal-400"
-                                    }`}
-                                  >
-                                    {isBoqCellFlashed(createSavedFlashKey(rowKey, "phase")) && (
-                                      <Check className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                                    )}
-                                    <span>{EXECUTION_PHASE_META[row.executionPhase].shortLabel}</span>
-                                  </button>
-                                )}
-                              </div>
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                                <HighlightText
-                                  text={BOQ_GROUP_META[row.boqGroup].shortLabel}
-                                  query={boqSearch}
-                                />
-                                {row.vendorName && (
-                                  <>
-                                    {" · NCC: "}
-                                    <HighlightText text={row.vendorName} query={boqSearch} />
-                                  </>
-                                )}
-                                {row.leadTimeDays ? ` · ${row.leadTimeDays} ngày` : ""}
-                                {row.warrantyMonths ? ` · BH ${row.warrantyMonths}T` : ""}
-                                {!row.vendorName && row.note && (
-                                  <>
-                                    {" · "}
-                                    <HighlightText text={row.note} query={boqSearch} />
-                                  </>
-                                )}
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="font-bold text-slate-900 dark:text-white">
+                                <HighlightText text={row.name} query={boqSearch} />
                               </p>
+                              {row.source !== "DEVELOPER_INCLUDED" && (
+                                <button
+                                  type="button"
+                                  disabled={isScenarioLocked}
+                                  onClick={() => handleToggleRowPhase(row)}
+                                  title="Chuyển giữa Giai đoạn 1 (Nhận nhà) và Giai đoạn 2 (Hoãn nâng cấp)"
+                                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-extrabold border whitespace-nowrap disabled:opacity-45 cursor-pointer transition-all ${
+                                    isBoqCellFlashed(createSavedFlashKey(rowKey, "phase"))
+                                      ? "ring-1 ring-emerald-500/70 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-400 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200"
+                                      : row.executionPhase === "PHASE_2_UPGRADE"
+                                      ? "bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300"
+                                      : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-teal-400"
+                                  }`}
+                                >
+                                  {isBoqCellFlashed(createSavedFlashKey(rowKey, "phase")) && (
+                                    <Check className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                  )}
+                                  <span>{EXECUTION_PHASE_META[row.executionPhase].shortLabel}</span>
+                                </button>
+                              )}
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => setActivePeekRowKey(rowKey)}
-                              title="Mở form chi tiết & chỉnh sửa hạng mục"
-                              aria-label={`Mở chi tiết ${row.name}`}
-                              data-testid={`boq-open-peek-${row.id}`}
-                              className={`p-1 rounded md:opacity-75 group-hover:opacity-100 focus:opacity-100 cursor-pointer shrink-0 transition-opacity ${
-                                isRowPeeking
-                                  ? "text-teal-700 dark:text-teal-300 bg-teal-100/70 dark:bg-teal-900/50 opacity-100"
-                                  : "text-slate-400 hover:text-teal-600"
-                              }`}
-                            >
-                              <SlidersHorizontal className="w-3.5 h-3.5" />
-                            </button>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                              {!boqColVisibility.spec && row.specLabel && (
+                                <>
+                                  <span className="font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+                                    <HighlightText text={row.specLabel} query={boqSearch} />
+                                  </span>
+                                  {" · "}
+                                </>
+                              )}
+                              <HighlightText
+                                text={BOQ_GROUP_META[row.boqGroup].shortLabel}
+                                query={boqSearch}
+                              />
+                              {row.vendorName && (
+                                <>
+                                  {" · NCC: "}
+                                  <HighlightText text={row.vendorName} query={boqSearch} />
+                                </>
+                              )}
+                              {row.leadTimeDays ? ` · ${row.leadTimeDays} ngày` : ""}
+                              {row.warrantyMonths ? ` · BH ${row.warrantyMonths}T` : ""}
+                              {!row.vendorName && row.note && (
+                                <>
+                                  {" · "}
+                                  <HighlightText text={row.note} query={boqSearch} />
+                                </>
+                              )}
+                            </p>
                           </div>
                         </td>
                       )}
@@ -1149,29 +1669,119 @@ export function BoqProcurementTab({
                       )}
 
                       <td className={`${boqDensityConfig.cellPaddingClass} align-top text-right whitespace-nowrap`}>
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {row.totalPriceVnd > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => handleOpenPayModal(row)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 cursor-pointer"
-                            >
-                              <Wallet className="w-3 h-3" />
-                              <span>{row.payments.length > 0 ? "Ghi đợt tiếp" : "Ghi chi"}</span>
-                            </button>
-                          )}
-                          {row.origin === "EXTRA_LINE" && !isScenarioLocked && (
-                            <button
-                              type="button"
-                              onClick={() => deleteInteriorExtraBoqItem(row.id)}
-                              className="p-1 text-slate-400 hover:text-rose-600 md:opacity-75 group-hover:opacity-100 focus:opacity-100 transition-opacity cursor-pointer"
-                              title="Xóa dòng BOQ này"
-                              aria-label={`Xóa dòng ${row.name}`}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
+                        <RowActionMenu
+                          primaryAction={
+                            row.totalPriceVnd > 0
+                              ? {
+                                  label: row.payments.length > 0 ? "Ghi đợt tiếp" : "Ghi chi",
+                                  icon: Wallet,
+                                  tone: "blue",
+                                  onClick: () => handleOpenPayModal(row),
+                                  title: `Ghi nhận thanh toán cho ${row.name}`,
+                                }
+                              : {
+                                  label: "Chi tiết",
+                                  icon: SlidersHorizontal,
+                                  tone: "default",
+                                  testId: `boq-open-peek-${row.id}`,
+                                  onClick: () => setActivePeekRowKey(rowKey),
+                                  title: `Mở chi tiết ${row.name}`,
+                                }
+                          }
+                          menuAriaLabel={`Thao tác khác cho ${row.name}`}
+                          menuItems={[
+                            ...(row.totalPriceVnd > 0
+                              ? [
+                                  {
+                                    id: "peek",
+                                    label: "Xem & Sửa chi tiết",
+                                    icon: Eye,
+                                    testId: `boq-open-peek-${row.id}`,
+                                    onClick: () => setActivePeekRowKey(rowKey),
+                                  } satisfies RowActionMenuItem,
+                                ]
+                              : []),
+                            {
+                              id: "duplicate",
+                              label: "Nhân bản hạng mục",
+                              icon: Copy,
+                              disabled: isScenarioLocked,
+                              onClick: () => handleDuplicateBoqRow(row),
+                            },
+                            ...(row.payments.length > 0
+                              ? [
+                                  {
+                                    id: "payments",
+                                    label: isPaymentsOpen
+                                      ? "Ẩn lịch sử đợt chi"
+                                      : `Xem ${row.payments.length} đợt chi`,
+                                    icon: History,
+                                    separatorBefore: true,
+                                    groupLabel: "Tiến độ & Chi",
+                                    onClick: () =>
+                                      setExpandedPaymentsRowKey(isPaymentsOpen ? null : rowKey),
+                                  } satisfies RowActionMenuItem,
+                                ]
+                              : []),
+                            ...(row.source !== "DEVELOPER_INCLUDED" && !isScenarioLocked
+                              ? [
+                                  {
+                                    id: "toggle-phase",
+                                    label:
+                                      row.executionPhase === "PHASE_1_MOVE_IN"
+                                        ? "Chuyển sang GĐ 2 (Hoãn)"
+                                        : "Đưa về GĐ 1 (Ở ngay)",
+                                    icon: ArrowRightLeft,
+                                    separatorBefore: row.payments.length === 0,
+                                    groupLabel:
+                                      row.payments.length === 0 ? "Tiến độ & Chi" : undefined,
+                                    onClick: () => handleToggleRowPhase(row),
+                                  } satisfies RowActionMenuItem,
+                                  ...(row.procurementStatus !== "INSTALLED"
+                                    ? [
+                                        {
+                                          id: "advance-status",
+                                          label:
+                                            row.procurementStatus === "PLANNED"
+                                              ? "Bước tiếp: Đã báo giá"
+                                              : row.procurementStatus === "QUOTED"
+                                              ? "Bước tiếp: Đã đặt cọc"
+                                              : "Bước tiếp: Đã nghiệm thu",
+                                          icon: ArrowRight,
+                                          onClick: () => handleAdvanceBoqStatus(row),
+                                        } satisfies RowActionMenuItem,
+                                      ]
+                                    : []),
+                                ]
+                              : []),
+                            {
+                              id: "copy-summary",
+                              label: "Sao chép tóm tắt BOQ",
+                              icon: ClipboardCopy,
+                              separatorBefore: true,
+                              groupLabel: "Tiện ích",
+                              onClick: () => void handleCopyBoqSummary(row),
+                            },
+                            {
+                              id: "export-csv",
+                              label: "Xuất CSV dòng này",
+                              icon: Download,
+                              onClick: () => handleExportBoqRowCsv(row),
+                            },
+                            ...(row.origin === "EXTRA_LINE" && !isScenarioLocked
+                              ? [
+                                  {
+                                    id: "delete",
+                                    label: "Xóa dòng BOQ",
+                                    icon: Trash2,
+                                    tone: "danger" as const,
+                                    separatorBefore: true,
+                                    onClick: () => setPendingDeleteExtraRow(row),
+                                  } satisfies RowActionMenuItem,
+                                ]
+                              : []),
+                          ]}
+                        />
                       </td>
                     </tr>
 
@@ -1243,11 +1853,34 @@ export function BoqProcurementTab({
               })}
               {filteredRows.length === 0 && (
                 <tr>
-                  <td
-                    colSpan={boqTotalCols}
-                    className="py-8 text-center text-xs text-slate-400 dark:text-slate-500"
-                  >
-                    Không có hạng mục BOQ nào khớp bộ lọc nhóm, giai đoạn hoặc từ khóa tìm kiếm.
+                  <td colSpan={boqTotalCols} className="p-0">
+                    <TableEmptyState
+                      compact
+                      accentTone="teal"
+                      mode={isFilteredBoq ? "filtered" : "empty"}
+                      title={
+                        isFilteredBoq
+                          ? "Không có hạng mục BOQ nào khớp bộ lọc"
+                          : "Phương án này chưa có hạng mục BOQ nào"
+                      }
+                      description={
+                        isFilteredBoq
+                          ? "Thử đổi nhóm hạng mục, giai đoạn thi công, trạng thái hoặc xóa từ khóa tìm kiếm."
+                          : "Thêm hạng mục nội thất hoặc gói hoàn thiện để bắt đầu lập dự toán chi tiết."
+                      }
+                      onResetFilters={isFilteredBoq ? handleResetAllBoqFilters : undefined}
+                      primaryAction={
+                        !isScenarioLocked
+                          ? {
+                              label: "Thêm hạng mục BOQ",
+                              onClick: () => {
+                                setExtraError(null);
+                                setIsAddExtraModalOpen(true);
+                              },
+                            }
+                          : undefined
+                      }
+                    />
                   </td>
                 </tr>
               )}
@@ -1264,17 +1897,17 @@ export function BoqProcurementTab({
                         ? 1 + boqPaidIdx
                         : 2
                     }
-                    className="py-2 px-3.5 text-left text-slate-600 dark:text-slate-300"
+                    className="py-2 px-4 text-left text-slate-600 dark:text-slate-300"
                   >
                     Tổng nhóm đang lọc ({filteredRows.length} hạng mục)
                   </td>
                   {boqTotalPriceIdx > 0 && (
-                    <td className="py-2 px-3.5 text-right text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                    <td className="py-2 px-4 text-right text-slate-900 dark:text-slate-100 whitespace-nowrap">
                       {formatVNDMasked(filteredBoqSummary.totalPriceVnd, isPrivacyMode)}
                     </td>
                   )}
                   {boqPaidIdx > 0 && (
-                    <td className="py-2 px-3.5 text-right whitespace-nowrap">
+                    <td className="py-2 px-4 text-right whitespace-nowrap">
                       <span className="text-emerald-700 dark:text-emerald-400">
                         {formatShortVNDMasked(filteredBoqSummary.paidAmountVnd, isPrivacyMode)}
                       </span>
@@ -1307,7 +1940,7 @@ export function BoqProcurementTab({
               <tr className="border-b border-slate-200/80 dark:border-slate-700/80 text-xs font-bold text-slate-600 dark:text-slate-300">
                 <td
                   colSpan={boqTotalPriceIdx > 0 ? 1 + boqTotalPriceIdx : 2}
-                  className="py-2 px-3.5 text-left"
+                  className="py-2 px-4 text-left"
                 >
                   <div className="inline-flex items-center gap-2">
                     <span>Dự phòng phát sinh</span>
@@ -1336,13 +1969,13 @@ export function BoqProcurementTab({
                 </td>
                 {boqTotalPriceIdx > 0 ? (
                   <>
-                    <td className="py-2 px-3.5 text-right tabular-nums whitespace-nowrap">
+                    <td className="py-2 px-4 text-right tabular-nums whitespace-nowrap">
                       {formatVNDMasked(activeBoq.contingencyAmount, isPrivacyMode)}
                     </td>
                     <td colSpan={Math.max(1, boqTotalCols - (1 + boqTotalPriceIdx) - 1)} />
                   </>
                 ) : (
-                  <td colSpan={Math.max(1, boqTotalCols - 2)} className="py-2 px-3.5 text-right tabular-nums">
+                  <td colSpan={Math.max(1, boqTotalCols - 2)} className="py-2 px-4 text-right tabular-nums">
                     {formatVNDMasked(activeBoq.contingencyAmount, isPrivacyMode)}
                   </td>
                 )}
@@ -1357,17 +1990,17 @@ export function BoqProcurementTab({
                       ? 1 + boqPaidIdx
                       : 2
                   }
-                  className="py-2.5 px-3.5 text-left"
+                  className="py-2.5 px-4 text-left"
                 >
                   TỔNG DỰ TOÁN TRỌN GÓI ({activeScenario.shortLabel})
                 </td>
                 {boqTotalPriceIdx > 0 && (
-                  <td className="py-2.5 px-3.5 text-right text-teal-700 dark:text-teal-300 tabular-nums whitespace-nowrap">
+                  <td className="py-2.5 px-4 text-right text-teal-700 dark:text-teal-300 tabular-nums whitespace-nowrap">
                     {formatVNDMasked(activeBoq.grandTotalWithContingency, isPrivacyMode)}
                   </td>
                 )}
                 {boqPaidIdx > 0 && (
-                  <td className="py-2.5 px-3.5 text-right text-xs font-bold tabular-nums whitespace-nowrap">
+                  <td className="py-2.5 px-4 text-right text-xs font-bold tabular-nums whitespace-nowrap">
                     <span className="text-emerald-700 dark:text-emerald-400 block">
                       Đã chi: {formatShortVNDMasked(activeBoq.paidOrDepositedVnd, isPrivacyMode)}
                     </span>
@@ -1397,6 +2030,17 @@ export function BoqProcurementTab({
             </TableStickyFooter>
           </table>
         </div>
+
+        <TablePagination
+          currentPage={boqPage}
+          totalPages={boqTotalPages}
+          totalItems={filteredRows.length}
+          pageSize={boqPageSize}
+          onPageChange={setBoqPage}
+          onPageSizeChange={setBoqPageSize}
+          accentTone="teal"
+          itemLabel="hạng mục"
+        />
       </div>
 
       {/* Modal: Scenario Diff (PA-A vs PA-B) */}
@@ -2082,6 +2726,7 @@ export function BoqProcurementTab({
       <BoqItemSidePeek
         row={activePeekRow}
         scenarioLabel={activeScenario.shortLabel}
+        peekMode={settings.detailPeekMode ?? "CENTER"}
         isScenarioLocked={isScenarioLocked}
         isPrivacyMode={isPrivacyMode}
         canGoPrev={activePeekIndex > 0}

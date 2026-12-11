@@ -55,3 +55,61 @@ export { ContextualBulkBar } from "./ContextualBulkBar";
 export { TableSidePeekDrawer } from "./TableSidePeekDrawer";
 export type { TableSidePeekDrawerProps } from "./TableSidePeekDrawer";
 
+export { RowActionMenu } from "./RowActionMenu";
+export type {
+  RowActionMenuItem,
+  RowActionMenuProps,
+  RowActionPrimary,
+} from "./RowActionMenu";
+
+export { QuickStatusTabs } from "./QuickStatusTabs";
+export type {
+  QuickStatusAccentTone,
+  QuickStatusTabItem,
+  QuickStatusTabsProps,
+} from "./QuickStatusTabs";
+
+export { ActiveFilterChips } from "./ActiveFilterChips";
+export type {
+  ActiveFilterChipItem,
+  ActiveFilterChipsProps,
+} from "./ActiveFilterChips";
+
+export {
+  DEFAULT_TABLE_PAGE_SIZE,
+  TABLE_PAGE_SIZE_OPTIONS,
+  isValidTablePageSize,
+  buildPaginationPages,
+  computePaginationSlice,
+  readStoredTablePageSize,
+  writeStoredTablePageSize,
+  useTablePagination,
+} from "./tablePagination";
+export type { TablePageSize } from "./tablePagination";
+
+export { TablePagination } from "./TablePagination";
+export type {
+  PaginationAccentTone,
+  TablePaginationProps,
+} from "./TablePagination";
+
+export { TableEmptyState } from "./TableEmptyState";
+export type {
+  EmptyStateAccentTone,
+  TableEmptyStateProps,
+} from "./TableEmptyState";
+
+export {
+  isEditableEventTarget,
+  hasActiveModalDialog,
+  nextKeyboardRowIndex,
+  useTableKeyboardNavigation,
+} from "./tableKeyboard";
+export type { UseTableKeyboardNavigationOptions } from "./tableKeyboard";
+
+export { TableShortcutsHelp } from "./TableShortcutsHelp";
+export type {
+  TableShortcutItem,
+  TableShortcutsHelpProps,
+} from "./TableShortcutsHelp";
+

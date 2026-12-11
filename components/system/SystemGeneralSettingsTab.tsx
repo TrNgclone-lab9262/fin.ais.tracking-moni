@@ -9,7 +9,9 @@ import {
   Download,
   FileText,
   HardDrive,
+  Maximize2,
   Moon,
+  PanelRight,
   RefreshCw,
   RotateCcw,
   Shield,
@@ -231,6 +233,95 @@ export function SystemGeneralSettingsTab({
               </div>
             </div>
             {themeMode === "dark" && <Check className="w-4 h-4 text-blue-400 shrink-0" />}
+          </button>
+        </div>
+      </section>
+
+      {/* 1b. Chế độ Xem Chi Tiết Bản Ghi (Center Peek vs Side Peek) */}
+      <section
+        data-testid="settings-detail-peek-mode-card"
+        className="bg-white dark:bg-slate-900 rounded-xl p-5 sm:p-6 border border-[#DCE4EE] dark:border-slate-800 shadow-xs space-y-4 transition-colors"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E9EEF5] dark:border-slate-800">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-300 flex items-center justify-center shrink-0">
+              {(settings.detailPeekMode ?? "CENTER") === "CENTER" ? (
+                <Maximize2 className="w-4 h-4" />
+              ) : (
+                <PanelRight className="w-4 h-4" />
+              )}
+            </div>
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-[#172B4D] dark:text-slate-100">
+                Chế Độ Xem Chi Tiết Bảng (Center / Side Peek)
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                Áp dụng khi mở chi tiết dòng trên Sổ Thu Chi, BOQ Nội Thất và Kho Vàng
+              </p>
+            </div>
+          </div>
+          <span className="text-xs font-bold text-blue-600 dark:text-blue-400">
+            {(settings.detailPeekMode ?? "CENTER") === "CENTER"
+              ? "Center Peek (Mặc định)"
+              : "Side Peek"}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            data-testid="settings-peek-center"
+            onClick={() => {
+              if ((settings.detailPeekMode ?? "CENTER") === "CENTER") return;
+              updateSettings({ detailPeekMode: "CENTER" });
+              flashSaved("Đã bật Center Peek (hộp thoại giữa màn hình rộng rãi).");
+            }}
+            className={`min-h-[48px] p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
+              (settings.detailPeekMode ?? "CENTER") === "CENTER"
+                ? "bg-blue-50 dark:bg-blue-950/60 border-blue-500 text-[#1E3A8A] dark:text-blue-200 shadow-xs"
+                : "bg-slate-50 dark:bg-slate-800/70 border-[#DCE4EE] dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
+                <Maximize2 className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-extrabold">Center Peek (Giữa màn hình)</p>
+                <p className="text-[11px] opacity-80">Mặc định · Không gian rộng, dễ đọc &amp; sửa</p>
+              </div>
+            </div>
+            {(settings.detailPeekMode ?? "CENTER") === "CENTER" && (
+              <Check className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            data-testid="settings-peek-side"
+            onClick={() => {
+              if (settings.detailPeekMode === "SIDE") return;
+              updateSettings({ detailPeekMode: "SIDE" });
+              flashSaved("Đã bật Side Peek (ngăn kéo trượt bên phải).");
+            }}
+            className={`min-h-[48px] p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
+              settings.detailPeekMode === "SIDE"
+                ? "bg-blue-50 dark:bg-blue-950/60 border-blue-500 text-[#1E3A8A] dark:text-blue-200 shadow-xs"
+                : "bg-slate-50 dark:bg-slate-800/70 border-[#DCE4EE] dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0">
+                <PanelRight className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-extrabold">Side Peek (Ngăn kéo phải)</p>
+                <p className="text-[11px] opacity-80">Giữ tầm nhìn bảng bên trái để duyệt nhanh</p>
+              </div>
+            </div>
+            {settings.detailPeekMode === "SIDE" && (
+              <Check className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+            )}
           </button>
         </div>
       </section>

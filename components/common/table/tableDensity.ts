@@ -41,8 +41,8 @@ export const TABLE_DENSITY_META: Record<TableDensity, TableDensityConfig> = {
     heightLabel: "48px",
     rowHeightPx: 48,
     rowClassName: "h-12",
-    cellPaddingClass: "py-3 px-3.5",
-    headerPaddingClass: "py-3 px-3.5",
+    cellPaddingClass: "py-3 px-4",
+    headerPaddingClass: "py-3 px-4",
     textSizeClass: "text-xs",
   },
   RELAXED: {

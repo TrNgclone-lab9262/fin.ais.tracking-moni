@@ -11,21 +11,31 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  ClipboardCopy,
+  Copy,
+  Download,
+  Eye,
   Pencil,
   Trash2,
+  Users,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { formatDateVN, formatVNDMasked } from "@/lib/formatters";
 import { getScopedStorageKey } from "@/lib/storage";
-import { Category, Transaction } from "@/types/finance";
+import { Category, ExpenseScope, Transaction } from "@/types/finance";
 import {
   ColumnVisibilityMenu,
   DensitySwitcher,
   HighlightText,
+  InlineEditableCell,
+  RowActionMenu,
+  RowActionMenuItem,
   SelectionHeaderCell,
   SelectionRowCell,
   SortableHeaderCell,
   TableColumnToggleItem,
+  TableEmptyState,
+  TableShortcutsHelp,
   TableStickyFooter,
   useTableDensity,
 } from "@/components/common/table";
@@ -46,13 +56,13 @@ export interface TransactionSummaryTotals {
   diff: number;
 }
 
-const TX_COLS_STORAGE_KEY = "HOME_MONI_TABLE_COLS_V1::transactions";
+const TX_COLS_STORAGE_KEY = "HOME_MONI_TABLE_COLS_V2::transactions";
 
 const DEFAULT_TX_COLUMNS: TableColumnToggleItem[] = [
   { id: "date", label: "Ngày", visible: true, hideable: true },
   { id: "note", label: "Mô tả", visible: true, hideable: false },
   { id: "category", label: "Danh mục", visible: true, hideable: true },
-  { id: "memberAccount", label: "Thành viên · Ví", visible: true, hideable: true },
+  { id: "memberAccount", label: "Thành viên · Ví (cột riêng)", visible: false, hideable: true },
   { id: "amount", label: "Số tiền (VNĐ)", visible: true, hideable: true },
 ];
 
@@ -61,7 +71,7 @@ function readStoredTxColumns(): Record<TransactionColumnId, boolean> {
     date: true,
     note: true,
     category: true,
-    memberAccount: true,
+    memberAccount: false,
     amount: true,
   };
   if (typeof window === "undefined") return fallback;
@@ -75,7 +85,7 @@ function readStoredTxColumns(): Record<TransactionColumnId, boolean> {
       note: true,
       category: typeof parsed.category === "boolean" ? parsed.category : true,
       memberAccount:
-        typeof parsed.memberAccount === "boolean" ? parsed.memberAccount : true,
+        typeof parsed.memberAccount === "boolean" ? parsed.memberAccount : false,
       amount: typeof parsed.amount === "boolean" ? parsed.amount : true,
     };
   } catch {
@@ -124,7 +134,12 @@ export interface TransactionListProps {
   transactions: Transaction[];
   onEdit?: (tx: Transaction) => void;
   onDelete?: (tx: Transaction) => void;
+  onDuplicate?: (tx: Transaction) => void;
   onSelect?: (tx: Transaction) => void;
+  onToggleScope?: (tx: Transaction, nextScope: ExpenseScope) => void;
+  onCopySummary?: (tx: Transaction) => void;
+  onExportCsv?: (tx: Transaction) => void;
+  onInlineUpdate?: (tx: Transaction, patch: { note?: string; amount?: number }) => void;
   compact?: boolean;
   maxItems?: number;
   defaultSortField?: TransactionSortField;
@@ -142,6 +157,14 @@ export interface TransactionListProps {
   onToggleSelectAll?: () => void;
   allSelected?: boolean;
   someSelected?: boolean;
+  focusedRowId?: string | null;
+  shortcutsHelpOpen?: boolean;
+  onShortcutsHelpOpenChange?: (next: boolean) => void;
+  onExportFilteredCsv?: () => void;
+  hasBaseData?: boolean;
+  hasActiveFilters?: boolean;
+  onResetFilters?: () => void;
+  onAddNew?: () => void;
   emptyMessage?: string;
   className?: string;
 }
@@ -150,7 +173,12 @@ export function TransactionList({
   transactions,
   onEdit,
   onDelete,
+  onDuplicate,
   onSelect,
+  onToggleScope,
+  onCopySummary,
+  onExportCsv,
+  onInlineUpdate,
   compact = false,
   maxItems,
   defaultSortField = "date",
@@ -168,6 +196,14 @@ export function TransactionList({
   onToggleSelectAll,
   allSelected = false,
   someSelected = false,
+  focusedRowId = null,
+  shortcutsHelpOpen,
+  onShortcutsHelpOpenChange,
+  onExportFilteredCsv,
+  hasBaseData,
+  hasActiveFilters = false,
+  onResetFilters,
+  onAddNew,
   emptyMessage = "Chưa có giao dịch nào phù hợp",
   className = "",
 }: TransactionListProps) {
@@ -226,7 +262,7 @@ export function TransactionList({
       date: true,
       note: true,
       category: true,
-      memberAccount: true,
+      memberAccount: false,
       amount: true,
     });
   };
@@ -296,7 +332,7 @@ export function TransactionList({
     );
   };
 
-  const showActions = Boolean(onEdit || onDelete);
+  const showActions = Boolean(onEdit || onDelete || onDuplicate);
   const showDesktopSelection = Boolean(selectable && !compact && onToggleSelect);
   const showMobileSelection = Boolean(selectable && onToggleSelect);
 
@@ -311,12 +347,27 @@ export function TransactionList({
     (showActions ? 1 : 0);
 
   if (transactions.length === 0) {
+    const isFiltered = Boolean(
+      hasActiveFilters || searchQuery.trim() || (hasBaseData === true && onResetFilters)
+    );
     return (
-      <div className={`p-10 text-center ${className}`}>
-        <AlertCircle className="w-9 h-9 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
-        <p className="text-xs font-bold text-slate-600 dark:text-slate-400">
-          {emptyMessage}
-        </p>
+      <div className={className}>
+        <TableEmptyState
+          mode={isFiltered ? "filtered" : "empty"}
+          title={isFiltered ? emptyMessage : "Chưa có giao dịch nào"}
+          description={
+            isFiltered
+              ? undefined
+              : "Ghi chép thu chi hàng ngày để theo dõi dòng tiền và cân đối ví gia đình."
+          }
+          searchQuery={searchQuery}
+          onResetFilters={onResetFilters}
+          primaryAction={
+            onAddNew ? { label: "Thêm giao dịch mới", onClick: onAddNew } : undefined
+          }
+          accentTone="blue"
+          icon={isFiltered ? undefined : AlertCircle}
+        />
       </div>
     );
   }
@@ -345,12 +396,26 @@ export function TransactionList({
           </div>
 
           <div className="flex items-center gap-2">
+            {onExportFilteredCsv && sortedTransactions.length > 0 && (
+              <button
+                type="button"
+                onClick={onExportFilteredCsv}
+                className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span>{isPrivacyMode ? "Xuất CSV (Ẩn)" : "Xuất CSV"}</span>
+              </button>
+            )}
             <ColumnVisibilityMenu
               columns={columnToggleItems}
               onToggleColumn={handleToggleColumn}
               onResetColumns={handleResetColumns}
             />
             <DensitySwitcher value={density} onChange={setDensity} />
+            <TableShortcutsHelp
+              isOpen={shortcutsHelpOpen}
+              onOpenChange={onShortcutsHelpOpenChange}
+            />
           </div>
         </div>
       )}
@@ -366,7 +431,7 @@ export function TransactionList({
             compact ? "text-xs" : densityConfig.textSizeClass
           }`}
         >
-          <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold border-b border-[#E9EEF5] dark:border-slate-700">
+          <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold border-b border-[#E9EEF5] dark:border-slate-700 shadow-[0_1px_0_0_rgba(15,23,42,0.05)] dark:shadow-[0_1px_0_0_rgba(255,255,255,0.05)]">
             <tr>
               {showDesktopSelection && (
                 <SelectionHeaderCell
@@ -480,16 +545,32 @@ export function TransactionList({
               const categoryLabel = isTransfer ? "Chuyển khoản" : cat?.name || "Khác";
               const isRowSavedFlash = Boolean(savedFlashRowId && savedFlashRowId === tx.id);
               const isRowSelected = Boolean(showDesktopSelection && selectedIds?.has(tx.id));
+              const isKeyboardFocused = Boolean(focusedRowId && focusedRowId === tx.id);
 
               return (
                 <tr
                   key={tx.id}
-                  onClick={onSelect ? () => onSelect(tx) : undefined}
+                  onClick={
+                    onSelect
+                      ? (e) => {
+                          if (
+                            (e.target as HTMLElement)?.closest(
+                              'button, input, select, textarea, a, label, [data-no-row-peek="true"]'
+                            )
+                          ) {
+                            return;
+                          }
+                          onSelect(tx);
+                        }
+                      : undefined
+                  }
                   className={`group transition-colors ${
                     isRowSavedFlash
                       ? "bg-emerald-50/80 dark:bg-emerald-950/35 ring-1 ring-inset ring-emerald-400/70"
                       : isRowSelected
                       ? "bg-blue-50/75 dark:bg-blue-950/35 hover:bg-blue-50 dark:hover:bg-blue-950/45"
+                      : isKeyboardFocused
+                      ? "bg-blue-50/60 dark:bg-blue-950/25 ring-2 ring-inset ring-blue-500/60"
                       : "hover:bg-slate-50/90 dark:hover:bg-slate-800/60"
                   } ${!compact ? densityConfig.rowClassName : ""} ${
                     onSelect ? "cursor-pointer" : ""
@@ -541,16 +622,49 @@ export function TransactionList({
                                 aria-label="Đã lưu"
                               />
                             )}
-                            <p
-                              title={tx.note || ""}
-                              className="font-semibold text-[#172B4D] dark:text-slate-100 truncate"
-                            >
-                              <HighlightText text={rowDesc} query={searchQuery} />
-                            </p>
+                            {onInlineUpdate && !compact ? (
+                              <InlineEditableCell
+                                value={tx.note || ""}
+                                inputType="text"
+                                align="left"
+                                inputWidthClassName="w-44 sm:w-52"
+                                accentClassName="border-blue-500 ring-blue-500/20"
+                                ariaLabel={`Sửa nhanh mô tả giao dịch ${rowDesc}`}
+                                editHintTitle="Bấm để sửa nhanh mô tả (Enter/✓ để lưu · Esc để hủy)"
+                                displayContent={
+                                  <span
+                                    title={tx.note || ""}
+                                    className="font-semibold text-[#172B4D] dark:text-slate-100 truncate max-w-[210px] block"
+                                  >
+                                    <HighlightText text={rowDesc} query={searchQuery} />
+                                  </span>
+                                }
+                                onCommit={(raw) => {
+                                  const nextNote = raw.trim();
+                                  if (nextNote === (tx.note || "").trim()) return false;
+                                  onInlineUpdate(tx, { note: nextNote });
+                                  return true;
+                                }}
+                              />
+                            ) : (
+                              <p
+                                title={tx.note || ""}
+                                className="font-semibold text-[#172B4D] dark:text-slate-100 truncate"
+                              >
+                                <HighlightText text={rowDesc} query={searchQuery} />
+                              </p>
+                            )}
                           </div>
-                          {compact && (
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                              {memberLabel} · {accountLabel}
+                          {(compact || !isColVisible("memberAccount")) && (
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                              <HighlightText text={memberLabel} query={searchQuery} />
+                              {" · "}
+                              <HighlightText text={accountLabel} query={searchQuery} />
+                              {tx.scope === "PERSONAL" && (
+                                <span className="font-semibold text-purple-600 dark:text-purple-400">
+                                  {" · Riêng"}
+                                </span>
+                              )}
                             </p>
                           )}
                           {skyoneLink && (
@@ -634,43 +748,144 @@ export function TransactionList({
                           : "text-emerald-600 dark:text-emerald-400"
                       }`}
                     >
-                      {isExpense ? "-" : isTransfer ? "" : "+"}{" "}
-                      {formatVNDMasked(tx.amount, isPrivacyMode)}
+                      {onInlineUpdate && !compact ? (
+                        <InlineEditableCell
+                          value={tx.amount}
+                          inputType="number"
+                          min={1000}
+                          step={1000}
+                          align="right"
+                          inputWidthClassName="w-28"
+                          accentClassName="border-blue-500 ring-blue-500/20"
+                          ariaLabel={`Sửa nhanh số tiền giao dịch ${rowDesc}`}
+                          editHintTitle="Bấm để sửa nhanh số tiền (Enter/✓ để lưu · Esc để hủy)"
+                          displayContent={
+                            <span>
+                              {isExpense ? "-" : isTransfer ? "" : "+"}{" "}
+                              {formatVNDMasked(tx.amount, isPrivacyMode)}
+                            </span>
+                          }
+                          onCommit={(raw) => {
+                            const parsed = Math.round(Number(raw));
+                            if (!Number.isFinite(parsed) || parsed <= 0 || parsed === tx.amount) {
+                              return false;
+                            }
+                            onInlineUpdate(tx, { amount: parsed });
+                            return true;
+                          }}
+                        />
+                      ) : (
+                        <>
+                          {isExpense ? "-" : isTransfer ? "" : "+"}{" "}
+                          {formatVNDMasked(tx.amount, isPrivacyMode)}
+                        </>
+                      )}
                     </td>
                   )}
 
                   {showActions && (
                     <td className={`${cellPad} text-right whitespace-nowrap`}>
-                      <div className="inline-flex items-center justify-end gap-1 md:opacity-75 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                        {onEdit && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onEdit(tx);
-                            }}
-                            title="Chỉnh sửa giao dịch"
-                            aria-label="Chỉnh sửa giao dịch"
-                            className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/15 rounded-md transition-colors cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                        {onDelete && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onDelete(tx);
-                            }}
-                            title="Xóa giao dịch"
-                            aria-label="Xóa giao dịch"
-                            className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded-md transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
+                      <RowActionMenu
+                        primaryAction={
+                          onEdit
+                            ? {
+                                label: "Sửa",
+                                icon: Pencil,
+                                onClick: () => onEdit(tx),
+                                title: "Chỉnh sửa giao dịch",
+                                ariaLabel: `Chỉnh sửa giao dịch ${rowDesc}`,
+                              }
+                            : undefined
+                        }
+                        menuAriaLabel={`Thao tác cho ${rowDesc}`}
+                        menuItems={[
+                          ...(onSelect
+                            ? [
+                                {
+                                  id: "peek",
+                                  label: "Xem chi tiết",
+                                  icon: Eye,
+                                  onClick: () => onSelect(tx),
+                                } satisfies RowActionMenuItem,
+                              ]
+                            : []),
+                          ...(onDuplicate
+                            ? [
+                                {
+                                  id: "duplicate",
+                                  label: "Nhân bản giao dịch",
+                                  icon: Copy,
+                                  onClick: () => onDuplicate(tx),
+                                } satisfies RowActionMenuItem,
+                              ]
+                            : []),
+                          ...(onToggleScope
+                            ? [
+                                {
+                                  id: "toggle-scope",
+                                  label:
+                                    tx.scope === "PERSONAL"
+                                      ? "Chuyển sang Quỹ chung"
+                                      : "Chuyển sang Chi riêng",
+                                  icon: Users,
+                                  separatorBefore: Boolean(onSelect || onDuplicate),
+                                  groupLabel: "Trạng thái & Phạm vi",
+                                  onClick: () =>
+                                    onToggleScope(
+                                      tx,
+                                      tx.scope === "PERSONAL" ? "FAMILY" : "PERSONAL"
+                                    ),
+                                } satisfies RowActionMenuItem,
+                              ]
+                            : []),
+                          ...(onCopySummary
+                            ? [
+                                {
+                                  id: "copy-summary",
+                                  label: "Sao chép tóm tắt",
+                                  icon: ClipboardCopy,
+                                  separatorBefore: Boolean(
+                                    onSelect || onDuplicate || onToggleScope
+                                  ),
+                                  groupLabel: "Tiện ích",
+                                  onClick: () => onCopySummary(tx),
+                                } satisfies RowActionMenuItem,
+                              ]
+                            : []),
+                          ...(onExportCsv
+                            ? [
+                                {
+                                  id: "export-csv",
+                                  label: "Xuất CSV dòng này",
+                                  icon: Download,
+                                  separatorBefore:
+                                    !onCopySummary &&
+                                    Boolean(onSelect || onDuplicate || onToggleScope),
+                                  groupLabel: !onCopySummary ? "Tiện ích" : undefined,
+                                  onClick: () => onExportCsv(tx),
+                                } satisfies RowActionMenuItem,
+                              ]
+                            : []),
+                          ...(onDelete
+                            ? [
+                                {
+                                  id: "delete",
+                                  label: "Xóa giao dịch",
+                                  icon: Trash2,
+                                  tone: "danger" as const,
+                                  separatorBefore: Boolean(
+                                    onSelect ||
+                                      onDuplicate ||
+                                      onToggleScope ||
+                                      onCopySummary ||
+                                      onExportCsv
+                                  ),
+                                  onClick: () => onDelete(tx),
+                                } satisfies RowActionMenuItem,
+                              ]
+                            : []),
+                        ]}
+                      />
                     </td>
                   )}
                 </tr>
@@ -685,7 +900,7 @@ export function TransactionList({
                   <>
                     <td
                       colSpan={amountColIndex + (showDesktopSelection ? 1 : 0)}
-                      className="py-2.5 px-3.5 text-left"
+                      className="py-2.5 px-4 text-left"
                     >
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                         <span className="text-slate-700 dark:text-slate-200">
@@ -700,7 +915,7 @@ export function TransactionList({
                       </div>
                     </td>
                     <td
-                      className={`py-2.5 px-3.5 text-right whitespace-nowrap ${
+                      className={`py-2.5 px-4 text-right whitespace-nowrap ${
                         summaryTotals.diff >= 0
                           ? "text-emerald-700 dark:text-emerald-400"
                           : "text-rose-600 dark:text-rose-400"
@@ -715,7 +930,7 @@ export function TransactionList({
                     {showActions && <td />}
                   </>
                 ) : (
-                  <td colSpan={totalDesktopCols} className="py-2.5 px-3.5 text-left">
+                  <td colSpan={totalDesktopCols} className="py-2.5 px-4 text-left">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <span>Tổng bộ lọc ({summaryTotals.count} giao dịch)</span>
                       <div className="flex flex-wrap items-center gap-4">

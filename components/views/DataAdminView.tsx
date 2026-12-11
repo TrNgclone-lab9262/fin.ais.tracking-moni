@@ -11,7 +11,9 @@ import {
   Search,
   Download,
   Copy,
+  ClipboardCopy,
   CheckCircle2,
+  Power,
   Repeat,
   Coins,
   X,
@@ -35,6 +37,8 @@ import {
   TransactionType,
 } from "@/types/finance";
 import { formatVNDMasked, formatDateVN, getCurrentMonthKey, getMonthDisplayLabel } from "@/lib/formatters";
+import { exportSelectedTransactionsToCsv } from "@/lib/storage";
+import { copyTextToClipboard } from "@/lib/rowClipboard";
 import { calculateLedgerIntegrity, shiftMonthKey } from "@/lib/financeEngine";
 import { computeGoldPortfolioMetrics, formatChiWeight, verifyGoldPortfolioIntegrity } from "@/lib/goldEngine";
 import { calculateScenarioBoq } from "@/lib/interiorBoqEngine";
@@ -47,10 +51,17 @@ import { StepUpAuthModal } from "@/components/auth/StepUpAuthModal";
 import { TransactionFormModal } from "@/components/transactions/TransactionFormModal";
 import { GoalDepositSheet } from "@/components/mobile/sheets/GoalDepositSheet";
 import {
+  createSavedFlashKey,
   DensitySwitcher,
   HighlightText,
+  InlineEditableCell,
+  RowActionMenu,
+  TableEmptyState,
+  TablePagination,
   TableStickyFooter,
+  useSavedCellFlash,
   useTableDensity,
+  useTablePagination,
 } from "@/components/common/table";
 
 export type CollectionKey = DataAdminCollectionKey;
@@ -101,6 +112,7 @@ export function DataAdminView({
     addInvestment,
     updateInvestment,
     deleteInvestment,
+    addTransaction,
     deleteTransaction,
     deleteTransactionsBatch,
     addAccount,
@@ -140,6 +152,7 @@ export function DataAdminView({
   const [selectedTxIds, setSelectedTxIds] = useState<string[]>([]);
   const [txTypeFilter, setTxTypeFilter] = useState<"ALL" | TransactionType>("ALL");
   const { density, setDensity, config: densityConfig } = useTableDensity("data_admin");
+  const { triggerFlash: triggerAdminFlash, isFlashed: isAdminFlashed } = useSavedCellFlash();
 
   // Modals & Action sheets
   const [modal, setModal] = useState<ModalMode>(null);
@@ -298,6 +311,120 @@ export function DataAdminView({
     () => recurringRules.filter((r) => !q || r.name.toLowerCase().includes(q)),
     [recurringRules, q]
   );
+
+  const isPaginatedCollection =
+    activeCollection !== "skyone" &&
+    activeCollection !== "gold" &&
+    activeCollection !== "interior" &&
+    activeCollection !== "outbox";
+
+  const activeCollectionTotal = useMemo(() => {
+    switch (activeCollection) {
+      case "budgets":
+        return filteredBudgets.length;
+      case "goals":
+        return filteredGoals.length;
+      case "debts":
+        return filteredDebts.length;
+      case "investments":
+        return filteredInvestments.length;
+      case "transactions":
+        return filteredTxRows.length;
+      case "accounts":
+        return filteredAccounts.length;
+      case "categories":
+        return filteredCategories.length;
+      case "recurringRules":
+        return filteredRules.length;
+      default:
+        return 0;
+    }
+  }, [
+    activeCollection,
+    filteredBudgets.length,
+    filteredGoals.length,
+    filteredDebts.length,
+    filteredInvestments.length,
+    filteredTxRows.length,
+    filteredAccounts.length,
+    filteredCategories.length,
+    filteredRules.length,
+  ]);
+
+  const activeCollectionItemLabel = useMemo(() => {
+    switch (activeCollection) {
+      case "budgets":
+        return "hạn mức";
+      case "goals":
+        return "mục tiêu";
+      case "debts":
+        return "khoản nợ";
+      case "investments":
+        return "khoản đầu tư";
+      case "transactions":
+        return "giao dịch";
+      case "accounts":
+        return "tài khoản";
+      case "categories":
+        return "danh mục";
+      case "recurringRules":
+        return "quy tắc";
+      default:
+        return "bản ghi";
+    }
+  }, [activeCollection]);
+
+  const {
+    currentPage: adminPage,
+    setCurrentPage: setAdminPage,
+    pageSize: adminPageSize,
+    setPageSize: setAdminPageSize,
+    totalPages: adminTotalPages,
+    startIndex: adminStartIndex,
+    endIndex: adminEndIndex,
+  } = useTablePagination("data_admin", activeCollectionTotal, 25);
+
+  const pagedBudgets = useMemo(
+    () => filteredBudgets.slice(adminStartIndex, adminEndIndex),
+    [filteredBudgets, adminStartIndex, adminEndIndex]
+  );
+  const pagedGoals = useMemo(
+    () => filteredGoals.slice(adminStartIndex, adminEndIndex),
+    [filteredGoals, adminStartIndex, adminEndIndex]
+  );
+  const pagedDebts = useMemo(
+    () => filteredDebts.slice(adminStartIndex, adminEndIndex),
+    [filteredDebts, adminStartIndex, adminEndIndex]
+  );
+  const pagedInvestments = useMemo(
+    () => filteredInvestments.slice(adminStartIndex, adminEndIndex),
+    [filteredInvestments, adminStartIndex, adminEndIndex]
+  );
+  const pagedTxRows = useMemo(
+    () => filteredTxRows.slice(adminStartIndex, adminEndIndex),
+    [filteredTxRows, adminStartIndex, adminEndIndex]
+  );
+  const pagedAccounts = useMemo(
+    () => filteredAccounts.slice(adminStartIndex, adminEndIndex),
+    [filteredAccounts, adminStartIndex, adminEndIndex]
+  );
+  const pagedCategories = useMemo(
+    () => filteredCategories.slice(adminStartIndex, adminEndIndex),
+    [filteredCategories, adminStartIndex, adminEndIndex]
+  );
+  const pagedRules = useMemo(
+    () => filteredRules.slice(adminStartIndex, adminEndIndex),
+    [filteredRules, adminStartIndex, adminEndIndex]
+  );
+
+  const isCollectionFiltered =
+    Boolean(q) || (activeCollection === "transactions" && txTypeFilter !== "ALL");
+
+  const handleResetCollectionFilters = () => {
+    setSearch("");
+    setTxTypeFilter("ALL");
+    setAdminPage(1);
+  };
 
   // Open Create / Edit modal prefillers
   const openModal = (next: ModalMode) => {
@@ -745,6 +872,7 @@ export function DataAdminView({
                 onClick={() => {
                   setActiveCollection(col.key);
                   setSearch("");
+                  setAdminPage(1);
                 }}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-t-lg text-xs font-bold whitespace-nowrap border-b-2 transition-all cursor-pointer ${
                   active
@@ -772,14 +900,20 @@ export function DataAdminView({
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setAdminPage(1);
+              }}
               placeholder={`Tìm kiếm trong bảng ${collections.find((c) => c.key === activeCollection)?.label}...`}
               className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 rounded-lg text-xs font-medium text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
             />
             {search && (
               <button
                 type="button"
-                onClick={() => setSearch("")}
+                onClick={() => {
+                  setSearch("");
+                  setAdminPage(1);
+                }}
                 aria-label="Xóa từ khóa tìm kiếm"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
               >
@@ -794,7 +928,10 @@ export function DataAdminView({
                 <input
                   type="month"
                   value={budgetMonthFilter}
-                  onChange={(e) => setBudgetMonthFilter(e.target.value)}
+                  onChange={(e) => {
+                    setBudgetMonthFilter(e.target.value);
+                    setAdminPage(1);
+                  }}
                   className="bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800 dark:text-slate-100"
                 />
                 <button
@@ -819,7 +956,10 @@ export function DataAdminView({
             {activeCollection === "transactions" && (
               <select
                 value={txTypeFilter}
-                onChange={(e) => setTxTypeFilter(e.target.value as "ALL" | TransactionType)}
+                onChange={(e) => {
+                  setTxTypeFilter(e.target.value as "ALL" | TransactionType);
+                  setAdminPage(1);
+                }}
                 aria-label="Lọc loại giao dịch"
                 className="bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200"
               >
@@ -898,7 +1038,7 @@ export function DataAdminView({
                   </tr>
                 </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredBudgets.map((b) => {
+                {pagedBudgets.map((b) => {
                   const cat = getCategoryById(b.categoryId);
                   const spent = spentByCatInMonth.get(b.categoryId) || 0;
                   const pct = b.limitAmount > 0 ? Math.round((spent / b.limitAmount) * 100) : 0;
@@ -916,8 +1056,40 @@ export function DataAdminView({
                       <td className={`${densityConfig.cellPaddingClass} font-mono text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap`}>
                         {b.month}
                       </td>
-                      <td className={`${densityConfig.cellPaddingClass} text-right font-black text-slate-800 dark:text-slate-100 tabular-nums whitespace-nowrap`}>
-                        {formatVNDMasked(b.limitAmount, isPrivacyMode)}
+                      <td className={`${densityConfig.cellPaddingClass} text-right tabular-nums whitespace-nowrap`}>
+                        <InlineEditableCell
+                          value={b.limitAmount}
+                          displayContent={
+                            <span className="font-black text-slate-800 dark:text-slate-100 tabular-nums">
+                              {formatVNDMasked(b.limitAmount, isPrivacyMode)}
+                            </span>
+                          }
+                          onCommit={(nextRaw) => {
+                            const parsed = Math.round(Number(nextRaw));
+                            if (
+                              !Number.isFinite(parsed) ||
+                              parsed <= 0 ||
+                              parsed === b.limitAmount
+                            ) {
+                              return false;
+                            }
+                            setCategoryBudget(b.categoryId, parsed, b.month);
+                            triggerAdminFlash(
+                              createSavedFlashKey(`${b.month}_${b.categoryId}`, "limit")
+                            );
+                            flashToast(`Đã cập nhật hạn mức "${cat?.name || b.categoryId}" ✓`);
+                            return true;
+                          }}
+                          inputType="number"
+                          min={1000}
+                          step={100000}
+                          align="right"
+                          isSavedFlash={isAdminFlashed(
+                            createSavedFlashKey(`${b.month}_${b.categoryId}`, "limit")
+                          )}
+                          ariaLabel={`Sửa hạn mức ngân sách cho ${cat?.name || b.categoryId}`}
+                          inputWidthClassName="w-32"
+                        />
                       </td>
                       <td className={`${densityConfig.cellPaddingClass} text-right font-bold text-rose-600 dark:text-rose-400 tabular-nums whitespace-nowrap`}>
                         {formatVNDMasked(spent, isPrivacyMode)}
@@ -936,38 +1108,54 @@ export function DataAdminView({
                         </div>
                       </td>
                       <td className={`${densityConfig.cellPaddingClass} text-right whitespace-nowrap`}>
-                        <div className="inline-flex items-center justify-end gap-0.5 md:opacity-75 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                          <button
-                            onClick={() => openModal({ kind: "budget", item: b })}
-                            aria-label={`Sửa ngân sách ${cat?.name || b.categoryId}`}
-                            className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() =>
-                              setPendingDelete({
-                                label: `Xóa hạn mức "${cat?.name || b.categoryId}" kỳ ${b.month}?`,
-                                onConfirm: () => {
-                                  deleteBudget(b.categoryId, b.month);
-                                  flashToast("Đã xóa ngân sách.");
-                                },
-                              })
-                            }
-                            aria-label={`Xóa ngân sách ${cat?.name || b.categoryId}`}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                        <RowActionMenu
+                          primaryAction={{
+                            label: "Sửa",
+                            icon: Pencil,
+                            onClick: () => openModal({ kind: "budget", item: b }),
+                          }}
+                          menuAriaLabel={`Thao tác khác cho ${cat?.name || b.categoryId}`}
+                          menuItems={[
+                            {
+                              id: "delete",
+                              label: "Xóa hạn mức",
+                              icon: Trash2,
+                              tone: "danger",
+                              onClick: () =>
+                                setPendingDelete({
+                                  label: `Xóa hạn mức "${cat?.name || b.categoryId}" kỳ ${b.month}?`,
+                                  onConfirm: () => {
+                                    deleteBudget(b.categoryId, b.month);
+                                    flashToast("Đã xóa ngân sách.");
+                                  },
+                                }),
+                            },
+                          ]}
+                        />
                       </td>
                     </tr>
                   );
                 })}
                 {filteredBudgets.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-400 dark:text-slate-500">
-                      Chưa có ngân sách cho kỳ {budgetMonthFilter}
+                    <td colSpan={6} className="p-0">
+                      <TableEmptyState
+                        compact
+                        accentTone="blue"
+                        mode={isCollectionFiltered ? "filtered" : "empty"}
+                        title={
+                          isCollectionFiltered
+                            ? "Không tìm thấy hạn mức ngân sách khớp từ khóa"
+                            : `Chưa có ngân sách nào cho kỳ ${budgetMonthFilter}`
+                        }
+                        description={
+                          isCollectionFiltered
+                            ? "Thử xóa từ khóa tìm kiếm hoặc chuyển sang tháng khác."
+                            : "Thêm hạn mức cho từng danh mục hoặc sao chép nhanh từ tháng trước."
+                        }
+                        onResetFilters={isCollectionFiltered ? handleResetCollectionFilters : undefined}
+                        primaryAction={{ label: "Thêm hạn mức", onClick: handleCreatePrimary }}
+                      />
                     </td>
                   </tr>
                 )}
@@ -975,19 +1163,19 @@ export function DataAdminView({
               {filteredBudgets.length > 0 && (
                 <TableStickyFooter>
                   <tr>
-                    <td colSpan={2} className="py-2.5 px-3.5 text-left text-slate-600 dark:text-slate-300">
+                    <td colSpan={2} className="py-2.5 px-4 text-left text-slate-600 dark:text-slate-300">
                       Tổng ({filteredBudgets.length} danh mục)
                     </td>
-                    <td className="py-2.5 px-3.5 text-right font-black text-slate-900 dark:text-white whitespace-nowrap">
+                    <td className="py-2.5 px-4 text-right font-black text-slate-900 dark:text-white whitespace-nowrap">
                       {formatVNDMasked(totalLimit, isPrivacyMode)}
                     </td>
-                    <td className="py-2.5 px-3.5 text-right font-black text-rose-600 dark:text-rose-400 whitespace-nowrap">
+                    <td className="py-2.5 px-4 text-right font-black text-rose-600 dark:text-rose-400 whitespace-nowrap">
                       {formatVNDMasked(totalSpent, isPrivacyMode)}
                     </td>
-                    <td className="py-2.5 px-3.5 text-right font-black whitespace-nowrap">
+                    <td className="py-2.5 px-4 text-right font-black whitespace-nowrap">
                       {avgPct}%
                     </td>
-                    <td className="py-2.5 px-3.5" />
+                    <td className="py-2.5 px-4" />
                   </tr>
                 </TableStickyFooter>
               )}
@@ -1015,7 +1203,7 @@ export function DataAdminView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {filteredGoals.map((g) => {
+                  {pagedGoals.map((g) => {
                     const pct = g.targetAmount > 0 ? Math.min(100, Math.round((g.currentAmount / g.targetAmount) * 100)) : 0;
                     return (
                       <tr key={g.id} className="group hover:bg-slate-50 dark:hover:bg-slate-800/60">
@@ -1045,44 +1233,93 @@ export function DataAdminView({
                           </button>
                         </td>
                         <td className={`${densityConfig.cellPaddingClass} text-right whitespace-nowrap`}>
-                          <div className="inline-flex items-center justify-end gap-0.5 md:opacity-75 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                            <button
-                              onClick={() => setDepositGoal(g)}
-                              className="px-2 py-1 mr-1 rounded bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold text-[11px] cursor-pointer"
-                            >
-                              +Nạp
-                            </button>
-                            <button
-                              onClick={() => openModal({ kind: "goal", item: g })}
-                              aria-label={`Sửa mục tiêu ${g.name}`}
-                              className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() =>
-                                setPendingDelete({
-                                  label: `Xóa mục tiêu "${g.name}"?`,
-                                  onConfirm: () => {
-                                    deleteGoal(g.id);
-                                    flashToast("Đã xóa mục tiêu.");
-                                  },
-                                })
-                              }
-                              aria-label={`Xóa mục tiêu ${g.name}`}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                          <RowActionMenu
+                            primaryAction={{
+                              label: "+Nạp",
+                              tone: "emerald",
+                              onClick: () => setDepositGoal(g),
+                            }}
+                            menuAriaLabel={`Thao tác khác cho ${g.name}`}
+                            menuItems={[
+                              {
+                                id: "edit",
+                                label: "Sửa mục tiêu",
+                                icon: Pencil,
+                                onClick: () => openModal({ kind: "goal", item: g }),
+                              },
+                              {
+                                id: "toggle-complete",
+                                label: g.isCompleted ? "Tiếp tục tích lũy" : "Đánh dấu hoàn thành",
+                                icon: CheckCircle2,
+                                separatorBefore: true,
+                                groupLabel: "Trạng thái",
+                                onClick: () => {
+                                  updateGoal(g.id, { isCompleted: !g.isCompleted });
+                                  flashToast(
+                                    !g.isCompleted
+                                      ? `Đã đánh dấu hoàn thành "${g.name}".`
+                                      : `Đã mở lại mục tiêu "${g.name}".`
+                                  );
+                                },
+                              },
+                              {
+                                id: "copy-summary",
+                                label: "Sao chép tóm tắt",
+                                icon: ClipboardCopy,
+                                separatorBefore: true,
+                                groupLabel: "Tiện ích",
+                                onClick: async () => {
+                                  const summary = [
+                                    g.name,
+                                    `Đã tích lũy: ${formatVNDMasked(g.currentAmount, isPrivacyMode)} / ${formatVNDMasked(g.targetAmount, isPrivacyMode)} (${pct}%)`,
+                                    g.deadline ? `Hạn: ${formatDateVN(g.deadline)}` : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" | ");
+                                  const ok = await copyTextToClipboard(summary);
+                                  flashToast(
+                                    ok
+                                      ? "Đã sao chép tóm tắt mục tiêu."
+                                      : "Không thể truy cập Clipboard."
+                                  );
+                                },
+                              },
+                              {
+                                id: "delete",
+                                label: "Xóa mục tiêu",
+                                icon: Trash2,
+                                tone: "danger",
+                                separatorBefore: true,
+                                onClick: () =>
+                                  setPendingDelete({
+                                    label: `Xóa mục tiêu "${g.name}"?`,
+                                    onConfirm: () => {
+                                      deleteGoal(g.id);
+                                      flashToast("Đã xóa mục tiêu.");
+                                    },
+                                  }),
+                              },
+                            ]}
+                          />
                         </td>
                       </tr>
                     );
                   })}
                   {filteredGoals.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-500">
-                        Chưa có mục tiêu tiết kiệm phù hợp.
+                      <td colSpan={7} className="p-0">
+                        <TableEmptyState
+                          compact
+                          accentTone="blue"
+                          mode={isCollectionFiltered ? "filtered" : "empty"}
+                          title={
+                            isCollectionFiltered
+                              ? "Không tìm thấy mục tiêu tiết kiệm phù hợp"
+                              : "Chưa có mục tiêu tiết kiệm nào"
+                          }
+                          onResetFilters={isCollectionFiltered ? handleResetCollectionFilters : undefined}
+                          primaryAction={{ label: "Thêm mục tiêu", onClick: handleCreatePrimary }}
+                        />
                       </td>
                     </tr>
                   )}
@@ -1090,19 +1327,19 @@ export function DataAdminView({
                 {filteredGoals.length > 0 && (
                   <TableStickyFooter>
                     <tr>
-                      <td className="py-2.5 px-3.5 text-left text-slate-600 dark:text-slate-300">
+                      <td className="py-2.5 px-4 text-left text-slate-600 dark:text-slate-300">
                         Tổng ({filteredGoals.length} mục tiêu)
                       </td>
-                      <td className="py-2.5 px-3.5 text-right font-black text-blue-600 dark:text-blue-400 whitespace-nowrap">
+                      <td className="py-2.5 px-4 text-right font-black text-blue-600 dark:text-blue-400 whitespace-nowrap">
                         {formatVNDMasked(totalSaved, isPrivacyMode)}
                       </td>
-                      <td className="py-2.5 px-3.5 text-right font-black text-slate-900 dark:text-white whitespace-nowrap">
+                      <td className="py-2.5 px-4 text-right font-black text-slate-900 dark:text-white whitespace-nowrap">
                         {formatVNDMasked(totalTarget, isPrivacyMode)}
                       </td>
-                      <td className="py-2.5 px-3.5 text-right font-black whitespace-nowrap">
+                      <td className="py-2.5 px-4 text-right font-black whitespace-nowrap">
                         {totalPct}%
                       </td>
-                      <td colSpan={3} className="py-2.5 px-3.5" />
+                      <td colSpan={3} className="py-2.5 px-4" />
                     </tr>
                   </TableStickyFooter>
                 )}
@@ -1130,7 +1367,7 @@ export function DataAdminView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {filteredDebts.map((d) => {
+                  {pagedDebts.map((d) => {
                     const rem = Math.max(0, d.totalAmount - d.paidAmount);
                     return (
                       <tr key={d.id} className="group hover:bg-slate-50 dark:hover:bg-slate-800/60">
@@ -1159,51 +1396,95 @@ export function DataAdminView({
                           {formatDateVN(d.dueDate)}
                         </td>
                         <td className={`${densityConfig.cellPaddingClass} text-right whitespace-nowrap`}>
-                          <div className="inline-flex items-center justify-end gap-0.5 md:opacity-75 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                            {rem > 0 && (
-                              <button
-                                onClick={() => {
-                                  setPayDebtTarget(d);
-                                  setPayDebtAmt("");
-                                  setPayDebtAccId(accounts.find((a) => a.type !== "CREDIT_CARD")?.id || "");
-                                  setPayDebtError(null);
-                                }}
-                                className="px-2 py-1 mr-1 rounded bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold text-[11px] cursor-pointer"
-                              >
-                                {d.type === "LEND" ? "Thu" : "Trả"}
-                              </button>
-                            )}
-                            <button
-                              onClick={() => openModal({ kind: "debt", item: d })}
-                              aria-label={`Sửa nợ ${d.name}`}
-                              className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() =>
-                                setPendingDelete({
-                                  label: `Xóa khoản nợ "${d.name}"?`,
-                                  onConfirm: () => {
-                                    deleteDebt(d.id);
-                                    flashToast("Đã xóa khoản nợ.");
-                                  },
-                                })
-                              }
-                              aria-label={`Xóa nợ ${d.name}`}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                          <RowActionMenu
+                            primaryAction={
+                              rem > 0
+                                ? {
+                                    label: d.type === "LEND" ? "Thu" : "Trả",
+                                    tone: "emerald",
+                                    onClick: () => {
+                                      setPayDebtTarget(d);
+                                      setPayDebtAmt("");
+                                      setPayDebtAccId(accounts.find((a) => a.type !== "CREDIT_CARD")?.id || "");
+                                      setPayDebtError(null);
+                                    },
+                                  }
+                                : {
+                                    label: "Sửa",
+                                    icon: Pencil,
+                                    onClick: () => openModal({ kind: "debt", item: d }),
+                                  }
+                            }
+                            menuAriaLabel={`Thao tác khác cho ${d.name}`}
+                            menuItems={[
+                              ...(rem > 0
+                                ? [
+                                    {
+                                      id: "edit",
+                                      label: "Sửa khoản nợ",
+                                      icon: Pencil,
+                                      onClick: () => openModal({ kind: "debt", item: d }),
+                                    },
+                                    {
+                                      id: "copy-summary",
+                                      label: "Sao chép tóm tắt",
+                                      icon: ClipboardCopy,
+                                      separatorBefore: true,
+                                      groupLabel: "Tiện ích",
+                                      onClick: async () => {
+                                        const kindLabel = d.type === "LEND" ? "Cho vay" : "Đi vay";
+                                        const summary = [
+                                          `[${kindLabel}] ${d.name}`,
+                                          `Gốc: ${formatVNDMasked(d.totalAmount, isPrivacyMode)}`,
+                                          `Còn: ${formatVNDMasked(rem, isPrivacyMode)}`,
+                                          `Đáo hạn: ${formatDateVN(d.dueDate)}`,
+                                        ].join(" | ");
+                                        const ok = await copyTextToClipboard(summary);
+                                        flashToast(
+                                          ok
+                                            ? "Đã sao chép tóm tắt khoản nợ."
+                                            : "Không thể truy cập Clipboard."
+                                        );
+                                      },
+                                    },
+                                  ]
+                                : []),
+                              {
+                                id: "delete",
+                                label: "Xóa khoản nợ",
+                                icon: Trash2,
+                                tone: "danger" as const,
+                                separatorBefore: rem > 0,
+                                onClick: () =>
+                                  setPendingDelete({
+                                    label: `Xóa khoản nợ "${d.name}"?`,
+                                    onConfirm: () => {
+                                      deleteDebt(d.id);
+                                      flashToast("Đã xóa khoản nợ.");
+                                    },
+                                  }),
+                              },
+                            ]}
+                          />
                         </td>
                       </tr>
                     );
                   })}
                   {filteredDebts.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-500">
-                        Chưa có khoản nợ nào phù hợp.
+                      <td colSpan={7} className="p-0">
+                        <TableEmptyState
+                          compact
+                          accentTone="blue"
+                          mode={isCollectionFiltered ? "filtered" : "empty"}
+                          title={
+                            isCollectionFiltered
+                              ? "Không tìm thấy khoản nợ nào khớp từ khóa"
+                              : "Chưa có khoản nợ nào"
+                          }
+                          onResetFilters={isCollectionFiltered ? handleResetCollectionFilters : undefined}
+                          primaryAction={{ label: "Thêm khoản nợ", onClick: handleCreatePrimary }}
+                        />
                       </td>
                     </tr>
                   )}
@@ -1211,19 +1492,19 @@ export function DataAdminView({
                 {filteredDebts.length > 0 && (
                   <TableStickyFooter>
                     <tr>
-                      <td colSpan={2} className="py-2.5 px-3.5 text-left text-slate-600 dark:text-slate-300">
+                      <td colSpan={2} className="py-2.5 px-4 text-left text-slate-600 dark:text-slate-300">
                         Tổng ({filteredDebts.length} khoản)
                       </td>
-                      <td className="py-2.5 px-3.5 text-right font-black text-slate-900 dark:text-white whitespace-nowrap">
+                      <td className="py-2.5 px-4 text-right font-black text-slate-900 dark:text-white whitespace-nowrap">
                         {formatVNDMasked(totalOriginal, isPrivacyMode)}
                       </td>
-                      <td className="py-2.5 px-3.5 text-right font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                      <td className="py-2.5 px-4 text-right font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                         {formatVNDMasked(totalPaid, isPrivacyMode)}
                       </td>
-                      <td className="py-2.5 px-3.5 text-right font-black text-rose-600 dark:text-rose-400 whitespace-nowrap">
+                      <td className="py-2.5 px-4 text-right font-black text-rose-600 dark:text-rose-400 whitespace-nowrap">
                         {formatVNDMasked(totalRem, isPrivacyMode)}
                       </td>
-                      <td colSpan={2} className="py-2.5 px-3.5" />
+                      <td colSpan={2} className="py-2.5 px-4" />
                     </tr>
                   </TableStickyFooter>
                 )}
@@ -1254,7 +1535,7 @@ export function DataAdminView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {filteredInvestments.map((inv) => {
+                  {pagedInvestments.map((inv) => {
                     const cur = inv.currentValue ?? inv.amount;
                     const roi = inv.amount > 0 ? Math.round(((cur - inv.amount) / inv.amount) * 1000) / 10 : 0;
                     const typeLabel =
@@ -1300,38 +1581,49 @@ export function DataAdminView({
                           </button>
                         </td>
                         <td className={`${densityConfig.cellPaddingClass} text-right whitespace-nowrap`}>
-                          <div className="inline-flex items-center justify-end gap-0.5 md:opacity-75 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                            <button
-                              onClick={() => openModal({ kind: "investment", item: inv })}
-                              aria-label={`Sửa đầu tư ${inv.name}`}
-                              className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() =>
-                                setPendingDelete({
-                                  label: `Xóa khoản đầu tư "${inv.name}"?`,
-                                  onConfirm: () => {
-                                    deleteInvestment(inv.id);
-                                    flashToast("Đã xóa khoản đầu tư.");
-                                  },
-                                })
-                              }
-                              aria-label={`Xóa đầu tư ${inv.name}`}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                          <RowActionMenu
+                            primaryAction={{
+                              label: "Sửa",
+                              icon: Pencil,
+                              onClick: () => openModal({ kind: "investment", item: inv }),
+                            }}
+                            menuAriaLabel={`Thao tác khác cho ${inv.name}`}
+                            menuItems={[
+                              {
+                                id: "delete",
+                                label: "Xóa khoản đầu tư",
+                                icon: Trash2,
+                                tone: "danger",
+                                onClick: () =>
+                                  setPendingDelete({
+                                    label: `Xóa khoản đầu tư "${inv.name}"?`,
+                                    onConfirm: () => {
+                                      deleteInvestment(inv.id);
+                                      flashToast("Đã xóa khoản đầu tư.");
+                                    },
+                                  }),
+                              },
+                            ]}
+                          />
                         </td>
                       </tr>
                     );
                   })}
                   {filteredInvestments.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-500">
-                        Chưa có khoản đầu tư nào phù hợp.
+                      <td colSpan={7} className="p-0">
+                        <TableEmptyState
+                          compact
+                          accentTone="blue"
+                          mode={isCollectionFiltered ? "filtered" : "empty"}
+                          title={
+                            isCollectionFiltered
+                              ? "Không tìm thấy khoản đầu tư nào khớp từ khóa"
+                              : "Chưa có khoản đầu tư nào"
+                          }
+                          onResetFilters={isCollectionFiltered ? handleResetCollectionFilters : undefined}
+                          primaryAction={{ label: "Thêm đầu tư", onClick: handleCreatePrimary }}
+                        />
                       </td>
                     </tr>
                   )}
@@ -1339,20 +1631,20 @@ export function DataAdminView({
                 {filteredInvestments.length > 0 && (
                   <TableStickyFooter>
                     <tr>
-                      <td colSpan={2} className="py-2.5 px-3.5 text-left text-slate-600 dark:text-slate-300">
+                      <td colSpan={2} className="py-2.5 px-4 text-left text-slate-600 dark:text-slate-300">
                         Tổng ({filteredInvestments.length} khoản)
                       </td>
-                      <td className="py-2.5 px-3.5 text-right font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                      <td className="py-2.5 px-4 text-right font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
                         {formatVNDMasked(totalPrincipal, isPrivacyMode)}
                       </td>
-                      <td className="py-2.5 px-3.5 text-right font-black text-blue-700 dark:text-blue-400 whitespace-nowrap">
+                      <td className="py-2.5 px-4 text-right font-black text-blue-700 dark:text-blue-400 whitespace-nowrap">
                         {formatVNDMasked(totalCurrent, isPrivacyMode)}
                       </td>
-                      <td className={`py-2.5 px-3.5 text-right font-black whitespace-nowrap ${totalRoi >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                      <td className={`py-2.5 px-4 text-right font-black whitespace-nowrap ${totalRoi >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
                         {totalRoi >= 0 ? "+" : ""}
                         {totalRoi}%
                       </td>
-                      <td colSpan={2} className="py-2.5 px-3.5" />
+                      <td colSpan={2} className="py-2.5 px-4" />
                     </tr>
                   </TableStickyFooter>
                 )}
@@ -1377,16 +1669,24 @@ export function DataAdminView({
                     <th className={`${densityConfig.headerPaddingClass} w-8 text-left`}>
                       <input
                         type="checkbox"
-                        aria-label="Chọn tất cả giao dịch"
+                        aria-label="Chọn tất cả giao dịch trang này"
                         className="accent-blue-600 cursor-pointer"
                         checked={
-                          filteredTxRows.length > 0 && selectedTxIds.length === filteredTxRows.length
+                          pagedTxRows.length > 0 &&
+                          pagedTxRows.every((t) => selectedTxIds.includes(t.id))
                         }
-                        onChange={(e) =>
-                          setSelectedTxIds(
-                            e.target.checked ? filteredTxRows.map((t) => t.id) : []
-                          )
-                        }
+                        onChange={(e) => {
+                          const pageIds = pagedTxRows.map((t) => t.id);
+                          setSelectedTxIds((prev) => {
+                            if (e.target.checked) {
+                              const next = new Set(prev);
+                              pageIds.forEach((id) => next.add(id));
+                              return Array.from(next);
+                            }
+                            const pageSet = new Set(pageIds);
+                            return prev.filter((id) => !pageSet.has(id));
+                          });
+                        }}
                       />
                     </th>
                     <th className={`${densityConfig.headerPaddingClass} text-left whitespace-nowrap`}>Ngày</th>
@@ -1399,7 +1699,7 @@ export function DataAdminView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {filteredTxRows.map((tx) => {
+                  {pagedTxRows.map((tx) => {
                     const cat = getCategoryById(tx.categoryId);
                     const acc = getAccountById(tx.accountId);
                     const checked = selectedTxIds.includes(tx.id);
@@ -1467,41 +1767,118 @@ export function DataAdminView({
                           {formatVNDMasked(tx.amount, isPrivacyMode)}
                         </td>
                         <td className={`${densityConfig.cellPaddingClass} text-right whitespace-nowrap`}>
-                          <div className="inline-flex items-center justify-end gap-0.5 md:opacity-75 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                            <button
-                              onClick={() => {
+                          <RowActionMenu
+                            primaryAction={{
+                              label: "Sửa",
+                              icon: Pencil,
+                              onClick: () => {
                                 setEditingTx(tx);
                                 setIsTxModalOpen(true);
-                              }}
-                              aria-label={`Sửa giao dịch ${tx.id}`}
-                              className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() =>
-                                setPendingDelete({
-                                  label: `Xóa giao dịch "${tx.note || tx.id}"?`,
-                                  onConfirm: () => {
-                                    deleteTransaction(tx.id);
-                                    flashToast("Đã xóa giao dịch.");
-                                  },
-                                })
-                              }
-                              aria-label={`Xóa giao dịch ${tx.id}`}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                              },
+                            }}
+                            menuAriaLabel={`Thao tác khác cho giao dịch ${tx.note || tx.id}`}
+                            menuItems={[
+                              {
+                                id: "duplicate",
+                                label: "Nhân bản giao dịch",
+                                icon: Copy,
+                                onClick: () => {
+                                  addTransaction({
+                                    amount: tx.amount,
+                                    date: tx.date,
+                                    type: tx.type,
+                                    categoryId: tx.categoryId,
+                                    accountId: tx.accountId,
+                                    toAccountId: tx.toAccountId,
+                                    memberId: tx.memberId,
+                                    scope: tx.scope,
+                                    note: tx.note?.trim() || undefined,
+                                    tag: tx.tag,
+                                  });
+                                  flashToast("Đã nhân bản giao dịch.");
+                                },
+                              },
+                              {
+                                id: "copy-summary",
+                                label: "Sao chép tóm tắt",
+                                icon: ClipboardCopy,
+                                separatorBefore: true,
+                                groupLabel: "Tiện ích",
+                                onClick: async () => {
+                                  const catName =
+                                    tx.type === "TRANSFER"
+                                      ? "Chuyển ví"
+                                      : cat?.name || tx.categoryId;
+                                  const accName = acc?.name || tx.accountId;
+                                  const sign =
+                                    tx.type === "EXPENSE" ? "-" : tx.type === "INCOME" ? "+" : "";
+                                  const summary = [
+                                    formatDateVN(tx.date),
+                                    tx.note?.trim() || catName,
+                                    `${sign}${formatVNDMasked(tx.amount, isPrivacyMode)}`,
+                                    `${catName} · ${accName}`,
+                                    `ID: ${tx.id}`,
+                                  ].join(" | ");
+                                  const ok = await copyTextToClipboard(summary);
+                                  flashToast(
+                                    ok
+                                      ? "Đã sao chép tóm tắt giao dịch."
+                                      : "Không thể truy cập Clipboard."
+                                  );
+                                },
+                              },
+                              {
+                                id: "export-csv",
+                                label: "Xuất CSV dòng này",
+                                icon: Download,
+                                onClick: () => {
+                                  exportSelectedTransactionsToCsv(
+                                    [tx],
+                                    categories,
+                                    accounts,
+                                    settings.husbandName,
+                                    settings.wifeName,
+                                    isPrivacyMode
+                                  );
+                                  flashToast("Đã xuất file CSV cho giao dịch đã chọn.");
+                                },
+                              },
+                              {
+                                id: "delete",
+                                label: "Xóa giao dịch",
+                                icon: Trash2,
+                                tone: "danger",
+                                separatorBefore: true,
+                                onClick: () =>
+                                  setPendingDelete({
+                                    label: `Xóa giao dịch "${tx.note || tx.id}"?`,
+                                    onConfirm: () => {
+                                      deleteTransaction(tx.id);
+                                      flashToast("Đã xóa giao dịch.");
+                                    },
+                                  }),
+                              },
+                            ]}
+                          />
                         </td>
                       </tr>
                     );
                   })}
                   {filteredTxRows.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="py-8 text-center text-slate-400 dark:text-slate-500">
-                        Không tìm thấy giao dịch nào phù hợp.
+                      <td colSpan={8} className="p-0">
+                        <TableEmptyState
+                          compact
+                          accentTone="blue"
+                          mode={isCollectionFiltered ? "filtered" : "empty"}
+                          title={
+                            isCollectionFiltered
+                              ? "Không tìm thấy giao dịch nào khớp bộ lọc"
+                              : "Chưa có giao dịch nào"
+                          }
+                          onResetFilters={isCollectionFiltered ? handleResetCollectionFilters : undefined}
+                          primaryAction={{ label: "Thêm giao dịch", onClick: handleCreatePrimary }}
+                        />
                       </td>
                     </tr>
                   )}
@@ -1509,10 +1886,10 @@ export function DataAdminView({
                 {filteredTxRows.length > 0 && (
                   <TableStickyFooter>
                     <tr>
-                      <td colSpan={5} className="py-2.5 px-3.5 text-left text-slate-600 dark:text-slate-300">
+                      <td colSpan={5} className="py-2.5 px-4 text-left text-slate-600 dark:text-slate-300">
                         Tổng ({filteredTxRows.length} giao dịch)
                       </td>
-                      <td colSpan={2} className="py-2.5 px-3.5 text-right whitespace-nowrap">
+                      <td colSpan={2} className="py-2.5 px-4 text-right whitespace-nowrap">
                         <span className="text-emerald-600 dark:text-emerald-400 mr-2">
                           Thu +{formatVNDMasked(totalIncome, isPrivacyMode)}
                         </span>
@@ -1524,7 +1901,7 @@ export function DataAdminView({
                           {formatVNDMasked(netDiff, isPrivacyMode)}
                         </span>
                       </td>
-                      <td className="py-2.5 px-3.5" />
+                      <td className="py-2.5 px-4" />
                     </tr>
                   </TableStickyFooter>
                 )}
@@ -1555,7 +1932,7 @@ export function DataAdminView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {filteredAccounts.map((acc) => {
+                  {pagedAccounts.map((acc) => {
                     const typeLabel =
                       acc.type === "CREDIT_CARD"
                         ? "Thẻ tín dụng"
@@ -1599,45 +1976,56 @@ export function DataAdminView({
                             : "—"}
                         </td>
                         <td className={`${densityConfig.cellPaddingClass} text-right whitespace-nowrap`}>
-                          <div className="inline-flex items-center justify-end gap-0.5 md:opacity-75 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                            <button
-                              onClick={() => openModal({ kind: "account", item: acc })}
-                              aria-label={`Sửa ví ${acc.name}`}
-                              className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() =>
-                                setPendingDelete({
-                                  label: `Xóa tài khoản "${acc.name}"?`,
-                                  onConfirm: () => {
-                                    const res = deleteAccount(acc.id);
-                                    if (!res.ok) {
-                                      setActionError(
-                                        res.error || "Không thể xóa tài khoản đang có dữ liệu liên kết."
-                                      );
-                                      return;
-                                    }
-                                    setActionError(null);
-                                    flashToast("Đã xóa tài khoản.");
-                                  },
-                                })
-                              }
-                              aria-label={`Xóa ví ${acc.name}`}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                          <RowActionMenu
+                            primaryAction={{
+                              label: "Sửa",
+                              icon: Pencil,
+                              onClick: () => openModal({ kind: "account", item: acc }),
+                            }}
+                            menuAriaLabel={`Thao tác khác cho ${acc.name}`}
+                            menuItems={[
+                              {
+                                id: "delete",
+                                label: "Xóa tài khoản",
+                                icon: Trash2,
+                                tone: "danger",
+                                onClick: () =>
+                                  setPendingDelete({
+                                    label: `Xóa tài khoản "${acc.name}"?`,
+                                    onConfirm: () => {
+                                      const res = deleteAccount(acc.id);
+                                      if (!res.ok) {
+                                        setActionError(
+                                          res.error || "Không thể xóa tài khoản đang có dữ liệu liên kết."
+                                        );
+                                        return;
+                                      }
+                                      setActionError(null);
+                                      flashToast("Đã xóa tài khoản.");
+                                    },
+                                  }),
+                              },
+                            ]}
+                          />
                         </td>
                       </tr>
                     );
                   })}
                   {filteredAccounts.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-500">
-                        Chưa có tài khoản / ví nào phù hợp.
+                      <td colSpan={7} className="p-0">
+                        <TableEmptyState
+                          compact
+                          accentTone="blue"
+                          mode={isCollectionFiltered ? "filtered" : "empty"}
+                          title={
+                            isCollectionFiltered
+                              ? "Không tìm thấy tài khoản nào khớp từ khóa"
+                              : "Chưa có tài khoản / ví nào"
+                          }
+                          onResetFilters={isCollectionFiltered ? handleResetCollectionFilters : undefined}
+                          primaryAction={{ label: "Thêm tài khoản", onClick: handleCreatePrimary }}
+                        />
                       </td>
                     </tr>
                   )}
@@ -1645,10 +2033,10 @@ export function DataAdminView({
                 {filteredAccounts.length > 0 && (
                   <TableStickyFooter>
                     <tr>
-                      <td colSpan={3} className="py-2.5 px-3.5 text-left text-slate-600 dark:text-slate-300">
+                      <td colSpan={3} className="py-2.5 px-4 text-left text-slate-600 dark:text-slate-300">
                         Tổng ({filteredAccounts.length} tài khoản)
                       </td>
-                      <td colSpan={2} className="py-2.5 px-3.5 text-right whitespace-nowrap">
+                      <td colSpan={2} className="py-2.5 px-4 text-right whitespace-nowrap">
                         <span className="text-blue-600 dark:text-blue-400 mr-3">
                           Ví/NH: {formatVNDMasked(totalNormalCurrent, isPrivacyMode)}
                         </span>
@@ -1656,7 +2044,7 @@ export function DataAdminView({
                           Dư nợ thẻ: {formatVNDMasked(totalCreditDebt, isPrivacyMode)}
                         </span>
                       </td>
-                      <td colSpan={2} className="py-2.5 px-3.5" />
+                      <td colSpan={2} className="py-2.5 px-4" />
                     </tr>
                   </TableStickyFooter>
                 )}
@@ -1677,7 +2065,7 @@ export function DataAdminView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredCategories.map((cat) => (
+                {pagedCategories.map((cat) => (
                   <tr key={cat.id} className="group hover:bg-slate-50 dark:hover:bg-slate-800/60">
                     <td className={`${densityConfig.cellPaddingClass}`}>
                       <span
@@ -1701,44 +2089,55 @@ export function DataAdminView({
                       </span>
                     </td>
                     <td className={`${densityConfig.cellPaddingClass} text-right whitespace-nowrap`}>
-                      <div className="inline-flex items-center justify-end gap-0.5 md:opacity-75 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                        <button
-                          onClick={() => openModal({ kind: "category", item: cat })}
-                          aria-label={`Sửa danh mục ${cat.name}`}
-                          className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() =>
-                            setPendingDelete({
-                              label: `Xóa danh mục "${cat.name}"?`,
-                              onConfirm: () => {
-                                const res = deleteCategory(cat.id);
-                                if (!res.ok) {
-                                  setActionError(
-                                    res.error ||
-                                      `Không thể xóa danh mục "${cat.name}" vì còn dữ liệu liên kết.`
-                                  );
-                                  return;
-                                }
-                                flashToast("Đã xóa danh mục.");
-                              },
-                            })
-                          }
-                          aria-label={`Xóa danh mục ${cat.name}`}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                      <RowActionMenu
+                        primaryAction={{
+                          label: "Sửa",
+                          icon: Pencil,
+                          onClick: () => openModal({ kind: "category", item: cat }),
+                        }}
+                        menuAriaLabel={`Thao tác khác cho ${cat.name}`}
+                        menuItems={[
+                          {
+                            id: "delete",
+                            label: "Xóa danh mục",
+                            icon: Trash2,
+                            tone: "danger",
+                            onClick: () =>
+                              setPendingDelete({
+                                label: `Xóa danh mục "${cat.name}"?`,
+                                onConfirm: () => {
+                                  const res = deleteCategory(cat.id);
+                                  if (!res.ok) {
+                                    setActionError(
+                                      res.error ||
+                                        `Không thể xóa danh mục "${cat.name}" vì còn dữ liệu liên kết.`
+                                    );
+                                    return;
+                                  }
+                                  flashToast("Đã xóa danh mục.");
+                                },
+                              }),
+                          },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))}
                 {filteredCategories.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="py-8 text-center text-slate-400 dark:text-slate-500">
-                      Chưa có danh mục nào phù hợp.
+                    <td colSpan={5} className="p-0">
+                      <TableEmptyState
+                        compact
+                        accentTone="blue"
+                        mode={isCollectionFiltered ? "filtered" : "empty"}
+                        title={
+                          isCollectionFiltered
+                            ? "Không tìm thấy danh mục nào khớp từ khóa"
+                            : "Chưa có danh mục nào"
+                        }
+                        onResetFilters={isCollectionFiltered ? handleResetCollectionFilters : undefined}
+                        primaryAction={{ label: "Thêm danh mục", onClick: handleCreatePrimary }}
+                      />
                     </td>
                   </tr>
                 )}
@@ -1769,7 +2168,7 @@ export function DataAdminView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {filteredRules.map((r) => (
+                  {pagedRules.map((r) => (
                     <tr key={r.id} className="group hover:bg-slate-50 dark:hover:bg-slate-800/60">
                       <td className={`${densityConfig.cellPaddingClass} font-bold text-slate-800 dark:text-slate-100`}>
                         <HighlightText text={r.name} query={search} />
@@ -1805,47 +2204,95 @@ export function DataAdminView({
                         </button>
                       </td>
                       <td className={`${densityConfig.cellPaddingClass} text-right whitespace-nowrap`}>
-                        <div className="inline-flex items-center justify-end gap-0.5 md:opacity-75 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                          <button
-                            onClick={() => {
+                        <RowActionMenu
+                          primaryAction={{
+                            label: "Ghi sổ",
+                            icon: Repeat,
+                            tone: "blue",
+                            onClick: () => {
                               applyRecurringRule(r.id, budgetMonthFilter);
                               flashToast(`Đã ghi sổ "${r.name}" vào kỳ ${budgetMonthFilter}.`);
-                            }}
-                            className="px-2 py-1 mr-1 rounded bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Repeat className="w-3 h-3" />
-                            Ghi sổ
-                          </button>
-                          <button
-                            onClick={() => openModal({ kind: "recurring", item: r })}
-                            aria-label={`Sửa quy tắc ${r.name}`}
-                            className="p-1.5 text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() =>
-                              setPendingDelete({
-                                label: `Xóa quy tắc định kỳ "${r.name}"?`,
-                                onConfirm: () => {
-                                  deleteRecurringRule(r.id);
-                                  flashToast("Đã xóa quy tắc định kỳ.");
-                                },
-                              })
-                            }
-                            aria-label={`Xóa quy tắc ${r.name}`}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                            },
+                          }}
+                          menuAriaLabel={`Thao tác khác cho ${r.name}`}
+                          menuItems={[
+                            {
+                              id: "edit",
+                              label: "Sửa quy tắc",
+                              icon: Pencil,
+                              onClick: () => openModal({ kind: "recurring", item: r }),
+                            },
+                            {
+                              id: "duplicate",
+                              label: "Nhân bản quy tắc",
+                              icon: Copy,
+                              onClick: () => {
+                                addRecurringRule({
+                                  name: `${r.name} (Bản sao)`,
+                                  amount: r.amount,
+                                  type: r.type,
+                                  categoryId: r.categoryId,
+                                  accountId: r.accountId,
+                                  memberId: r.memberId,
+                                  scope: r.scope,
+                                  dayOfMonth: r.dayOfMonth,
+                                  isActive: r.isActive,
+                                  autoPost: r.autoPost,
+                                  note: r.note,
+                                });
+                                flashToast(`Đã nhân bản quy tắc "${r.name}".`);
+                              },
+                            },
+                            {
+                              id: "toggle-active",
+                              label: r.isActive ? "Tạm dừng quy tắc" : "Bật quy tắc",
+                              icon: Power,
+                              separatorBefore: true,
+                              groupLabel: "Trạng thái",
+                              onClick: () => {
+                                updateRecurringRule(r.id, { isActive: !r.isActive });
+                                flashToast(
+                                  r.isActive
+                                    ? `Đã tạm dừng quy tắc "${r.name}".`
+                                    : `Đã kích hoạt lại quy tắc "${r.name}".`
+                                );
+                              },
+                            },
+                            {
+                              id: "delete",
+                              label: "Xóa quy tắc định kỳ",
+                              icon: Trash2,
+                              tone: "danger",
+                              separatorBefore: true,
+                              onClick: () =>
+                                setPendingDelete({
+                                  label: `Xóa quy tắc định kỳ "${r.name}"?`,
+                                  onConfirm: () => {
+                                    deleteRecurringRule(r.id);
+                                    flashToast("Đã xóa quy tắc định kỳ.");
+                                  },
+                                }),
+                            },
+                          ]}
+                        />
                       </td>
                     </tr>
                   ))}
                   {filteredRules.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-500">
-                        Chưa có quy tắc định kỳ nào phù hợp.
+                      <td colSpan={7} className="p-0">
+                        <TableEmptyState
+                          compact
+                          accentTone="blue"
+                          mode={isCollectionFiltered ? "filtered" : "empty"}
+                          title={
+                            isCollectionFiltered
+                              ? "Không tìm thấy quy tắc định kỳ khớp từ khóa"
+                              : "Chưa có quy tắc định kỳ nào"
+                          }
+                          onResetFilters={isCollectionFiltered ? handleResetCollectionFilters : undefined}
+                          primaryAction={{ label: "Thêm quy tắc", onClick: handleCreatePrimary }}
+                        />
                       </td>
                     </tr>
                   )}
@@ -1853,10 +2300,10 @@ export function DataAdminView({
                 {filteredRules.length > 0 && (
                   <TableStickyFooter>
                     <tr>
-                      <td colSpan={2} className="py-2.5 px-3.5 text-left text-slate-600 dark:text-slate-300">
+                      <td colSpan={2} className="py-2.5 px-4 text-left text-slate-600 dark:text-slate-300">
                         Định mức đang bật ({filteredRules.filter((r) => r.isActive).length}/{filteredRules.length})
                       </td>
-                      <td colSpan={3} className="py-2.5 px-3.5 text-right whitespace-nowrap">
+                      <td colSpan={3} className="py-2.5 px-4 text-right whitespace-nowrap">
                         <span className="text-emerald-600 dark:text-emerald-400 mr-2">
                           Thu +{formatVNDMasked(activeIncomeSum, isPrivacyMode)}
                         </span>
@@ -1864,7 +2311,7 @@ export function DataAdminView({
                           Chi -{formatVNDMasked(activeExpenseSum, isPrivacyMode)}
                         </span>
                       </td>
-                      <td colSpan={2} className="py-2.5 px-3.5" />
+                      <td colSpan={2} className="py-2.5 px-4" />
                     </tr>
                   </TableStickyFooter>
                 )}
@@ -1948,16 +2395,16 @@ export function DataAdminView({
                     {skyoneLoan.paidRecords.length > 0 && (
                       <TableStickyFooter>
                         <tr>
-                          <td colSpan={2} className="py-2.5 px-3 text-left text-slate-600 dark:text-slate-300">
+                          <td colSpan={2} className="py-2.5 px-4 text-left text-slate-600 dark:text-slate-300">
                             Tổng ({skyoneLoan.paidRecords.length} kỳ đã trả)
                           </td>
-                          <td className="py-2.5 px-3 text-right font-black text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                          <td className="py-2.5 px-4 text-right font-black text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                             {formatVNDMasked(totalPrincipal, isPrivacyMode)}
                           </td>
-                          <td className="py-2.5 px-3 text-right font-black text-amber-700 dark:text-amber-300 whitespace-nowrap">
+                          <td className="py-2.5 px-4 text-right font-black text-amber-700 dark:text-amber-300 whitespace-nowrap">
                             {formatVNDMasked(totalInterest, isPrivacyMode)}
                           </td>
-                          <td colSpan={2} className="py-2.5 px-3" />
+                          <td colSpan={2} className="py-2.5 px-4" />
                         </tr>
                       </TableStickyFooter>
                     )}
@@ -2058,13 +2505,13 @@ export function DataAdminView({
                     {filteredGoldLots.length > 0 && (
                       <TableStickyFooter>
                         <tr>
-                          <td colSpan={2} className="py-2.5 px-3 text-left text-slate-600 dark:text-slate-300">
+                          <td colSpan={2} className="py-2.5 px-4 text-left text-slate-600 dark:text-slate-300">
                             Tổng ({filteredGoldLots.length} lô vàng)
                           </td>
-                          <td className="py-2.5 px-3 text-right font-black text-slate-900 dark:text-white whitespace-nowrap">
+                          <td className="py-2.5 px-4 text-right font-black text-slate-900 dark:text-white whitespace-nowrap">
                             {formatChiWeight(totalRemainingChi, isPrivacyMode)} / {formatChiWeight(totalOrigChi, isPrivacyMode)}
                           </td>
-                          <td colSpan={2} className="py-2.5 px-3" />
+                          <td colSpan={2} className="py-2.5 px-4" />
                         </tr>
                       </TableStickyFooter>
                     )}
@@ -2156,6 +2603,20 @@ export function DataAdminView({
             </div>
           )}
         </div>
+        {isPaginatedCollection && activeCollectionTotal > 0 && (
+          <div className="px-4 py-2 border-t border-slate-100 dark:border-slate-800 empty:hidden">
+            <TablePagination
+              currentPage={adminPage}
+              totalPages={adminTotalPages}
+              totalItems={activeCollectionTotal}
+              pageSize={adminPageSize}
+              onPageChange={setAdminPage}
+              onPageSizeChange={setAdminPageSize}
+              accentTone="blue"
+              itemLabel={activeCollectionItemLabel}
+            />
+          </div>
+        )}
       </div>
 
       {/* Generic Record Editor Modal */}

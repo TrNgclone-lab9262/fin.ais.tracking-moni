@@ -338,8 +338,136 @@ export function GoldPricesTab({
           </label>
         </div>
 
-        {/* Quotes Editable Table */}
-        <div className="overflow-x-auto max-h-[460px] overflow-y-auto rounded-lg border border-slate-200/70 dark:border-slate-800">
+        {/* Quotes Editable Mobile Cards (< md) */}
+        <div className="md:hidden space-y-2.5">
+          {GOLD_CATEGORIES.map((cat) => {
+            const q = goldPortfolio.quotes[cat];
+            const prem = computeDomesticPremium(q, goldPortfolio.macro);
+            return (
+              <article
+                key={`mobile-quote-${cat}`}
+                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 p-3 space-y-2.5 text-xs tabular-nums"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h4 className="font-extrabold text-slate-900 dark:text-white">
+                      {GOLD_CATEGORY_META[cat].label}
+                    </h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {q.brandLabel}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0 space-y-0.5">
+                    <p
+                      className={`text-[11px] font-bold ${
+                        prem.spreadPct >= 3
+                          ? "text-rose-600 dark:text-rose-400"
+                          : "text-slate-600 dark:text-slate-300"
+                      }`}
+                    >
+                      Spread {prem.spreadPct}%
+                    </p>
+                    <p
+                      className={`text-[11px] font-bold ${
+                        prem.premiumOverWorldPct <= 6
+                          ? "text-emerald-700 dark:text-emerald-400"
+                          : prem.premiumOverWorldPct >= 14
+                          ? "text-amber-700 dark:text-amber-300"
+                          : "text-slate-600 dark:text-slate-300"
+                      }`}
+                    >
+                      Chênh TG {prem.premiumOverWorldPct > 0 ? "+" : ""}
+                      {prem.premiumOverWorldPct}%
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="space-y-1">
+                    <span className="block text-[10.5px] font-bold text-slate-500 dark:text-slate-400">
+                      Mua vào · Bid (đ/chỉ)
+                    </span>
+                    <input
+                      type="number"
+                      step="10000"
+                      min="100000"
+                      value={
+                        editingCell?.key === `${cat}_buy`
+                          ? editingCell.value
+                          : String(q.buyPricePerChi)
+                      }
+                      onFocus={() =>
+                        setEditingCell({
+                          key: `${cat}_buy`,
+                          value: String(q.buyPricePerChi),
+                        })
+                      }
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setEditingCell({ key: `${cat}_buy`, value: raw });
+                        if (raw.trim() !== "" && Number(raw) >= 100000) {
+                          handleQuotePriceChange(cat, "buyPricePerChi", raw);
+                        }
+                      }}
+                      onBlur={() => {
+                        if (editingCell?.key === `${cat}_buy`) {
+                          if (editingCell.value.trim() !== "") {
+                            handleQuotePriceChange(cat, "buyPricePerChi", editingCell.value);
+                          }
+                          setEditingCell(null);
+                        }
+                      }}
+                      aria-label={`Giá mua vào ${GOLD_CATEGORY_META[cat].shortLabel}`}
+                      className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-right font-bold"
+                    />
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="block text-[10.5px] font-bold text-slate-500 dark:text-slate-400">
+                      Bán ra · Ask (đ/chỉ)
+                    </span>
+                    <input
+                      type="number"
+                      step="10000"
+                      min="100000"
+                      value={
+                        editingCell?.key === `${cat}_sell`
+                          ? editingCell.value
+                          : String(q.sellPricePerChi)
+                      }
+                      onFocus={() =>
+                        setEditingCell({
+                          key: `${cat}_sell`,
+                          value: String(q.sellPricePerChi),
+                        })
+                      }
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setEditingCell({ key: `${cat}_sell`, value: raw });
+                        if (raw.trim() !== "" && Number(raw) >= 100000) {
+                          handleQuotePriceChange(cat, "sellPricePerChi", raw);
+                        }
+                      }}
+                      onBlur={() => {
+                        if (editingCell?.key === `${cat}_sell`) {
+                          if (editingCell.value.trim() !== "") {
+                            handleQuotePriceChange(cat, "sellPricePerChi", editingCell.value);
+                          }
+                          setEditingCell(null);
+                        }
+                      }}
+                      aria-label={`Giá bán ra ${GOLD_CATEGORY_META[cat].shortLabel}`}
+                      className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-right font-bold"
+                    />
+                  </label>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+
+        {/* Quotes Editable Table: Desktop (>= md) */}
+        <div className="hidden md:block overflow-x-auto max-h-[460px] overflow-y-auto rounded-lg border border-slate-200/70 dark:border-slate-800">
           <table className="w-full text-left border-collapse text-xs">
             <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
               <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">

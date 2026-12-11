@@ -17,6 +17,8 @@ export interface SortableHeaderCellProps {
   title?: string;
   paddingClassName?: string;
   className?: string;
+  style?: React.CSSProperties;
+  children?: React.ReactNode;
 }
 
 export function SortableHeaderCell({
@@ -31,6 +33,8 @@ export function SortableHeaderCell({
   title,
   paddingClassName = "py-3 px-3.5",
   className = "",
+  style,
+  children,
 }: SortableHeaderCellProps) {
   const ariaSort: "ascending" | "descending" | "none" = !sortable
     ? "none"
@@ -58,6 +62,7 @@ export function SortableHeaderCell({
   return (
     <th
       aria-sort={sortable ? ariaSort : undefined}
+      style={style}
       className={`${paddingClassName} ${alignClass} select-none whitespace-nowrap ${className}`}
     >
       {sortable && onSort ? (
@@ -97,6 +102,7 @@ export function SortableHeaderCell({
           {content}
         </div>
       )}
+      {children}
     </th>
   );
 }

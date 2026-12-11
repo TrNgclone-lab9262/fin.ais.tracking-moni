@@ -12,11 +12,13 @@ import {
   X,
   User,
   Home,
+  Download,
 } from "lucide-react";
 import { useFinance, CreditCardInfo } from "@/context/FinanceContext";
 import { Account, AccountType, FamilyMember } from "@/types/finance";
 import { formatVNDMasked, formatDateVN } from "@/lib/formatters";
 import { calculateCreditCardCycleInfo } from "@/lib/financeEngine";
+import { downloadUtf8Csv } from "@/lib/tableCsv";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { MotionDialog } from "@/components/common/MotionPrimitives";
 import { MemberBadge } from "@/components/common/MemberBadge";
@@ -24,8 +26,11 @@ import { CreditCardRepaymentSheet } from "@/components/mobile/sheets/CreditCardR
 import {
   DensitySwitcher,
   HighlightText,
+  TableEmptyState,
+  TablePagination,
   TableStickyFooter,
   useTableDensity,
+  useTablePagination,
 } from "@/components/common/table";
 
 export function AccountsView() {
@@ -239,6 +244,72 @@ export function AccountsView() {
     }
     return { totalIn, totalOut };
   }, [filteredDetailTransactions]);
+
+  const {
+    currentPage: ledgerPage,
+    setCurrentPage: setLedgerPage,
+    pageSize: ledgerPageSize,
+    setPageSize: setLedgerPageSize,
+    totalPages: ledgerTotalPages,
+    startIndex: ledgerStartIndex,
+    endIndex: ledgerEndIndex,
+  } = useTablePagination("account_ledger", filteredDetailTransactions.length, 25);
+
+  const paginatedDetailTransactions = useMemo(
+    () => filteredDetailTransactions.slice(ledgerStartIndex, ledgerEndIndex),
+    [filteredDetailTransactions, ledgerStartIndex, ledgerEndIndex]
+  );
+
+  const handleExportAccountLedgerCsv = () => {
+    if (!selectedAccountForDetail || filteredDetailTransactions.length === 0) return;
+    const headers = [
+      "Ngày",
+      "Người chi",
+      "Loại",
+      "Danh mục",
+      "Biến động (VND)",
+      "Ví đối ứng",
+      "Ghi chú",
+      "Số dư sau GD (VND)",
+    ];
+    const rows = filteredDetailTransactions.map((item) => {
+      const cat = getCategoryById(item.categoryId);
+      const oppAcc = item.oppositeAccId
+        ? accounts.find((a) => a.id === item.oppositeAccId)
+        : undefined;
+      const memberName =
+        item.memberId === "HUSBAND"
+          ? settings.husbandName
+          : item.memberId === "WIFE"
+          ? settings.wifeName
+          : "Quỹ chung";
+      const typeLabel =
+        item.type === "TRANSFER"
+          ? "Chuyển khoản"
+          : item.type === "EXPENSE"
+          ? "Chi"
+          : "Thu";
+      return [
+        item.date,
+        memberName,
+        typeLabel,
+        cat?.name || "Khác",
+        isPrivacyMode ? "***" : item.change,
+        oppAcc?.name || "",
+        isPrivacyMode ? "***" : item.note || "",
+        isPrivacyMode ? "***" : item.balanceAfter,
+      ];
+    });
+    const safeAccSlug = selectedAccountForDetail.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/gi, "_")
+      .replace(/^_|_$/g, "");
+    downloadUtf8Csv(
+      `home_moni_so_vi_${safeAccSlug || "account"}_${new Date().toISOString().slice(0, 10)}.csv`,
+      headers,
+      rows
+    );
+  };
 
   const renderAccountCard = (acc: Account) => {
     const isCredit = acc.type === "CREDIT_CARD";
@@ -505,6 +576,7 @@ export function AccountsView() {
         onClose={() => {
           setSelectedAccountDetailId(null);
           setLedgerSearch("");
+          setLedgerPage(1);
         }}
         zIndexClass="z-[55]"
         backdropClassName="bg-black/60 backdrop-blur-xs"
@@ -532,6 +604,7 @@ export function AccountsView() {
                 onClick={() => {
                   setSelectedAccountDetailId(null);
                   setLedgerSearch("");
+                  setLedgerPage(1);
                 }}
                 aria-label="Đóng sổ chi tiết"
                 className="w-8 h-8 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 flex items-center justify-center cursor-pointer"
@@ -547,7 +620,10 @@ export function AccountsView() {
                   <input
                     type="text"
                     value={ledgerSearch}
-                    onChange={(e) => setLedgerSearch(e.target.value)}
+                    onChange={(e) => {
+                      setLedgerSearch(e.target.value);
+                      setLedgerPage(1);
+                    }}
                     placeholder="Lọc theo danh mục, ghi chú, ví đối ứng..."
                     aria-label="Tìm trong sổ chi tiết tài khoản"
                     className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
@@ -555,7 +631,10 @@ export function AccountsView() {
                   {ledgerSearch && (
                     <button
                       type="button"
-                      onClick={() => setLedgerSearch("")}
+                      onClick={() => {
+                        setLedgerSearch("");
+                        setLedgerPage(1);
+                      }}
                       aria-label="Xóa từ khóa tìm kiếm"
                       className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                     >
@@ -563,21 +642,143 @@ export function AccountsView() {
                     </button>
                   )}
                 </div>
-                <DensitySwitcher value={ledgerDensity} onChange={setLedgerDensity} />
+                <div className="flex items-center gap-2 shrink-0">
+                  {filteredDetailTransactions.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleExportAccountLedgerCsv}
+                      className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isPrivacyMode ? "CSV (Ẩn)" : "CSV"}</span>
+                    </button>
+                  )}
+                  <DensitySwitcher value={ledgerDensity} onChange={setLedgerDensity} />
+                </div>
               </div>
             )}
 
-            <div className="flex-1 overflow-auto p-4 sm:p-6">
+            <div className="flex-1 overflow-auto p-4 sm:p-6 space-y-3">
               {filteredDetailTransactions.length === 0 ? (
-                <p className="text-center py-12 text-xs text-slate-400 font-semibold">
-                  {detailTransactions.length === 0
-                    ? "Tài khoản này chưa có giao dịch phát sinh nào"
-                    : "Không tìm thấy giao dịch khớp với từ khóa."}
-                </p>
+                <TableEmptyState
+                  compact
+                  accentTone="blue"
+                  mode={detailTransactions.length > 0 && ledgerSearch.trim() ? "filtered" : "empty"}
+                  title={
+                    detailTransactions.length === 0
+                      ? "Tài khoản này chưa có giao dịch phát sinh nào"
+                      : "Không tìm thấy giao dịch khớp từ khóa"
+                  }
+                  description={
+                    detailTransactions.length === 0
+                      ? "Các giao dịch chi tiêu, thu nhập hoặc chuyển khoản liên quan đến tài khoản này sẽ tự động hiển thị tại đây."
+                      : "Thử xóa hoặc thay đổi từ khóa tìm kiếm theo danh mục, ghi chú hoặc ví đối ứng."
+                  }
+                  onResetFilters={
+                    detailTransactions.length > 0 && ledgerSearch.trim()
+                      ? () => {
+                          setLedgerSearch("");
+                          setLedgerPage(1);
+                        }
+                      : undefined
+                  }
+                />
               ) : (
-                <div className="overflow-x-auto max-h-[55vh] overflow-y-auto rounded-lg border border-slate-100 dark:border-slate-800">
+                <>
+                {/* Mobile Account Ledger Dual-View Card List (< md) */}
+                <div className="md:hidden space-y-2.5">
+                  {paginatedDetailTransactions.map((item) => {
+                    const cat = getCategoryById(item.categoryId);
+                    const oppAcc = item.oppositeAccId
+                      ? accounts.find((a) => a.id === item.oppositeAccId)
+                      : undefined;
+                    const isCredit = selectedAccountForDetail.type === "CREDIT_CARD";
+                    const isOutflow = isCredit ? item.change > 0 : item.change < 0;
+                    const memberName =
+                      item.memberId === "HUSBAND"
+                        ? settings.husbandName
+                        : item.memberId === "WIFE"
+                        ? settings.wifeName
+                        : "Quỹ chung";
+                    const typeLabel =
+                      item.type === "TRANSFER"
+                        ? "Chuyển khoản"
+                        : item.type === "EXPENSE"
+                        ? "Chi"
+                        : "Thu";
+
+                    return (
+                      <article
+                        key={`mobile-ledger-${item.id}`}
+                        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-1.5 text-xs tabular-nums"
+                      >
+                        <div className="flex items-start justify-between gap-2.5">
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="font-bold text-slate-900 dark:text-white truncate">
+                              <HighlightText text={cat?.name || "Khác"} query={ledgerSearch} />
+                              {item.note ? (
+                                <span className="font-medium text-slate-500 dark:text-slate-400">
+                                  {" · "}
+                                  <HighlightText text={item.note} query={ledgerSearch} />
+                                </span>
+                              ) : null}
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {formatDateVN(item.date)} · {typeLabel} · {memberName}
+                              {oppAcc ? (
+                                <>
+                                  {" · "}
+                                  <HighlightText text={oppAcc.name} query={ledgerSearch} />
+                                </>
+                              ) : null}
+                            </p>
+                          </div>
+
+                          <div className="text-right shrink-0 space-y-0.5">
+                            <p
+                              className={`text-sm font-black ${
+                                isOutflow
+                                  ? "text-rose-600 dark:text-rose-400"
+                                  : "text-emerald-600 dark:text-emerald-400"
+                              }`}
+                            >
+                              {item.change < 0 ? "-" : "+"}{" "}
+                              {formatVNDMasked(item.amount, isPrivacyMode)}
+                            </p>
+                            <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                              Sau GD: {formatVNDMasked(item.balanceAfter, isPrivacyMode)}
+                            </p>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+
+                  <div className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3 flex items-center justify-between gap-2 text-xs tabular-nums">
+                    <div className="space-y-0.5">
+                      <p className="font-extrabold text-slate-900 dark:text-white">
+                        Tổng ({filteredDetailTransactions.length} GD)
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {selectedAccountForDetail.type === "CREDIT_CARD" ? "Dư nợ:" : "Số dư:"}{" "}
+                        {formatVNDMasked(selectedAccountForDetail.currentBalance, isPrivacyMode)}
+                      </p>
+                    </div>
+                    <div className="text-right space-y-0.5 font-bold">
+                      <p className="text-emerald-600 dark:text-emerald-400">
+                        +{formatVNDMasked(detailLedgerTotals.totalIn, isPrivacyMode)}
+                      </p>
+                      <p className="text-rose-600 dark:text-rose-400">
+                        -{formatVNDMasked(detailLedgerTotals.totalOut, isPrivacyMode)}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Desktop Account Ledger Table (>= md) */}
+                <div className="hidden md:block overflow-x-auto max-h-[55vh] overflow-y-auto rounded-lg border border-slate-100 dark:border-slate-800">
                   <table className={`w-full text-left border-collapse ${ledgerDensityConfig.textSizeClass}`}>
-                    <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
+                    <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider border-b border-slate-200 dark:border-slate-700 shadow-[0_1px_0_rgba(15,23,42,0.06)] dark:shadow-[0_1px_0_rgba(255,255,255,0.06)]">
                       <tr>
                         <th className={`${ledgerDensityConfig.headerPaddingClass} text-left whitespace-nowrap`}>Ngày</th>
                         <th className={`${ledgerDensityConfig.headerPaddingClass} text-left whitespace-nowrap`}>Người chi</th>
@@ -590,7 +791,7 @@ export function AccountsView() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {filteredDetailTransactions.map((item) => {
+                      {paginatedDetailTransactions.map((item) => {
                         const cat = getCategoryById(item.categoryId);
                         const oppAcc = item.oppositeAccId
                           ? accounts.find((a) => a.id === item.oppositeAccId)
@@ -673,6 +874,17 @@ export function AccountsView() {
                     </TableStickyFooter>
                   </table>
                 </div>
+                <TablePagination
+                  currentPage={ledgerPage}
+                  totalPages={ledgerTotalPages}
+                  totalItems={filteredDetailTransactions.length}
+                  pageSize={ledgerPageSize}
+                  onPageChange={setLedgerPage}
+                  onPageSizeChange={setLedgerPageSize}
+                  accentTone="blue"
+                  itemLabel="giao dịch"
+                />
+                </>
               )}
             </div>
           </>

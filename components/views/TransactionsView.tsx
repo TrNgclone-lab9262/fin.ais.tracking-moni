@@ -5,14 +5,14 @@ import {
   CheckCircle2,
   Search,
   Download,
-  ChevronLeft,
-  ChevronRight,
   Trash2,
   X,
   ReceiptText,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
-import { formatVNDMasked, getMonthDisplayLabel } from "@/lib/formatters";
+import { matchesPerspectiveMember } from "@/lib/financeEngine";
+import { formatDateVN, formatVNDMasked, getMonthDisplayLabel } from "@/lib/formatters";
+import { copyTextToClipboard } from "@/lib/rowClipboard";
 import { exportSelectedTransactionsToCsv } from "@/lib/storage";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import {
@@ -26,9 +26,15 @@ import {
   TransactionSortField,
 } from "@/components/dashboard/TransactionList";
 import {
+  ActiveFilterChipItem,
+  ActiveFilterChips,
   ContextualBulkBar,
+  QuickStatusTabs,
+  TablePagination,
   useRowSelection,
   useSavedCellFlash,
+  useTableKeyboardNavigation,
+  useTablePagination,
 } from "@/components/common/table";
 import { SelectInput, TextInput } from "@/components/common/inputs";
 import {
@@ -38,32 +44,9 @@ import {
   TransactionType,
 } from "@/types/finance";
 
-function buildPaginationPages(
-  currentPage: number,
-  totalPages: number
-): (number | "ellipsis")[] {
-  if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, idx) => idx + 1);
-  }
-  const pages: (number | "ellipsis")[] = [1];
-  const start = Math.max(2, currentPage - 1);
-  const end = Math.min(totalPages - 1, currentPage + 1);
-
-  if (start > 2) {
-    pages.push("ellipsis");
-  }
-  for (let p = start; p <= end; p++) {
-    pages.push(p);
-  }
-  if (end < totalPages - 1) {
-    pages.push("ellipsis");
-  }
-  pages.push(totalPages);
-  return pages;
-}
-
 export function TransactionsView() {
   const {
+    transactions,
     filteredTransactions,
     categories,
     accounts,
@@ -78,10 +61,14 @@ export function TransactionsView() {
     setSelectedAccount,
     searchQuery,
     setSearchQuery,
+    addTransaction,
+    updateTransaction,
     deleteTransaction,
     updateTransactionsBatch,
     deleteTransactionsBatch,
     getCategoryById,
+    getAccountById,
+    openAddTransactionModal,
     openEditTransactionModal,
     activePerspective,
     settings,
@@ -93,12 +80,21 @@ export function TransactionsView() {
   const [selectedTxForPeek, setSelectedTxForPeek] = useState<Transaction | null>(null);
   const [highlightedTxId, setHighlightedTxId] = useState<string | null>(null);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const txSearchInputRef = useRef<HTMLInputElement>(null);
   const noticeTimerRef = useRef<number | null>(null);
   const { triggerFlash: triggerTxFlash, isFlashed: isTxFlashed } = useSavedCellFlash(2200);
   const [sortField, setSortField] = useState<TransactionSortField>("date");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
+  const {
+    currentPage,
+    setCurrentPage,
+    pageSize,
+    setPageSize,
+    totalPages,
+    startIndex,
+    endIndex,
+  } = useTablePagination("transactions", filteredTransactions.length, 10);
 
   useEffect(() => {
     return () => {
@@ -129,12 +125,207 @@ export function TransactionsView() {
     );
   };
 
-  const totalPages = Math.max(1, Math.ceil(filteredTransactions.length / pageSize));
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
+  const typeTabCounts = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    const counts = { ALL: 0, EXPENSE: 0, INCOME: 0, TRANSFER: 0 };
+
+    for (const tx of transactions) {
+      if (selectedMonth !== "ALL" && !tx.date.startsWith(selectedMonth)) continue;
+      if (selectedCategory !== "ALL" && tx.categoryId !== selectedCategory) continue;
+      if (
+        selectedAccount !== "ALL" &&
+        tx.accountId !== selectedAccount &&
+        tx.toAccountId !== selectedAccount
+      ) {
+        continue;
+      }
+      if (!matchesPerspectiveMember(tx.memberId, activePerspective)) continue;
+      if (q) {
+        const category = getCategoryById(tx.categoryId);
+        const account = getAccountById(tx.accountId);
+        const matchNote = tx.note?.toLowerCase().includes(q);
+        const matchCat = category?.name.toLowerCase().includes(q);
+        const matchAcc = account?.name.toLowerCase().includes(q);
+        const matchAmount = tx.amount.toString().includes(q);
+        if (!matchNote && !matchCat && !matchAcc && !matchAmount) continue;
+      }
+      counts.ALL += 1;
+      counts[tx.type] += 1;
     }
-  }, [currentPage, totalPages]);
+
+    return counts;
+  }, [
+    transactions,
+    selectedMonth,
+    selectedCategory,
+    selectedAccount,
+    activePerspective,
+    searchQuery,
+    getCategoryById,
+    getAccountById,
+  ]);
+
+  const activeFilterChips = useMemo<ActiveFilterChipItem[]>(() => {
+    const chips: ActiveFilterChipItem[] = [];
+    if (selectedMonth !== "ALL") {
+      chips.push({
+        id: "month",
+        label: "Tháng",
+        value: getMonthDisplayLabel(selectedMonth),
+        onRemove: () => {
+          setSelectedMonth("ALL");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (selectedType !== "ALL") {
+      const typeLabels: Record<TransactionType, string> = {
+        EXPENSE: "Chi tiêu",
+        INCOME: "Thu nhập",
+        TRANSFER: "Chuyển khoản",
+      };
+      chips.push({
+        id: "type",
+        label: "Loại",
+        value: typeLabels[selectedType],
+        onRemove: () => {
+          setSelectedType("ALL");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (selectedAccount !== "ALL") {
+      chips.push({
+        id: "account",
+        label: "Ví",
+        value: getAccountById(selectedAccount)?.name || selectedAccount,
+        onRemove: () => {
+          setSelectedAccount("ALL");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (selectedCategory !== "ALL") {
+      chips.push({
+        id: "category",
+        label: "Danh mục",
+        value: getCategoryById(selectedCategory)?.name || selectedCategory,
+        onRemove: () => {
+          setSelectedCategory("ALL");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (searchQuery.trim()) {
+      chips.push({
+        id: "search",
+        label: "Từ khóa",
+        value: searchQuery.trim(),
+        onRemove: () => {
+          setSearchQuery("");
+          setCurrentPage(1);
+        },
+      });
+    }
+    return chips;
+  }, [
+    selectedMonth,
+    selectedType,
+    selectedAccount,
+    selectedCategory,
+    searchQuery,
+    getAccountById,
+    getCategoryById,
+    setSelectedMonth,
+    setSelectedType,
+    setSelectedAccount,
+    setSelectedCategory,
+    setSearchQuery,
+  ]);
+
+  const handleClearAllFilters = () => {
+    setSelectedMonth("ALL");
+    setSelectedType("ALL");
+    setSelectedAccount("ALL");
+    setSelectedCategory("ALL");
+    setSearchQuery("");
+    setCurrentPage(1);
+  };
+
+  const handleDuplicateTransaction = (tx: Transaction) => {
+    const created = addTransaction({
+      amount: tx.amount,
+      date: tx.date,
+      type: tx.type,
+      categoryId: tx.categoryId,
+      accountId: tx.accountId,
+      toAccountId: tx.toAccountId,
+      memberId: tx.memberId,
+      scope: tx.scope,
+      note: tx.note?.trim() || undefined,
+      tag: tx.tag,
+    });
+    setHighlightedTxId(created.id);
+    triggerTxFlash(created.id);
+    showActionNotice("Đã nhân bản giao dịch mới vào Sổ Thu Chi ✓");
+  };
+
+  const handleToggleTxScope = (tx: Transaction, nextScope: ExpenseScope) => {
+    updateTransaction(tx.id, { scope: nextScope });
+    setHighlightedTxId(tx.id);
+    triggerTxFlash(tx.id);
+    showActionNotice(
+      nextScope === "PERSONAL"
+        ? "Đã chuyển giao dịch sang Chi riêng ✓"
+        : "Đã chuyển giao dịch sang Quỹ chung ✓"
+    );
+  };
+
+  const handleCopyTxSummary = async (tx: Transaction) => {
+    const catName =
+      tx.type === "TRANSFER"
+        ? "Chuyển ví"
+        : getCategoryById(tx.categoryId)?.name || "Khác";
+    const accName = getAccountById(tx.accountId)?.name || tx.accountId;
+    const sign = tx.type === "EXPENSE" ? "-" : tx.type === "INCOME" ? "+" : "";
+    const summaryLine = [
+      formatDateVN(tx.date),
+      tx.note?.trim() || catName,
+      `${sign}${formatVNDMasked(tx.amount, isPrivacyMode)}`,
+      `${catName} · ${accName}`,
+      `ID: ${tx.id}`,
+    ].join(" | ");
+    const ok = await copyTextToClipboard(summaryLine);
+    showActionNotice(
+      ok ? "Đã sao chép tóm tắt giao dịch ✓" : "Không thể truy cập Clipboard trên trình duyệt."
+    );
+  };
+
+  const handleExportTxCsv = (tx: Transaction) => {
+    exportSelectedTransactionsToCsv(
+      [tx],
+      categories,
+      accounts,
+      settings.husbandName,
+      settings.wifeName,
+      isPrivacyMode
+    );
+    showActionNotice("Đã xuất file CSV cho giao dịch đã chọn ✓");
+  };
+
+  const handleInlineUpdateTransaction = (
+    tx: Transaction,
+    patch: { note?: string; amount?: number }
+  ) => {
+    updateTransaction(tx.id, patch);
+    setHighlightedTxId(tx.id);
+    triggerTxFlash(tx.id);
+    showActionNotice(
+      patch.amount !== undefined
+        ? "Đã cập nhật nhanh số tiền giao dịch ✓"
+        : "Đã cập nhật nhanh mô tả giao dịch ✓"
+    );
+  };
 
   const filterSummary = useMemo(() => {
     let income = 0;
@@ -164,10 +355,10 @@ export function TransactionsView() {
     [filteredTransactions, sortField, sortDirection, getCategoryById]
   );
 
-  const paginatedList = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return sortedFilteredTransactions.slice(start, start + pageSize);
-  }, [sortedFilteredTransactions, currentPage]);
+  const paginatedList = useMemo(
+    () => sortedFilteredTransactions.slice(startIndex, endIndex),
+    [sortedFilteredTransactions, startIndex, endIndex]
+  );
 
   const visiblePageIds = useMemo(() => paginatedList.map((t) => t.id), [paginatedList]);
 
@@ -180,6 +371,32 @@ export function TransactionsView() {
     selectAllIds,
     clearSelection,
   } = useRowSelection(visiblePageIds);
+
+  const { focusedRowId: focusedTxRowId } = useTableKeyboardNavigation({
+    rowIds: visiblePageIds,
+    searchInputRef: txSearchInputRef,
+    onOpenRow: (id) => {
+      const target = paginatedList.find((t) => t.id === id);
+      if (target) setSelectedTxForPeek(target);
+    },
+    onToggleSelectRow: (id) => toggleRow(id, false),
+    onToggleShortcutsHelp: () => setIsShortcutsOpen((prev) => !prev),
+  });
+
+  const handleExportAllFilteredCsv = () => {
+    if (sortedFilteredTransactions.length === 0) return;
+    exportSelectedTransactionsToCsv(
+      sortedFilteredTransactions,
+      categories,
+      accounts,
+      settings.husbandName,
+      settings.wifeName,
+      isPrivacyMode
+    );
+    showActionNotice(
+      `Đã xuất CSV ${sortedFilteredTransactions.length} giao dịch đang lọc ✓`
+    );
+  };
 
   const validSelectedTxs = useMemo(
     () => sortedFilteredTransactions.filter((t) => selectedSet.has(t.id)),
@@ -210,15 +427,27 @@ export function TransactionsView() {
 
   const targetTx = filteredTransactions.find((tx) => tx.id === deleteTargetId);
 
-  const paginationItems = useMemo(
-    () => buildPaginationPages(currentPage, totalPages),
-    [currentPage, totalPages]
-  );
-
   return (
     <div className="space-y-4">
       {/* 1. Thanh Lọc & Tìm kiếm Toàn diện */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl p-5 border border-[#DCE4EE] dark:border-slate-800 shadow-xs space-y-4">
+      <div className="bg-white dark:bg-slate-900 rounded-xl px-4 sm:px-5 pt-2 pb-4 sm:pb-5 border border-[#DCE4EE] dark:border-slate-800 shadow-xs space-y-3.5">
+        {/* Status Tabs + Counts (Lollypop Pattern) */}
+        <QuickStatusTabs
+          accentTone="blue"
+          ariaLabel="Lọc theo loại giao dịch"
+          activeId={selectedType}
+          onChange={(id) => {
+            setSelectedType(id as "ALL" | TransactionType);
+            setCurrentPage(1);
+          }}
+          items={[
+            { id: "ALL", label: "Tất cả", count: typeTabCounts.ALL },
+            { id: "EXPENSE", label: "Chi tiêu", count: typeTabCounts.EXPENSE },
+            { id: "INCOME", label: "Thu nhập", count: typeTabCounts.INCOME },
+            { id: "TRANSFER", label: "Chuyển khoản", count: typeTabCounts.TRANSFER },
+          ]}
+        />
+
         {/* Quick Month Filter Bar */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
           <button
@@ -254,22 +483,8 @@ export function TransactionsView() {
           ))}
         </div>
 
-        {/* Dòng Dropdowns: Loại, Tài khoản, Danh mục, Search dùng bộ Input tái sử dụng */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-[#E9EEF5] dark:border-slate-800">
-          <SelectInput
-            value={selectedType}
-            onChange={(val) => {
-              setSelectedType(val as "ALL" | TransactionType);
-              setCurrentPage(1);
-            }}
-            options={[
-              { value: "ALL", label: "Tất cả loại giao dịch" },
-              { value: "INCOME", label: "Thu nhập" },
-              { value: "EXPENSE", label: "Chi tiêu" },
-              { value: "TRANSFER", label: "Chuyển khoản" },
-            ]}
-          />
-
+        {/* Dòng Dropdowns: Tài khoản, Danh mục, Search */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
           <SelectInput
             value={selectedAccount}
             onChange={(val) => {
@@ -298,12 +513,13 @@ export function TransactionsView() {
           />
 
           <TextInput
+            inputRef={txSearchInputRef}
             value={searchQuery}
             onChange={(val) => {
               setSearchQuery(val);
               setCurrentPage(1);
             }}
-            placeholder="Tìm theo ghi chú..."
+            placeholder="Tìm theo ghi chú, danh mục, số tiền... (/)"
             leadingIcon={<Search className="w-4 h-4" />}
             trailingElement={
               searchQuery ? (
@@ -319,6 +535,12 @@ export function TransactionsView() {
             }
           />
         </div>
+
+        <ActiveFilterChips
+          chips={activeFilterChips}
+          onClearAll={handleClearAllFilters}
+          accentTone="blue"
+        />
       </div>
 
       {/* 2. Dòng Tóm tắt Chỉ số */}
@@ -375,67 +597,36 @@ export function TransactionsView() {
           onToggleSelectAll={toggleAllVisible}
           allSelected={allVisibleSelected}
           someSelected={someVisibleSelected}
+          focusedRowId={focusedTxRowId}
+          shortcutsHelpOpen={isShortcutsOpen}
+          onShortcutsHelpOpenChange={setIsShortcutsOpen}
+          onExportFilteredCsv={handleExportAllFilteredCsv}
           onEdit={(tx) => openEditTransactionModal(tx)}
+          onDuplicate={handleDuplicateTransaction}
+          onToggleScope={handleToggleTxScope}
+          onCopySummary={(tx) => void handleCopyTxSummary(tx)}
+          onExportCsv={handleExportTxCsv}
+          onInlineUpdate={handleInlineUpdateTransaction}
           onDelete={(tx) => setDeleteTargetId(tx.id)}
           onSelect={(tx) => setSelectedTxForPeek(tx)}
+          hasBaseData={transactions.length > 0}
+          hasActiveFilters={activeFilterChips.length > 0}
+          onResetFilters={handleClearAllFilters}
+          onAddNew={() => openAddTransactionModal()}
           emptyMessage="Không tìm thấy giao dịch nào phù hợp"
         />
 
-        {/* Phân trang cửa sổ có dấu … */}
-        {filteredTransactions.length > pageSize && (
-          <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <nav aria-label="Phân trang sổ giao dịch" className="flex items-center gap-1">
-              <button
-                type="button"
-                aria-label="Trang trước"
-                disabled={currentPage === 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="min-w-[32px] h-8 px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              {paginationItems.map((item, idx) =>
-                item === "ellipsis" ? (
-                  <span
-                    key={`ellipsis-${idx}`}
-                    aria-hidden="true"
-                    className="w-7 h-8 flex items-center justify-center font-bold text-slate-400 select-none"
-                  >
-                    …
-                  </span>
-                ) : (
-                  <button
-                    key={item}
-                    type="button"
-                    aria-current={currentPage === item ? "page" : undefined}
-                    onClick={() => setCurrentPage(item)}
-                    className={`min-w-[32px] h-8 px-2 rounded-lg font-bold text-xs tabular-nums cursor-pointer transition-colors ${
-                      currentPage === item
-                        ? "bg-blue-600 text-white"
-                        : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300"
-                    }`}
-                  >
-                    {item}
-                  </button>
-                )
-              )}
-              <button
-                type="button"
-                aria-label="Trang sau"
-                disabled={currentPage === totalPages}
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                className="min-w-[32px] h-8 px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-30 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </nav>
-            <span className="tabular-nums">
-              Hiển thị {(currentPage - 1) * pageSize + 1}-
-              {Math.min(currentPage * pageSize, filteredTransactions.length)} của{" "}
-              {filteredTransactions.length} giao dịch
-            </span>
-          </div>
-        )}
+        <TablePagination
+          totalItems={filteredTransactions.length}
+          currentPage={currentPage}
+          totalPages={totalPages}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
+          itemLabel="giao dịch"
+          accentTone="blue"
+          ariaLabel="Phân trang sổ giao dịch"
+        />
       </div>
 
       <ConfirmDialog

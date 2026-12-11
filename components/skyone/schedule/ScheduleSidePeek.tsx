@@ -22,7 +22,7 @@ import {
   formatVNDMasked,
 } from "@/lib/formatters";
 import { isValidIsoDate, MortgageScheduleRow } from "@/lib/mortgageEngine";
-import { MortgagePeriodCashflowOverride } from "@/types/finance";
+import { DetailPeekMode, MortgagePeriodCashflowOverride } from "@/types/finance";
 import { TableSidePeekDrawer } from "@/components/common/table";
 
 export interface ScheduleOverrideFormPatch {
@@ -38,6 +38,8 @@ interface ScheduleSidePeekProps {
   override?: MortgagePeriodCashflowOverride;
   isPrivacyMode: boolean;
   isCashflowLocked: boolean;
+  peekMode?: DetailPeekMode;
+  focusSection?: "edit" | "note" | null;
   isSplitEmbedded: boolean;
   canGoPrev: boolean;
   canGoNext: boolean;
@@ -59,6 +61,8 @@ export function ScheduleSidePeek({
   override,
   isPrivacyMode,
   isCashflowLocked,
+  peekMode = "CENTER",
+  focusSection = null,
   isSplitEmbedded,
   canGoPrev,
   canGoNext,
@@ -118,6 +122,31 @@ export function ScheduleSidePeek({
     syncFormFromRow(row, override);
     setFormSavedMsg(null);
   }, [row, override, syncFormFromRow]);
+
+  useEffect(() => {
+    if (!row || !focusSection || typeof document === "undefined") return;
+    const timer = window.setTimeout(() => {
+      if (focusSection === "note") {
+        const noteEl = document.getElementById(
+          `side-peek-note-${row.period}`
+        ) as HTMLTextAreaElement | null;
+        if (noteEl) {
+          noteEl.scrollIntoView({ behavior: "smooth", block: "center" });
+          noteEl.focus();
+        }
+      } else if (focusSection === "edit") {
+        const editEl = document.getElementById(
+          `side-peek-principal-${row.period}`
+        ) as HTMLInputElement | null;
+        if (editEl) {
+          editEl.scrollIntoView({ behavior: "smooth", block: "center" });
+          editEl.focus();
+          editEl.select();
+        }
+      }
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [row?.period, focusSection, isCashflowLocked]);
 
   const handleNoteChange = (val: string) => {
     if (!row) return;
@@ -250,6 +279,7 @@ export function ScheduleSidePeek({
   return (
     <TableSidePeekDrawer
       isOpen={Boolean(row)}
+      peekMode={peekMode}
       title={row ? `Chi tiết Kỳ #${row.period} · ${formatDateVN(row.dueDate)}` : ""}
       subtitle={
         row ? (
@@ -427,10 +457,14 @@ export function ScheduleSidePeek({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                  <label
+                    htmlFor={`side-peek-principal-${row.period}`}
+                    className="block text-[11px] font-bold text-slate-600 dark:text-slate-300"
+                  >
                     Trả Gốc (VNĐ)
                   </label>
                   <input
+                    id={`side-peek-principal-${row.period}`}
                     type="number"
                     step={100_000}
                     min={0}

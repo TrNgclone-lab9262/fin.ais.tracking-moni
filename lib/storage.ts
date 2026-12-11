@@ -93,6 +93,8 @@ export function purgeUserScopedStorage(userId?: string): void {
       "HOME_MONI_AUTH_LOCKOUT_V1::",
       "HOME_MONI_TABLE_DENSITY_V1::",
       "HOME_MONI_TABLE_COLS_V1::",
+      "HOME_MONI_TABLE_COLS_V2::",
+      "HOME_MONI_TABLE_PAGE_SIZE_V1::",
       "skyone_studio_view_state_v1::",
     ];
 

@@ -19,6 +19,7 @@ import {
   EXECUTION_PHASE_META,
 } from "@/lib/interiorBoqEngine";
 import {
+  DetailPeekMode,
   InteriorExecutionPhase,
   InteriorProcurementStatus,
 } from "@/types/finance";
@@ -39,6 +40,7 @@ export interface BoqItemSidePeekPatch {
 interface BoqItemSidePeekProps {
   row: BoqUnifiedRow | null;
   scenarioLabel: string;
+  peekMode?: DetailPeekMode;
   isScenarioLocked: boolean;
   isPrivacyMode: boolean;
   canGoPrev: boolean;
@@ -73,6 +75,7 @@ const PROCUREMENT_STATUS_OPTIONS: Array<{
 export function BoqItemSidePeek({
   row,
   scenarioLabel,
+  peekMode = "CENTER",
   isScenarioLocked,
   isPrivacyMode,
   canGoPrev,
@@ -278,6 +281,7 @@ export function BoqItemSidePeek({
   return (
     <TableSidePeekDrawer
       isOpen={Boolean(row)}
+      peekMode={peekMode}
       title={row ? row.name : "Chi tiết hạng mục BOQ"}
       subtitle={subtitleNode}
       onClose={onClose}

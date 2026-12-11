@@ -180,6 +180,7 @@ export const AppSettingsSchema = z.object({
   husbandAuth: MemberAuthConfigSchema.optional(),
   wifeAuth: MemberAuthConfigSchema.optional(),
   requireAuthForDangerActions: z.boolean().optional(),
+  detailPeekMode: z.enum(["CENTER", "SIDE"]).optional(),
   quickAuth: QuickAuthSettingsSchema.optional(),
   dismissedRecurringSuggestionKeys: z.array(z.string()).optional(),
 });

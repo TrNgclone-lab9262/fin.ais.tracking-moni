@@ -186,7 +186,10 @@ export function InlineEditableCell({
     <button
       type="button"
       data-no-row-peek="true"
-      onClick={openEditor}
+      onClick={(e) => {
+        e.stopPropagation();
+        openEditor();
+      }}
       title={editHintTitle}
       aria-label={ariaLabel}
       data-testid={testId ? `${testId}-trigger` : undefined}

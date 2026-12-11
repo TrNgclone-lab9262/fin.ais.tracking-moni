@@ -181,6 +181,7 @@ export function GoldVaultView() {
   // Modals & Print Portal State
   const [isLotModalOpen, setIsLotModalOpen] = useState(false);
   const [editingLot, setEditingLot] = useState<GoldLot | null>(null);
+  const [duplicateSourceLot, setDuplicateSourceLot] = useState<GoldLot | null>(null);
   const [isSellModalOpen, setIsSellModalOpen] = useState(false);
   const [sellPrefill, setSellPrefill] = useState<GoldSellPrefill | null>(null);
   const [isPrintPortalOpen, setIsPrintPortalOpen] = useState(false);
@@ -215,11 +216,19 @@ export function GoldVaultView() {
 
   const handleOpenAddLot = () => {
     setEditingLot(null);
+    setDuplicateSourceLot(null);
     setIsLotModalOpen(true);
   };
 
   const handleEditLot = (lot: GoldLot) => {
+    setDuplicateSourceLot(null);
     setEditingLot(lot);
+    setIsLotModalOpen(true);
+  };
+
+  const handleDuplicateLot = (lot: GoldLot) => {
+    setEditingLot(null);
+    setDuplicateSourceLot(lot);
     setIsLotModalOpen(true);
   };
 
@@ -265,11 +274,13 @@ export function GoldVaultView() {
           goldPortfolio={goldPortfolio}
           metrics={metrics}
           integrityReport={integrityReport}
+          peekMode={settings.detailPeekMode ?? "CENTER"}
           isPrivacyMode={isPrivacyMode}
           husbandName={settings.husbandName}
           wifeName={settings.wifeName}
           onOpenAddLot={handleOpenAddLot}
           onEditLot={handleEditLot}
+          onDuplicateLot={handleDuplicateLot}
           onUpdateLot={updateGoldLot}
           onSellLot={(lot) =>
             handleOpenSellModal({
@@ -339,11 +350,15 @@ export function GoldVaultView() {
       <GoldLotModal
         open={isLotModalOpen}
         editingLot={editingLot}
+        duplicatePrefill={duplicateSourceLot}
         goldPortfolio={goldPortfolio}
         nonCreditAccounts={nonCreditAccounts}
         husbandName={settings.husbandName}
         wifeName={settings.wifeName}
-        onClose={() => setIsLotModalOpen(false)}
+        onClose={() => {
+          setIsLotModalOpen(false);
+          setDuplicateSourceLot(null);
+        }}
         onAddLot={addGoldLot}
         onUpdateLot={updateGoldLot}
       />

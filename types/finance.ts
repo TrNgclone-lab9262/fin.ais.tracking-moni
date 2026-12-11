@@ -14,6 +14,8 @@ export type FamilyMember = 'HUSBAND' | 'WIFE' | 'SHARED';
 
 export type ExpenseScope = 'FAMILY' | 'PERSONAL';
 
+export type DetailPeekMode = 'CENTER' | 'SIDE';
+
 export interface Category {
   id: string;
   name: string;
@@ -163,6 +165,7 @@ export interface AppSettings {
   wifeAuth?: MemberAuthConfig;      // Cấu hình Code, Face ID & nền khóa của Thành viên 2
   requireAuthForDangerActions?: boolean; // Hỏi mã Code / Face ID cho thao tác nguy hiểm (Reset, xóa hàng loạt, ghi đè)
   quickAuth?: QuickAuthSettings;    // Xác thực nhanh Face ID / Mã Code độc lập cho các mục nhạy cảm
+  detailPeekMode?: DetailPeekMode;  // Chế độ xem chi tiết bản ghi: Center Peek (mặc định) hoặc Side Peek
   dismissedRecurringSuggestionKeys?: string[]; // Các mẫu gợi ý định kỳ từ lịch sử đã ẩn
 }
 

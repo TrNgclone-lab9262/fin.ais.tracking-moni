@@ -13,6 +13,7 @@ import {
   ChevronsUpDown,
   Columns3,
   Copy,
+  Download,
   Layers,
   Lock,
   Maximize2,
@@ -36,6 +37,7 @@ import {
   ScheduleFilterField,
   ScheduleFilterRule,
   ScheduleGroupBy,
+  ScheduleQuickTabId,
   ScheduleSavedView,
   ScheduleSortField,
   ScheduleSortRule,
@@ -43,7 +45,24 @@ import {
   SORT_FIELD_LABELS,
 } from "./scheduleTableConfig";
 import { SchedulePropertiesPopover } from "./SchedulePropertiesPopover";
-import { DensitySwitcher, TableDensity } from "@/components/common/table";
+import {
+  DensitySwitcher,
+  QuickStatusTabs,
+  TableDensity,
+  TableShortcutItem,
+  TableShortcutsHelp,
+} from "@/components/common/table";
+
+const SKYONE_SHORTCUT_ITEMS: TableShortcutItem[] = [
+  { keys: ["/"], label: "Tìm nhanh kỳ, ngày, ghi chú" },
+  { keys: ["J", "K"], label: "Di chuyển lên / xuống từng kỳ" },
+  { keys: ["Enter", "O"], label: "Mở chi tiết kỳ đang chọn" },
+  { keys: ["X"], label: "Chọn / bỏ chọn kỳ để đóng hàng loạt" },
+  { keys: ["Alt", "← / →"], label: "Chuyển kỳ trước / sau khi xem chi tiết" },
+  { keys: ["F"], label: "Bật / tắt toàn màn hình tập trung" },
+  { keys: ["Ctrl", "Z / Y"], label: "Hoàn tác / làm lại khi mở khóa sửa" },
+  { keys: ["Esc"], label: "Đóng khung / hủy chọn" },
+];
 
 interface ScheduleViewToolbarProps {
   compact: boolean;
@@ -65,9 +84,13 @@ interface ScheduleViewToolbarProps {
   onDeleteView: (viewId: string) => void;
   onResetRootView: (viewId: string) => void;
   onSwitchViewMode: (mode: "MONTHLY" | "YEARLY") => void;
-  // Filters & Search & Sort
+  // Filters & Search & Sort & Quick Status
   filters: ScheduleFilterRule[];
   searchQuery: string;
+  searchInputRef?: React.RefObject<HTMLInputElement | null>;
+  statusCounts: Record<ScheduleQuickTabId, number>;
+  activeQuickTab: ScheduleQuickTabId;
+  onSelectQuickTab: (tabId: ScheduleQuickTabId) => void;
   sortRules: ScheduleSortRule[];
   onChangeSearchQuery: (q: string) => void;
   onAddOrUpdateFilter: (field: ScheduleFilterField, value: string, replaceId?: string) => void;
@@ -95,9 +118,12 @@ interface ScheduleViewToolbarProps {
   onChangeDensity: (d: TableDensity) => void;
   isExpanded: boolean;
   onToggleExpand: () => void;
-  // Quick Actions & Lock
+  // Quick Actions & Lock & Export & Shortcuts
   onSelectDuePeriods: () => void;
   onJumpToReference: () => void;
+  onExportCsv?: () => void;
+  shortcutsHelpOpen?: boolean;
+  onShortcutsHelpOpenChange?: (open: boolean) => void;
   isCashflowLocked: boolean;
   invalidDateCount: number;
   onUnlockCashflow: () => void;
@@ -126,6 +152,10 @@ export function ScheduleViewToolbar({
   onSwitchViewMode,
   filters,
   searchQuery,
+  searchInputRef,
+  statusCounts,
+  activeQuickTab,
+  onSelectQuickTab,
   sortRules,
   onChangeSearchQuery,
   onAddOrUpdateFilter,
@@ -154,6 +184,9 @@ export function ScheduleViewToolbar({
   onToggleExpand,
   onSelectDuePeriods,
   onJumpToReference,
+  onExportCsv,
+  shortcutsHelpOpen,
+  onShortcutsHelpOpenChange,
   isCashflowLocked,
   invalidDateCount,
   onUnlockCashflow,
@@ -240,6 +273,7 @@ export function ScheduleViewToolbar({
           <option value="PAID">Đã đóng</option>
           <option value="DUE_OR_OVERDUE">Sắp đến hạn / Quá hạn</option>
           <option value="OVERDUE">Quá hạn</option>
+          <option value="UPCOMING">Chưa đến kỳ</option>
         </select>
       );
     }
@@ -673,7 +707,30 @@ export function ScheduleViewToolbar({
                 onChange={onChangeDensity}
                 className="hidden md:inline-flex"
               />
+
+              <TableShortcutsHelp
+                items={SKYONE_SHORTCUT_ITEMS}
+                isOpen={shortcutsHelpOpen}
+                onOpenChange={onShortcutsHelpOpenChange}
+              />
             </>
+          )}
+
+          {totalRowsCount > 0 && onExportCsv && (
+            <button
+              type="button"
+              data-testid="schedule-export-csv-btn"
+              onClick={onExportCsv}
+              title={
+                viewMode === "YEARLY"
+                  ? "Xuất bảng tổng hợp theo năm ra CSV"
+                  : "Xuất danh sách kỳ đang lọc ra CSV"
+              }
+              className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Xuất CSV</span>
+            </button>
           )}
 
           {totalRowsCount > 0 && (
@@ -746,6 +803,24 @@ export function ScheduleViewToolbar({
         </div>
       </div>
 
+      {/* Quick Status Tabs Strip */}
+      {viewMode === "MONTHLY" && totalRowsCount > 0 && (
+        <QuickStatusTabs
+          accentTone="blue"
+          ariaLabel="Lọc nhanh theo trạng thái kỳ trả nợ"
+          activeId={activeQuickTab}
+          onChange={(id) => onSelectQuickTab(id as ScheduleQuickTabId)}
+          items={[
+            { id: "ALL", label: "Tất cả", count: statusCounts.ALL },
+            { id: "VERIFIED", label: "Đã xác thực", count: statusCounts.VERIFIED },
+            { id: "PAID", label: "Đã đóng", count: statusCounts.PAID },
+            { id: "DUE_OR_OVERDUE", label: "Sắp / Quá hạn", count: statusCounts.DUE_OR_OVERDUE },
+            { id: "UPCOMING", label: "Chưa đến kỳ", count: statusCounts.UPCOMING },
+            { id: "OVERRIDDEN", label: "Chỉnh tay / Ghi chú", count: statusCounts.OVERRIDDEN },
+          ]}
+        />
+      )}
+
       {/* Row 2: Search + Filter Chips + Sort Chips + Quick Jump */}
       {viewMode === "MONTHLY" && (
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -754,11 +829,12 @@ export function ScheduleViewToolbar({
             <div className="relative w-44 sm:w-52 shrink-0">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                ref={searchInputRef}
                 type="text"
                 data-testid="schedule-quick-search-input"
                 value={searchQuery}
                 onChange={(e) => onChangeSearchQuery(e.target.value)}
-                placeholder="Tìm #kỳ, ngày, ghi chú..."
+                placeholder="Tìm #kỳ, ngày, ghi chú... (/)"
                 className="w-full h-8 pl-8 pr-7 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-blue-600"
               />
               {searchQuery && (

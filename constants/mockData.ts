@@ -38,6 +38,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   lockOnBackground: false,
   authActiveProfile: "HUSBAND",
   requireAuthForDangerActions: false,
+  detailPeekMode: "CENTER",
   quickAuth: {
     enabled: false,
     protectedViews: [],

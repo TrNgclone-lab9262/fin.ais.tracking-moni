@@ -52,6 +52,7 @@ export function SkyOneLoanView() {
     selectedMonth,
     themeMode,
     isPrivacyMode,
+    settings,
     updateSkyOneContract,
     setSkyOneCashflowLocked,
     saveAndLockSkyOneCashflow,
@@ -362,6 +363,7 @@ export function SkyOneLoanView() {
           schedule={schedule}
           tabMetrics={tabMetrics}
           isPrivacyMode={isPrivacyMode}
+          peekMode={settings.detailPeekMode ?? "CENTER"}
           highlightPeriod={skyoneHighlightPeriod}
           onClearHighlightPeriod={clearSkyoneHighlightPeriod}
           onSetCashflowLocked={setSkyOneCashflowLocked}

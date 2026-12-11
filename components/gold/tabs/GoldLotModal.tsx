@@ -27,6 +27,7 @@ import {
 interface GoldLotModalProps {
   open: boolean;
   editingLot: GoldLot | null;
+  duplicatePrefill?: GoldLot | null;
   goldPortfolio: GoldPortfolioState;
   nonCreditAccounts: Account[];
   husbandName: string;
@@ -42,6 +43,7 @@ interface GoldLotModalProps {
 export function GoldLotModal({
   open,
   editingLot,
+  duplicatePrefill = null,
   goldPortfolio,
   nonCreditAccounts,
   husbandName,
@@ -93,6 +95,29 @@ export function GoldLotModal({
       setLotStoreName(editingLot.storeName || "");
       setLotNote(editingLot.invoiceNote || "");
       setLotLinkAccountId("");
+    } else if (duplicatePrefill) {
+      setLotCategory(duplicatePrefill.category);
+      setLotBrand(duplicatePrefill.brand);
+      setLotUnit("CHI");
+      setLotQtyInput(String(duplicatePrefill.quantityChi));
+      setLotBuyPriceInput(
+        String(
+          goldPortfolio.quotes[duplicatePrefill.category]?.sellPricePerChi ||
+            duplicatePrefill.unitBuyPricePerChi
+        )
+      );
+      setLotMakingFeeInput(String(duplicatePrefill.makingFee || 0));
+      setLotDate(new Date().toISOString().slice(0, 10));
+      setLotMember(duplicatePrefill.memberId);
+      setLotStorage(duplicatePrefill.storageLocation);
+      setLotPurity(
+        duplicatePrefill.purityLabel || PURITY_SUGGESTIONS[duplicatePrefill.category]
+      );
+      setLotSerial("");
+      setLotCertificate("");
+      setLotStoreName(duplicatePrefill.storeName || "");
+      setLotNote(duplicatePrefill.invoiceNote || "");
+      setLotLinkAccountId("");
     } else {
       setLotCategory("NHAN_9999");
       setLotBrand("PNJ 9999");
@@ -113,7 +138,7 @@ export function GoldLotModal({
     setScanStatus(null);
     setFormError(null);
     setIsScanningInvoice(false);
-  }, [open, editingLot, goldPortfolio.quotes]);
+  }, [open, editingLot, duplicatePrefill, goldPortfolio.quotes]);
 
   const isEdit = Boolean(editingLot);
 

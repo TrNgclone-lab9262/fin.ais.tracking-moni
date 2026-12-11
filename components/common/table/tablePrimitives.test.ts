@@ -16,9 +16,25 @@ import {
   computeToggleAllSelection,
 } from "./useRowSelection";
 import {
+  applyQuickStatusTab,
+  buildMonthlyScheduleCsvData,
+  buildYearlyScheduleCsvData,
+  ColumnPreference,
+  computeScheduleStatusCounts,
   createDefaultSchedulePreferences,
+  findPageForSchedulePeriod,
+  getActiveQuickStatusTab,
   loadSchedulePreferences,
+  upgradeLegacyColumns,
 } from "@/components/skyone/schedule/scheduleTableConfig";
+import {
+  buildPaginationPages,
+  computePaginationSlice,
+  isValidTablePageSize,
+} from "./tablePagination";
+import { nextKeyboardRowIndex } from "./tableKeyboard";
+import { buildUtf8CsvContent, escapeCsvCellSafe } from "@/lib/tableCsv";
+import type { MortgageScheduleRow } from "@/lib/mortgageEngine";
 import { Category, Transaction } from "@/types/finance";
 
 describe("HighlightText Vietnamese matching", () => {
@@ -193,4 +209,209 @@ describe("Multi-select range and toggle-all helpers", () => {
     assert.deepEqual(clearedPage1, ["r9"]);
   });
 });
+
+describe("TablePagination helpers", () => {
+  it("validates supported page sizes and clamps out-of-range slices", () => {
+    assert.equal(isValidTablePageSize(10), true);
+    assert.equal(isValidTablePageSize(25), true);
+    assert.equal(isValidTablePageSize(50), true);
+    assert.equal(isValidTablePageSize(100), true);
+    assert.equal(isValidTablePageSize(15), false);
+
+    const clamped = computePaginationSlice(42, 99, 25);
+    assert.deepEqual(clamped, {
+      safePage: 2,
+      totalPages: 2,
+      startIndex: 25,
+      endIndex: 42,
+      displayStart: 26,
+      displayEnd: 42,
+    });
+
+    const empty = computePaginationSlice(0, 3, 25);
+    assert.equal(empty.safePage, 1);
+    assert.equal(empty.totalPages, 1);
+    assert.equal(empty.displayStart, 0);
+    assert.equal(empty.displayEnd, 0);
+  });
+
+  it("builds windowed pagination items with ellipsis for large page counts", () => {
+    assert.deepEqual(buildPaginationPages(1, 5), [1, 2, 3, 4, 5]);
+    assert.deepEqual(buildPaginationPages(1, 12), [1, 2, "ellipsis", 12]);
+    assert.deepEqual(buildPaginationPages(6, 12), [1, "ellipsis", 5, 6, 7, "ellipsis", 12]);
+    assert.deepEqual(buildPaginationPages(12, 12), [1, "ellipsis", 11, 12]);
+  });
+});
+
+describe("Power-user keyboard row navigation", () => {
+  it("handles empty lists, initial stepping, wrapping, and out-of-range fallback", () => {
+    assert.equal(nextKeyboardRowIndex(0, "next", 0), -1);
+    assert.equal(nextKeyboardRowIndex(-1, "next", 4), 0);
+    assert.equal(nextKeyboardRowIndex(-1, "prev", 4), 3);
+    assert.equal(nextKeyboardRowIndex(0, "prev", 4), 3);
+    assert.equal(nextKeyboardRowIndex(3, "next", 4), 0);
+    assert.equal(nextKeyboardRowIndex(1, "next", 4), 2);
+    assert.equal(nextKeyboardRowIndex(99, "next", 4), 0);
+  });
+});
+
+describe("UTF-8 BOM CSV builder and CWE-1236 defense", () => {
+  it("prefixes formula characters and quotes commas/quotes properly", () => {
+    assert.equal(escapeCsvCellSafe("=SUM(A1:A2)"), "'=SUM(A1:A2)");
+    assert.equal(escapeCsvCellSafe("+cmd|' /C calc'!A0"), "'+cmd|' /C calc'!A0");
+    assert.equal(escapeCsvCellSafe("-123"), "'-123");
+    assert.equal(escapeCsvCellSafe("@malicious"), "'@malicious");
+    assert.equal(escapeCsvCellSafe('Ghi chú "VIP", tầng 8'), '"Ghi chú ""VIP"", tầng 8"');
+    assert.equal(escapeCsvCellSafe(null), "");
+  });
+
+  it("prepends UTF-8 BOM and joins CRLF lines cleanly", () => {
+    const csv = buildUtf8CsvContent(
+      ["Ngày", "Số tiền", "Ghi chú"],
+      [["2026-12-11", 500000, "=1+1"]]
+    );
+    assert.ok(csv.startsWith("\uFEFF"));
+    assert.equal(csv, "\uFEFFNgày,Số tiền,Ghi chú\r\n2026-12-11,500000,'=1+1");
+  });
+});
+
+function makeScheduleRow(
+  overrides: Partial<MortgageScheduleRow> & { period: number }
+): MortgageScheduleRow {
+  return {
+    dueDate: "2025-10-10",
+    monthKey: "2025-10",
+    yearIndex: 1,
+    stage: "FIXED",
+    appliedRate: 5.5,
+    isCustomRateAdjusted: false,
+    openingBalance: 700000000,
+    principal: 3056000,
+    interest: 3187032,
+    totalPayment: 6243032,
+    prepaidInPeriod: 0,
+    disbursedInPeriod: 0,
+    closingBalance: 696944000,
+    cumulativePrincipalPaid: 3056000,
+    cumulativeInterestPaid: 3187032,
+    status: "UPCOMING",
+    daysUntilDue: 15,
+    dayCountUsed: 30,
+    interestStartDate: "2025-09-10",
+    isDateOrderInvalid: false,
+    isVerified: false,
+    ...overrides,
+  };
+}
+
+describe("SkyOne schedule v2 migration, quick tabs, jump & CSV builders", () => {
+  it("upgrades narrow v1 columns and unpins legacy sticky-right actions while keeping period pinned left", () => {
+    const legacyCols: ColumnPreference[] = [
+      { id: "period", visible: true, width: 88, pin: "left" },
+      { id: "principal", visible: true, width: 120, pin: "none" },
+      { id: "status", visible: true, width: 118, pin: "none" },
+      { id: "actions", visible: true, width: 138, pin: "right" },
+    ];
+    const upgraded = upgradeLegacyColumns(legacyCols);
+    assert.deepEqual(upgraded, [
+      { id: "period", visible: true, width: 112, pin: "left" },
+      { id: "principal", visible: true, width: 138, pin: "none" },
+      { id: "status", visible: true, width: 128, pin: "none" },
+      { id: "actions", visible: true, width: 162, pin: "none" },
+    ]);
+  });
+
+  it("computes schedule status tab counts and toggles quick tabs while preserving non-status filters", () => {
+    const rows: MortgageScheduleRow[] = [
+      makeScheduleRow({ period: 1, status: "PAID", isVerified: true, isCashflowOverridden: true }),
+      makeScheduleRow({ period: 2, status: "PAID", isVerified: false }),
+      makeScheduleRow({ period: 3, status: "OVERDUE", daysUntilDue: -3 }),
+      makeScheduleRow({ period: 4, status: "DUE_SOON", daysUntilDue: 2 }),
+      makeScheduleRow({ period: 5, status: "UPCOMING" }),
+    ];
+    const counts = computeScheduleStatusCounts(rows, { 5: "Ghi chú riêng" });
+    assert.deepEqual(counts, {
+      ALL: 5,
+      VERIFIED: 1,
+      PAID: 2,
+      DUE_OR_OVERDUE: 2,
+      UPCOMING: 1,
+      OVERRIDDEN: 2,
+    });
+
+    const baseFilters = [{ id: "f_yr", field: "year" as const, value: "1" }];
+    const withVerified = applyQuickStatusTab(baseFilters, "VERIFIED");
+    assert.equal(getActiveQuickStatusTab(withVerified), "VERIFIED");
+    assert.equal(withVerified.some((f) => f.field === "year" && f.value === "1"), true);
+
+    const withOverridden = applyQuickStatusTab(withVerified, "OVERRIDDEN");
+    assert.equal(getActiveQuickStatusTab(withOverridden), "OVERRIDDEN");
+    assert.equal(withOverridden.some((f) => f.field === "status"), false);
+
+    const resetAll = applyQuickStatusTab(withOverridden, "ALL");
+    assert.deepEqual(resetAll, baseFilters);
+    assert.equal(getActiveQuickStatusTab(resetAll), "ALL");
+  });
+
+  it("finds target page and index for period jump or returns null when missing", () => {
+    const rows = Array.from({ length: 60 }, (_, idx) =>
+      makeScheduleRow({ period: idx + 1 })
+    );
+    assert.deepEqual(findPageForSchedulePeriod(rows, 26, 25), {
+      page: 2,
+      index: 25,
+    });
+    assert.equal(findPageForSchedulePeriod(rows, 999, 25), null);
+  });
+
+  it("builds monthly and yearly CSV matrices with privacy masking support", () => {
+    const rows = [
+      makeScheduleRow({
+        period: 1,
+        dueDate: "2025-10-10",
+        status: "PAID",
+        isVerified: true,
+        isCashflowOverridden: true,
+        overrideNote: "=formula_note",
+      }),
+    ];
+    const unmasked = buildMonthlyScheduleCsvData(rows, {}, false);
+    assert.equal(unmasked.headers[0], "Kỳ");
+    assert.equal(unmasked.rows[0][0], "#1");
+    assert.equal(unmasked.rows[0][7], 3056000);
+    assert.equal(unmasked.rows[0][11], "Đã xác thực BIDV");
+    assert.equal(unmasked.rows[0][13], "=formula_note");
+
+    const masked = buildMonthlyScheduleCsvData(rows, {}, true);
+    assert.equal(masked.rows[0][7], "******");
+    assert.equal(masked.rows[0][13], "[Đã ẩn]");
+
+    const yearly = buildYearlyScheduleCsvData(
+      [
+        {
+          label: "Năm 1",
+          openingBalance: 700000000,
+          principalPaid: 36000000,
+          interestPaid: 38000000,
+          totalPaid: 74000000,
+          endingBalance: 664000000,
+          equityPercent: 32.45,
+        },
+      ],
+      false
+    );
+    assert.equal(yearly.headers[0], "Năm vay");
+    assert.deepEqual(yearly.rows[0], [
+      "Năm 1",
+      700000000,
+      36000000,
+      38000000,
+      74000000,
+      664000000,
+      32.5,
+    ]);
+  });
+});
+
+
 
