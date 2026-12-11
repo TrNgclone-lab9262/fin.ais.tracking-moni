@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  CheckSquare,
   Download,
   FileText,
   Pencil,
@@ -13,6 +14,7 @@ import {
   Scale,
   Search,
   ShieldCheck,
+  Square,
   Trash2,
   X,
 } from "lucide-react";
@@ -123,6 +125,7 @@ export function GoldLotsTab({
   const [isStocktakeOpen, setIsStocktakeOpen] = useState(
     () => integrityReport.errorCount > 0 || integrityReport.warningCount > 0
   );
+  const [isMobileSelectMode, setIsMobileSelectMode] = useState(false);
   const { density, setDensity, config: densityConfig } = useTableDensity("gold_lots");
   const { triggerFlash: triggerGoldFlash, isFlashed: isGoldRowFlashed } = useSavedCellFlash();
 
@@ -325,25 +328,25 @@ export function GoldLotsTab({
       {/* Toolbar & Filters */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
-              Sổ Lô Nắm Giữ & Két Chứng Từ Seri ({metrics.lotEvaluations.length} lô)
+          <div className="min-w-0">
+            <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100">
+              Sổ Lô Nắm Giữ &amp; Két Chứng Từ ({metrics.lotEvaluations.length} lô)
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-semibold">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                {documentedLotsCount}/{metrics.lotEvaluations.length} lô có hồ sơ chứng từ / cửa hàng
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                {documentedLotsCount}/{metrics.lotEvaluations.length} lô có chứng từ
               </span>
-              <span>· Định giá từng lô theo giá tiệm thu mua (Bid)</span>
+              <span>· Định giá theo giá Bid</span>
               {!hasAuditIssues && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>7/7 bất biến</span>
+                  <span>Khớp sổ cái</span>
                 </span>
               )}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="w-full sm:w-auto grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
             <div className="hidden md:inline-flex">
               <DensitySwitcher value={density} onChange={setDensity} />
             </div>
@@ -351,7 +354,7 @@ export function GoldLotsTab({
               <button
                 type="button"
                 onClick={() => setIsReconcileConfirmOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                className="col-span-2 sm:col-span-1 min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Tự đối soát ({integrityReport.errorCount + integrityReport.warningCount})</span>
@@ -359,41 +362,43 @@ export function GoldLotsTab({
             )}
             <button
               type="button"
+              onClick={onOpenAddLot}
+              className="col-span-2 sm:col-span-1 sm:order-last min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Thêm lô mua</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setIsStocktakeOpen((prev) => !prev)}
               aria-expanded={isStocktakeOpen}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap cursor-pointer ${
                 isStocktakeOpen
                   ? "border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200"
                   : "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
               }`}
             >
-              <Scale className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              <span>{isStocktakeOpen ? "Ẩn kiểm đếm két" : "Kiểm đếm két"}</span>
+              <Scale className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>{isStocktakeOpen ? "Ẩn kiểm đếm" : "Kiểm đếm két"}</span>
             </button>
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>{isPrivacyMode ? "CSV (Ẩn số)" : "CSV"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onPrintVaultAudit}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              <span>In Kiểm kê</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenAddLot}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Thêm lô mua</span>
-            </button>
+            <div className="grid grid-cols-2 sm:flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="min-h-[38px] inline-flex items-center justify-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span>{isPrivacyMode ? "CSV" : "CSV"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onPrintVaultAudit}
+                className="min-h-[38px] inline-flex items-center justify-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>In PDF</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -424,15 +429,15 @@ export function GoldLotsTab({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-          <div className="relative">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+          <div className="relative col-span-2 lg:col-span-1">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm thương hiệu, số seri, hóa đơn, cửa hàng..."
-              className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+              placeholder="Tìm thương hiệu, seri, hóa đơn..."
+              className="w-full min-h-[38px] pl-8 pr-7 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
             />
             {searchQuery && (
               <button
@@ -449,7 +454,8 @@ export function GoldLotsTab({
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value as GoldCategory | "ALL")}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
+            aria-label="Lọc theo loại vàng"
+            className="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold truncate"
           >
             <option value="ALL">Tất cả loại vàng</option>
             {GOLD_CATEGORIES.map((c) => (
@@ -462,7 +468,8 @@ export function GoldLotsTab({
           <select
             value={storageFilter}
             onChange={(e) => setStorageFilter(e.target.value as GoldStorageLocation | "ALL")}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
+            aria-label="Lọc theo nơi cất giữ"
+            className="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold truncate"
           >
             <option value="ALL">Tất cả nơi cất giữ</option>
             {(Object.keys(GOLD_STORAGE_LABELS) as GoldStorageLocation[]).map((loc) => (
@@ -472,26 +479,55 @@ export function GoldLotsTab({
             ))}
           </select>
 
-          <select
-            value={currentSortPreset}
-            onChange={(e) => {
-              const val = e.target.value;
-              if (val !== "CUSTOM") {
-                handleSortPresetChange(val as LotSortPreset);
-              }
-            }}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
-          >
-            <option value="DATE_DESC">Sắp xếp: Ngày mua mới nhất</option>
-            <option value="DATE_ASC">Sắp xếp: Ngày mua cũ nhất</option>
-            <option value="PNL_DESC">Sắp xếp: Lãi % cao nhất</option>
-            <option value="WEIGHT_DESC">Sắp xếp: Khối lượng lớn nhất</option>
-            <option value="BID_DESC">Sắp xếp: Giá trị Bid cao nhất</option>
-            <option value="COST_DESC">Sắp xếp: Giá vốn/chỉ cao nhất</option>
-            {currentSortPreset === "CUSTOM" && (
-              <option value="CUSTOM">Sắp xếp: Tùy chỉnh theo cột</option>
-            )}
-          </select>
+          <div className="col-span-2 lg:col-span-1 flex items-center gap-2">
+            <select
+              value={currentSortPreset}
+              aria-label="Sắp xếp lô vàng"
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val !== "CUSTOM") {
+                  handleSortPresetChange(val as LotSortPreset);
+                }
+              }}
+              className="flex-1 min-w-0 min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold truncate"
+            >
+              <option value="DATE_DESC">Sắp xếp: Mới nhất</option>
+              <option value="DATE_ASC">Sắp xếp: Cũ nhất</option>
+              <option value="PNL_DESC">Sắp xếp: Lãi % cao nhất</option>
+              <option value="WEIGHT_DESC">Sắp xếp: Khối lượng lớn</option>
+              <option value="BID_DESC">Sắp xếp: Giá trị Bid cao</option>
+              <option value="COST_DESC">Sắp xếp: Giá vốn cao</option>
+              {currentSortPreset === "CUSTOM" && (
+                <option value="CUSTOM">Sắp xếp: Tùy chỉnh theo cột</option>
+              )}
+            </select>
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsMobileSelectMode((prev) => {
+                  const next = !prev;
+                  if (!next) {
+                    clearLotSelection();
+                  }
+                  return next;
+                });
+              }}
+              aria-pressed={isMobileSelectMode}
+              className={`md:hidden min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer transition-colors ${
+                isMobileSelectMode
+                  ? "bg-amber-600 border-amber-600 text-white"
+                  : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+              }`}
+            >
+              {isMobileSelectMode ? (
+                <CheckSquare className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <Square className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{isMobileSelectMode ? "Xong" : "Chọn nhiều"}</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -504,8 +540,222 @@ export function GoldLotsTab({
         />
       )}
 
-      {/* Active Holding Lots Table */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+      {/* Active Holding Lots: Mobile Card List (< md) */}
+      <div className="md:hidden space-y-2.5">
+        {isMobileSelectMode && filteredEvaluations.length > 0 && (
+          <div className="rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-amber-900 dark:text-amber-200 tabular-nums">
+              Đã chọn {validSelectedEvaluations.length}/{filteredEvaluations.length} lô
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleAllLotsVisible}
+                className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 font-bold text-amber-800 dark:text-amber-200 cursor-pointer"
+              >
+                {allLotsSelected ? "Bỏ chọn hết" : "Chọn tất cả"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {filteredEvaluations.map((ev) => {
+          const isLotSelected = selectedLotSet.has(ev.lot.id);
+          const isLotPeeking = activePeekLotId === ev.lot.id;
+          const isLotFlashed = isGoldRowFlashed(createSavedFlashKey(ev.lot.id, "peek"));
+          return (
+            <article
+              key={`mobile-lot-${ev.lot.id}`}
+              className={`rounded-xl border p-3.5 space-y-2.5 transition-colors ${
+                isLotFlashed
+                  ? "bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-700"
+                  : isLotPeeking || isLotSelected
+                    ? "bg-amber-50/70 dark:bg-amber-950/35 border-amber-400 dark:border-amber-600"
+                    : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  {isMobileSelectMode && (
+                    <button
+                      type="button"
+                      onClick={(e) => toggleLotRow(ev.lot.id, e.shiftKey)}
+                      aria-label={`Chọn lô ${ev.lot.brand}`}
+                      aria-pressed={isLotSelected}
+                      className="w-9 h-9 min-w-[36px] min-h-[36px] -ml-1 rounded-lg flex items-center justify-center text-amber-600 dark:text-amber-400 cursor-pointer shrink-0"
+                    >
+                      {isLotSelected ? (
+                        <CheckSquare className="w-5 h-5" />
+                      ) : (
+                        <Square className="w-5 h-5 text-slate-400" />
+                      )}
+                    </button>
+                  )}
+                  <div className="min-w-0 space-y-0.5">
+                    <h3 className="font-display text-sm font-extrabold text-slate-900 dark:text-white leading-snug">
+                      <HighlightText text={ev.lot.brand} query={searchQuery} />
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      {formatDateVN(ev.lot.purchaseDate)} · {GOLD_CATEGORY_META[ev.lot.category].shortLabel}
+                      {ev.lot.purityLabel ? ` · ${ev.lot.purityLabel}` : ""}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="text-right tabular-nums shrink-0 space-y-0.5">
+                  <div className="text-sm font-black text-slate-900 dark:text-white">
+                    {formatChiWeight(ev.lot.remainingChi, isPrivacyMode)}
+                  </div>
+                  <div className="text-xs font-extrabold text-amber-700 dark:text-amber-300">
+                    {formatShortVNDMasked(ev.liquidationValueBid, isPrivacyMode)}
+                  </div>
+                  <div
+                    className={`text-[11px] font-bold ${
+                      ev.unrealizedPnl >= 0
+                        ? "text-emerald-700 dark:text-emerald-400"
+                        : "text-rose-600 dark:text-rose-400"
+                    }`}
+                  >
+                    {ev.unrealizedPnl >= 0 ? "+" : ""}
+                    {formatShortVNDMasked(ev.unrealizedPnl, isPrivacyMode)} (
+                    {ev.unrealizedPnlPct >= 0 ? "+" : ""}
+                    {ev.unrealizedPnlPct}%)
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 text-[11px] text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 tabular-nums">
+                <span>
+                  Vốn{" "}
+                  <strong className="text-slate-800 dark:text-slate-100">
+                    {formatShortVNDMasked(ev.lot.unitBuyPricePerChi, isPrivacyMode)}
+                  </strong>
+                  /chỉ
+                </span>
+                {ev.lot.makingFee > 0 && (
+                  <span>(+công {formatShortVNDMasked(ev.lot.makingFee, isPrivacyMode)})</span>
+                )}
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                  ·
+                </span>
+                <span>{GOLD_STORAGE_LABELS[ev.lot.storageLocation]}</span>
+                {ev.lot.storeName && (
+                  <>
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                      ·
+                    </span>
+                    <span>
+                      <HighlightText text={ev.lot.storeName} query={searchQuery} />
+                    </span>
+                  </>
+                )}
+                {ev.lot.serialNumber && (
+                  <>
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                      ·
+                    </span>
+                    <span>
+                      Seri: <HighlightText text={ev.lot.serialNumber} query={searchQuery} />
+                    </span>
+                  </>
+                )}
+                {ev.lot.certificateCode && (
+                  <>
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                      ·
+                    </span>
+                    <span>
+                      HĐ: <HighlightText text={ev.lot.certificateCode} query={searchQuery} />
+                    </span>
+                  </>
+                )}
+                {ev.lot.remainingChi < ev.lot.quantityChi && (
+                  <>
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                      ·
+                    </span>
+                    <span className="text-slate-500">Gốc {ev.lot.quantityChi} chỉ</span>
+                  </>
+                )}
+              </div>
+
+              {ev.lot.invoiceNote && (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  <HighlightText text={ev.lot.invoiceNote} query={searchQuery} />
+                </p>
+              )}
+
+              <div className="flex items-center gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateLot ? setActivePeekLotId(ev.lot.id) : onEditLot(ev.lot)
+                  }
+                  className="min-h-[38px] flex-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5 shrink-0" />
+                  <span>Chi tiết / Sửa</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSellLot(ev.lot)}
+                  className="min-h-[38px] flex-1 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <span>Bán lô</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingDeleteLot(ev.lot)}
+                  aria-label={`Xóa lô ${ev.lot.brand}`}
+                  className="min-w-[38px] min-h-[38px] rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600 hover:border-rose-300 flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </article>
+          );
+        })}
+
+        {filteredEvaluations.length === 0 ? (
+          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 py-8 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+            Không tìm thấy lô vàng nào phù hợp với bộ lọc hiện tại.
+          </div>
+        ) : (
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3.5 flex items-center justify-between gap-3 text-xs tabular-nums">
+            <div className="space-y-0.5">
+              <p className="font-extrabold text-slate-900 dark:text-white">
+                Tổng bộ lọc ({filteredEvaluations.length} lô)
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Vốn BQ {formatShortVNDMasked(filteredLotTotals.avgCostPerChi, isPrivacyMode)}/chỉ
+              </p>
+            </div>
+            <div className="text-right space-y-0.5">
+              <p className="font-black text-slate-900 dark:text-white">
+                {formatChiWeight(filteredLotTotals.totalRemainingChi, isPrivacyMode)} ·{" "}
+                <span className="text-amber-700 dark:text-amber-300">
+                  {formatShortVNDMasked(filteredLotTotals.totalBidValue, isPrivacyMode)}
+                </span>
+              </p>
+              <p
+                className={`text-[11px] font-extrabold ${
+                  filteredLotTotals.totalPnl >= 0
+                    ? "text-emerald-700 dark:text-emerald-400"
+                    : "text-rose-600 dark:text-rose-400"
+                }`}
+              >
+                {filteredLotTotals.totalPnl >= 0 ? "+" : ""}
+                {formatShortVNDMasked(filteredLotTotals.totalPnl, isPrivacyMode)} (
+                {filteredLotTotals.weightedPnlPct >= 0 ? "+" : ""}
+                {filteredLotTotals.weightedPnlPct}%)
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Active Holding Lots Table: Desktop (>= md) */}
+      <div className="hidden md:block bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
         <div className="overflow-x-auto max-h-[560px] overflow-y-auto">
           <table className={`w-full text-left border-collapse ${densityConfig.textSizeClass}`}>
             <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
@@ -777,7 +1027,7 @@ export function GoldLotsTab({
 
       {/* Realized Sales Ledger */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
             Lịch Sử Chốt Lời / Thanh Khoản Đã Thực Hiện ({goldPortfolio.sales.length})
           </h3>
@@ -791,8 +1041,76 @@ export function GoldLotsTab({
             Chưa có giao dịch bán vàng nào. Khi bán theo FIFO hoặc theo lô cụ thể, lãi thực nhận sẽ được hạch toán tự động tại đây.
           </p>
         ) : (
-          <div className="overflow-x-auto max-h-[420px] overflow-y-auto rounded-lg border border-slate-200/70 dark:border-slate-800">
-            <table className="w-full text-left border-collapse text-xs tabular-nums">
+          <>
+            {/* Mobile Realized Sales Cards (< md) */}
+            <div className="md:hidden space-y-2.5">
+              {goldPortfolio.sales.map((s) => (
+                <article
+                  key={`mobile-sale-${s.id}`}
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 p-3 space-y-2 text-xs tabular-nums"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="font-extrabold text-slate-900 dark:text-white">
+                        {GOLD_CATEGORY_META[s.category].shortLabel}
+                        {s.allocationMode ? ` (${s.allocationMode})` : ""}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {formatDateVN(s.saleDate)} · {SALE_PURPOSE_LABELS[s.purpose]}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0 space-y-0.5">
+                      <p className="font-black text-slate-900 dark:text-white">
+                        {formatChiWeight(s.totalSoldChi, isPrivacyMode)} ·{" "}
+                        {formatShortVNDMasked(s.totalProceeds, isPrivacyMode)}
+                      </p>
+                      <p
+                        className={`text-[11px] font-extrabold ${
+                          s.realizedPnl >= 0
+                            ? "text-emerald-700 dark:text-emerald-400"
+                            : "text-rose-600 dark:text-rose-400"
+                        }`}
+                      >
+                        {s.realizedPnl >= 0 ? "+" : ""}
+                        {formatShortVNDMasked(s.realizedPnl, isPrivacyMode)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      Giá bán {formatShortVNDMasked(s.unitSellPricePerChi, isPrivacyMode)}/chỉ
+                      {s.note ? ` · ${s.note}` : ""}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteLinkedTxOnUndo(Boolean(s.linkedTransactionId));
+                        setPendingUndoSale(s);
+                      }}
+                      className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:border-rose-300 hover:text-rose-600 inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Hoàn tác</span>
+                    </button>
+                  </div>
+                </article>
+              ))}
+
+              <div className="rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3 flex items-center justify-between text-xs tabular-nums">
+                <span className="font-bold text-slate-700 dark:text-slate-200">
+                  Tổng ({goldPortfolio.sales.length} giao dịch)
+                </span>
+                <span className="font-black text-slate-900 dark:text-white">
+                  {formatChiWeight(realizedSalesTotals.totalSoldChi, isPrivacyMode)} ·{" "}
+                  {formatShortVNDMasked(realizedSalesTotals.totalProceeds, isPrivacyMode)}
+                </span>
+              </div>
+            </div>
+
+            {/* Desktop Realized Sales Table (>= md) */}
+            <div className="hidden md:block overflow-x-auto max-h-[420px] overflow-y-auto rounded-lg border border-slate-200/70 dark:border-slate-800">
+              <table className="w-full text-left border-collapse text-xs tabular-nums">
               <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
                 <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   <th className="py-2.5 px-3 text-left">Ngày bán</th>
@@ -892,7 +1210,8 @@ export function GoldLotsTab({
                 </tr>
               </TableStickyFooter>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </div>
 

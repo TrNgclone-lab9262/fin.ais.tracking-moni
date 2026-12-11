@@ -199,10 +199,10 @@ export const SUB_APP_THEMES: Record<EcosystemAppId, SubAppVisualTheme> = {
     mobileBottomActiveText: "text-amber-700 dark:text-amber-400 font-bold",
     mobileBottomActivePill: "bg-amber-50 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300",
     focusRing: "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500",
-    heroCardGradient: "bg-gradient-to-br from-[#451A03] via-[#78350F] to-[#B45309]",
-    heroLabelText: "text-amber-100",
-    heroSubtext: "text-amber-100/90",
-    heroIconBox: "bg-white/15 text-amber-100 border border-white/20",
+    heroCardGradient: "bg-gradient-to-br from-[#3B1503] via-[#6D2E0A] to-[#9A4209]",
+    heroLabelText: "text-amber-50",
+    heroSubtext: "text-amber-50/95",
+    heroIconBox: "bg-white/15 text-amber-50 border border-white/20",
   },
 
   INTERIOR: {

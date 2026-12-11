@@ -77,10 +77,10 @@ export function UnifiedMobileHeader({
 
   return (
     <>
-      <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-[var(--border-subtle)] pt-safe shadow-xs transition-colors">
-        <div className="h-14 px-2.5 flex items-center justify-between gap-2">
+      <header className="sticky top-0 z-30 bg-[#FFFFFF] dark:bg-[#0B1220] border-b border-[var(--border-subtle)] pt-safe shadow-xs transition-colors">
+        <div className="h-14 px-2 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-2">
           {/* Left: Hamburger + Waffle + Brand Lockup */}
-          <div className="flex items-center gap-1.5 min-w-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
             <button
               type="button"
               onClick={() => {
@@ -88,12 +88,12 @@ export function UnifiedMobileHeader({
                 onOpenDrawer();
               }}
               aria-label={hasUpdate ? "Mở menu ứng dụng (Có bản cập nhật mới)" : "Mở menu ứng dụng"}
-              className="relative w-10 h-10 min-w-[40px] min-h-[40px] rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-[var(--border-subtle)] text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
+              className="relative w-9 h-9 min-w-[36px] min-h-[36px] sm:w-10 sm:h-10 sm:min-w-[40px] sm:min-h-[40px] rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-[var(--border-subtle)] text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
             >
               <Menu className="w-4 h-4" />
               {hasUpdate && (
                 <span
-                  className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-slate-900 ${theme.mobileUpdateDot}`}
+                  className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-[#0B1220] ${theme.mobileUpdateDot}`}
                   title="Có bản cập nhật mới"
                 />
               )}
@@ -106,15 +106,15 @@ export function UnifiedMobileHeader({
                 hideTitleOnExtraCompact ? "hidden min-[420px]:flex" : "flex"
               }`}
             >
-              <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 border border-[var(--border-hairline)] flex items-center justify-center shrink-0">
-                <BrandIconSvg className="w-5 h-5" />
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-slate-100 dark:bg-slate-800 border border-[var(--border-hairline)] flex items-center justify-center shrink-0">
+                <BrandIconSvg className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
               </div>
               <div
                 className={`min-w-0 ${
                   hideTitleOnExtraCompact ? "hidden min-[460px]:block" : "block"
                 }`}
               >
-                <span className="font-display font-extrabold text-xs text-[var(--heading)] block truncate leading-tight">
+                <span className="font-display font-extrabold text-xs sm:text-[13px] text-[var(--heading)] block truncate leading-tight">
                   {brandTitle}
                 </span>
                 {brandSubtitle && (
@@ -130,7 +130,7 @@ export function UnifiedMobileHeader({
           {centerSlot && <div className="shrink-0">{centerSlot}</div>}
 
           {/* Right: Domain Actions + Unified Bell + Tappable Cloud Sync */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {domainActions}
 
             {onOpenNotifications && (
@@ -143,11 +143,11 @@ export function UnifiedMobileHeader({
                 }}
                 aria-label="Trung tâm thông báo"
                 title="Trung tâm thông báo 4 phân hệ"
-                className="relative w-10 h-10 min-w-[40px] min-h-[40px] rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-[var(--border-subtle)] flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
+                className="relative w-9 h-9 min-w-[36px] min-h-[36px] sm:w-10 sm:h-10 sm:min-w-[40px] sm:min-h-[40px] rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-[var(--border-subtle)] flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
               >
                 <Bell className="w-4 h-4" />
                 {totalAlertCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-0.5 rounded-full bg-rose-500 text-white text-[9px] font-extrabold flex items-center justify-center border border-white dark:border-slate-900 tabular-nums">
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-0.5 rounded-full bg-rose-500 text-white text-[9px] font-extrabold flex items-center justify-center border border-white dark:border-[#0B1220] tabular-nums">
                     {totalAlertCount > 9 ? "9+" : totalAlertCount}
                   </span>
                 )}
@@ -161,7 +161,7 @@ export function UnifiedMobileHeader({
               data-testid="mobile-cloud-sync-btn"
               aria-label={syncAriaLabel}
               title={syncAriaLabel}
-              className="relative w-10 h-10 min-w-[40px] min-h-[40px] rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-[var(--border-subtle)] flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0 disabled:opacity-70"
+              className="relative w-9 h-9 min-w-[36px] min-h-[36px] sm:w-10 sm:h-10 sm:min-w-[40px] sm:min-h-[40px] rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-[var(--border-subtle)] flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0 disabled:opacity-70"
             >
               {isSyncing ? (
                 <RefreshCw className="w-4 h-4 text-blue-600 dark:text-blue-400 animate-spin" />
@@ -175,7 +175,7 @@ export function UnifiedMobileHeader({
                     }`}
                   />
                   <span
-                    className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ring-2 ring-white dark:ring-slate-900 ${
+                    className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ring-2 ring-white dark:ring-[#0B1220] ${
                       pendingOutboxCount > 0 ? "bg-amber-500" : "bg-emerald-500"
                     }`}
                   />

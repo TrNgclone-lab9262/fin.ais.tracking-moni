@@ -190,55 +190,57 @@ export function GoldOverviewTab({
         icon={Coins}
         iconToneClass="bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300"
         title="Tổng quan Kho Tích Sản Vàng (Định giá Thu mua Bid)"
+        mobileTitle="Tổng quan Kho Vàng"
         subtitle={
           <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
             <span>
-              {metrics.lotEvaluations.length} lô đang nắm giữ · XAU/USD{" "}
-              {goldPortfolio.macro.worldXauUsdPerOz.toLocaleString("en-US")} $/oz · USD/VND{" "}
+              {metrics.lotEvaluations.length} lô · XAU{" "}
+              {goldPortfolio.macro.worldXauUsdPerOz.toLocaleString("en-US")} $/oz · USD{" "}
               {goldPortfolio.macro.usdVndRate.toLocaleString("vi-VN")}
             </span>
             {!hasAuditIssues && (
               <span
-                className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400"
+                className="hidden sm:inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400"
                 title={integrityReport.summary}
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Sổ cái chuẩn xác · 7/7 bất biến</span>
+                <span>Khớp sổ cái</span>
               </span>
             )}
           </span>
         }
+        actionsClassName="w-full sm:w-auto grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2"
         actions={
           <>
             <button
               type="button"
               onClick={handleExportCsv}
-              className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-[var(--border-subtle)] bg-[var(--surface)] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              className="order-3 sm:order-1 min-h-[38px] sm:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-[var(--border-subtle)] bg-[var(--surface)] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>{isPrivacyMode ? "Xuất CSV (Ẩn số)" : "Xuất CSV"}</span>
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{isPrivacyMode ? "Xuất CSV (Ẩn)" : "Xuất CSV"}</span>
             </button>
             <button
               type="button"
               onClick={onPrintVaultAudit}
-              className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-[var(--border-subtle)] bg-[var(--surface)] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              className="order-4 sm:order-2 min-h-[38px] sm:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-[var(--border-subtle)] bg-[var(--surface)] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
             >
-              <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              <span>In Kiểm kê PDF</span>
+              <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span className="truncate">In Kiểm kê PDF</span>
             </button>
             <button
               type="button"
               onClick={onOpenSellModal}
-              className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-[var(--border-subtle)] bg-[var(--surface)] text-[var(--heading)] hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              className="order-2 sm:order-3 min-h-[38px] sm:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-[var(--border-subtle)] bg-[var(--surface)] text-[var(--heading)] hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
             >
               <span>Ghi bán</span>
             </button>
             <button
               type="button"
               onClick={onOpenAddLot}
-              className="min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer"
+              className="order-1 sm:order-4 min-h-[38px] sm:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5 shrink-0" />
               <span>Thêm lô mua</span>
             </button>
           </>
@@ -336,13 +338,14 @@ export function GoldOverviewTab({
       )}
 
       {/* 4-Column Private Banking KPI Strip (Hero Amber #1 + Flat #2..#4) */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <KpiHeroCard
           appId="GOLD"
           label="Giá trị thu mua thực (Bid)"
           icon={ShieldCheck}
           value={formatShortVNDMasked(metrics.totalLiquidationValueBid, isPrivacyMode)}
           subtitle={`Giá mua thay thế (Ask): ${formatShortVNDMasked(metrics.totalAskReplacementValue, isPrivacyMode)}`}
+          className="col-span-2 sm:col-span-1 lg:col-span-1"
         />
 
         <KpiStatCard
@@ -354,7 +357,7 @@ export function GoldOverviewTab({
         />
 
         <KpiStatCard
-          label="Lãi/Lỗ ròng theo giá Bid"
+          label="Lãi/Lỗ ròng (Bid)"
           icon={TrendingUp}
           iconToneClass={
             metrics.unrealizedPnl >= 0
@@ -403,6 +406,7 @@ export function GoldOverviewTab({
             </>
           }
           subtitle={`Bid BQ: ${formatShortVNDMasked(metrics.weightedBidPerChi, isPrivacyMode)} · Spread: ${formatShortVNDMasked(metrics.totalSpreadCostVnd, isPrivacyMode)}`}
+          className="col-span-2 sm:col-span-1 lg:col-span-1"
         />
       </section>
 
@@ -410,8 +414,8 @@ export function GoldOverviewTab({
       <section className="bg-[var(--surface)] rounded-xl border border-[var(--border-subtle)] shadow-xs p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="font-display text-xs font-black uppercase tracking-wider text-[var(--heading)]">
-              Kiểm Soát Tỷ Trọng Vàng Trong Tổng Tài Sản Ròng (Guardrail ±5%)
+            <h3 className="font-display text-sm font-bold text-[var(--heading)]">
+              Tỷ trọng Vàng trong Tổng tài sản ròng
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
               {guardrail.headline}
@@ -607,14 +611,14 @@ export function GoldOverviewTab({
             <button
               type="button"
               onClick={() => onSwitchSubApp("INTERIOR", { interiorTab: "READINESS" })}
-              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white cursor-pointer"
+              className="flex-1 sm:flex-initial min-h-[38px] inline-flex items-center justify-center px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white cursor-pointer"
             >
               Xem Quỹ Nhận Nhà
             </button>
             <button
               type="button"
               onClick={() => onSwitchGoldTab("SIMULATOR")}
-              className="px-3 py-1.5 rounded-lg text-xs font-bold border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 cursor-pointer"
+              className="flex-1 sm:flex-initial min-h-[38px] inline-flex items-center justify-center px-3 py-1.5 rounded-lg text-xs font-bold border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 cursor-pointer"
             >
               Mô phỏng Bán & So Lãi Vay
             </button>

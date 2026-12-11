@@ -257,8 +257,8 @@ export function GoldSimulatorTab({
         </div>
 
         {/* 4-Metric Comparison Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs tabular-nums">
-          <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 text-xs tabular-nums">
+          <div className="p-3 sm:p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1">
             <span className="text-slate-500 dark:text-slate-400 block font-semibold">
               CAGR thực tế Kho Vàng ({benchmark.weightedAvgHoldingDays} ngày)
             </span>
@@ -507,10 +507,86 @@ export function GoldSimulatorTab({
           </div>
         </div>
 
-        {/* Optimal Lots Table */}
+        {/* Optimal Lots: Mobile Card List (< md) */}
         {simulation.steps.length > 0 ? (
           <div className="space-y-3">
-            <div className="overflow-x-auto max-h-[420px] overflow-y-auto rounded-lg border border-slate-200/70 dark:border-slate-800">
+            <div className="md:hidden space-y-2.5">
+              {simulation.steps.map((step) => (
+                <article
+                  key={`mobile-step-${step.lotId}`}
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 p-3.5 space-y-2 text-xs tabular-nums"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <h4 className="font-display text-sm font-extrabold text-slate-900 dark:text-white leading-snug">
+                        {step.brand}
+                      </h4>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {formatDateVN(step.purchaseDate)} · Còn lại sau bán {step.lotRemainingAfterChi} chỉ
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0 space-y-0.5">
+                      <p className="text-sm font-black text-slate-900 dark:text-white">
+                        Bán {formatChiWeight(step.sellChi, isPrivacyMode)}
+                      </p>
+                      <p className="text-xs font-extrabold text-amber-700 dark:text-amber-300">
+                        Thu {formatShortVNDMasked(step.proceedsVnd, isPrivacyMode)}
+                      </p>
+                      <p
+                        className={`text-[11px] font-bold ${
+                          step.realizedPnlVnd >= 0
+                            ? "text-emerald-700 dark:text-emerald-400"
+                            : "text-rose-600 dark:text-rose-400"
+                        }`}
+                      >
+                        {step.realizedPnlVnd >= 0 ? "+" : ""}
+                        {formatShortVNDMasked(step.realizedPnlVnd, isPrivacyMode)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>
+                      {GOLD_CATEGORY_META[step.category].shortLabel} · Bid{" "}
+                      <strong className="text-slate-700 dark:text-slate-200">
+                        {formatShortVNDMasked(step.bidPricePerChi, isPrivacyMode)}
+                      </strong>
+                      /chỉ
+                    </span>
+                    <span>Spread {step.spreadPct}%</span>
+                  </div>
+                </article>
+              ))}
+
+              <div className="rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3.5 flex items-center justify-between gap-3 text-xs tabular-nums">
+                <div>
+                  <p className="font-extrabold text-slate-900 dark:text-white">
+                    Tổng phương án bán ({simulation.steps.length} lô)
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {formatChiWeight(simulation.totalSellChi, isPrivacyMode)}
+                  </p>
+                </div>
+                <div className="text-right space-y-0.5">
+                  <p className="font-black text-amber-700 dark:text-amber-300">
+                    Thu {formatShortVNDMasked(simulation.totalProceedsVnd, isPrivacyMode)}
+                  </p>
+                  <p
+                    className={`text-[11px] font-extrabold ${
+                      simulation.totalRealizedPnlVnd >= 0
+                        ? "text-emerald-700 dark:text-emerald-400"
+                        : "text-rose-600 dark:text-rose-400"
+                    }`}
+                  >
+                    Lãi {simulation.totalRealizedPnlVnd >= 0 ? "+" : ""}
+                    {formatShortVNDMasked(simulation.totalRealizedPnlVnd, isPrivacyMode)}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Optimal Lots: Desktop Table (>= md) */}
+            <div className="hidden md:block overflow-x-auto max-h-[420px] overflow-y-auto rounded-lg border border-slate-200/70 dark:border-slate-800">
               <table className="w-full text-left border-collapse text-xs tabular-nums">
                 <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
                   <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -596,20 +672,20 @@ export function GoldSimulatorTab({
               </table>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
               <p className="text-xs text-slate-600 dark:text-slate-300 inline-flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                 {simulation.isFullyCovered
                   ? "Đủ thanh khoản 100% mục tiêu từ Kho Vàng hiện tại."
                   : `Còn thiếu ${formatShortVNDMasked(simulation.shortfallVnd, isPrivacyMode)} so với mục tiêu — cần kết hợp thêm tiền mặt.`}
               </p>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="w-full sm:w-auto flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
                 <button
                   type="button"
                   onClick={handleTriggerExecuteSale}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                  className="w-full sm:w-auto min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                 >
-                  <Coins className="w-3.5 h-3.5" />
+                  <Coins className="w-3.5 h-3.5 shrink-0" />
                   <span>Bán riêng lô đầu</span>
                 </button>
                 <button
@@ -619,11 +695,11 @@ export function GoldSimulatorTab({
                     setBatchSuccessMsg(null);
                     setIsBatchModalOpen(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-extrabold bg-slate-900 dark:bg-amber-600 hover:opacity-90 text-white cursor-pointer"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-extrabold bg-slate-900 dark:bg-amber-600 hover:opacity-90 text-white cursor-pointer"
                 >
-                  <Layers className="w-3.5 h-3.5" />
+                  <Layers className="w-3.5 h-3.5 shrink-0" />
                   <span>Chốt bán toàn bộ kế hoạch ({simulation.steps.length} lô)</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                 </button>
               </div>
             </div>
@@ -657,7 +733,72 @@ export function GoldSimulatorTab({
           </div>
         </div>
 
-        <div className="overflow-x-auto max-h-[460px] overflow-y-auto rounded-lg border border-slate-200/70 dark:border-slate-800">
+        {/* Stress-Test: Mobile Card List (< md) */}
+        <div className="md:hidden space-y-2.5">
+          {stressMatrix.map((row) => (
+            <article
+              key={`mobile-stress-${row.id}`}
+              className={`rounded-xl border p-3.5 space-y-2 text-xs tabular-nums ${
+                row.id === "stress_base"
+                  ? "bg-amber-50/80 dark:bg-amber-950/35 border-amber-300 dark:border-amber-700"
+                  : "bg-slate-50/70 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 space-y-0.5">
+                  <h4 className="font-display text-sm font-extrabold text-slate-900 dark:text-white leading-snug">
+                    {row.label}
+                  </h4>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    XAU ${row.projectedXauUsd.toLocaleString("en-US")} (
+                    {row.xauShockPct >= 0 ? "+" : ""}
+                    {row.xauShockPct}%) · Spread {row.spreadPct}%
+                  </p>
+                </div>
+                <div className="text-right shrink-0 space-y-0.5">
+                  <p className="text-sm font-black text-slate-900 dark:text-white">
+                    {formatShortVNDMasked(row.projectedBidValueVnd, isPrivacyMode)}
+                  </p>
+                  <p
+                    className={`text-[11px] font-bold ${
+                      row.deltaVsCurrentBidVnd > 0
+                        ? "text-emerald-700 dark:text-emerald-400"
+                        : row.deltaVsCurrentBidVnd < 0
+                          ? "text-rose-600 dark:text-rose-400"
+                          : "text-slate-500"
+                    }`}
+                  >
+                    {row.deltaVsCurrentBidVnd >= 0 ? "+" : ""}
+                    {formatShortVNDMasked(row.deltaVsCurrentBidVnd, isPrivacyMode)} vs hiện tại
+                  </p>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between gap-2 text-[11px]">
+                <span className="text-slate-500 dark:text-slate-400">
+                  USD/VND {row.projectedUsdVnd.toLocaleString("vi-VN")} (
+                  {row.fxShockPct >= 0 ? "+" : ""}
+                  {row.fxShockPct}%)
+                </span>
+                <span
+                  className={`font-extrabold ${
+                    row.projectedUnrealizedPnlVnd >= 0
+                      ? "text-emerald-700 dark:text-emerald-400"
+                      : "text-rose-600 dark:text-rose-400"
+                  }`}
+                >
+                  Lãi {row.projectedUnrealizedPnlVnd >= 0 ? "+" : ""}
+                  {formatShortVNDMasked(row.projectedUnrealizedPnlVnd, isPrivacyMode)} (
+                  {row.projectedUnrealizedPnlPct >= 0 ? "+" : ""}
+                  {row.projectedUnrealizedPnlPct}%)
+                </span>
+              </div>
+            </article>
+          ))}
+        </div>
+
+        {/* Stress-Test: Desktop Table (>= md) */}
+        <div className="hidden md:block overflow-x-auto max-h-[460px] overflow-y-auto rounded-lg border border-slate-200/70 dark:border-slate-800">
           <table className="w-full text-left border-collapse text-xs tabular-nums">
             <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800">
               <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
