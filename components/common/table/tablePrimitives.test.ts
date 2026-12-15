@@ -25,7 +25,9 @@ import {
   findPageForSchedulePeriod,
   getActiveQuickStatusTab,
   loadSchedulePreferences,
-  upgradeLegacyColumns,
+  loadScheduleViews,
+  sanitizeColumns,
+  SCHEDULE_COLUMN_METAS,
 } from "@/components/skyone/schedule/scheduleTableConfig";
 import {
   buildPaginationPages,
@@ -304,24 +306,24 @@ function makeScheduleRow(
   };
 }
 
-describe("SkyOne schedule v2 migration, quick tabs, jump & CSV builders", () => {
-  it("upgrades narrow v1 columns and unpins legacy sticky-right actions while keeping period pinned left", () => {
-    const legacyCols: ColumnPreference[] = [
-      { id: "period", visible: true, width: 88, pin: "left" },
+describe("SkyOne schedule v3 defaults, 2-status quick tabs, jump & CSV builders", () => {
+  it("uses 56px actions column default, sanitizes columns, and returns 0 default saved views", () => {
+    assert.equal(SCHEDULE_COLUMN_METAS.actions.defaultWidth, 56);
+    assert.deepEqual(loadScheduleViews("test_contract"), []);
+
+    const rawCols: ColumnPreference[] = [
+      { id: "period", visible: true, width: 92, pin: "left" },
       { id: "principal", visible: true, width: 120, pin: "none" },
       { id: "status", visible: true, width: 118, pin: "none" },
-      { id: "actions", visible: true, width: 138, pin: "right" },
+      { id: "actions", visible: true, width: 56, pin: "none" },
     ];
-    const upgraded = upgradeLegacyColumns(legacyCols);
-    assert.deepEqual(upgraded, [
-      { id: "period", visible: true, width: 112, pin: "left" },
-      { id: "principal", visible: true, width: 138, pin: "none" },
-      { id: "status", visible: true, width: 128, pin: "none" },
-      { id: "actions", visible: true, width: 162, pin: "none" },
-    ]);
+    const sanitized = sanitizeColumns(rawCols);
+    assert.equal(sanitized[0].id, "period");
+    assert.equal(sanitized[0].pin, "left");
+    assert.equal(sanitized.find((c) => c.id === "actions")?.width, 56);
   });
 
-  it("computes schedule status tab counts and toggles quick tabs while preserving non-status filters", () => {
+  it("computes 2-status tab counts and toggles quick tabs while preserving non-status filters", () => {
     const rows: MortgageScheduleRow[] = [
       makeScheduleRow({ period: 1, status: "PAID", isVerified: true, isCashflowOverridden: true }),
       makeScheduleRow({ period: 2, status: "PAID", isVerified: false }),
@@ -332,23 +334,23 @@ describe("SkyOne schedule v2 migration, quick tabs, jump & CSV builders", () => 
     const counts = computeScheduleStatusCounts(rows, { 5: "Ghi chú riêng" });
     assert.deepEqual(counts, {
       ALL: 5,
-      VERIFIED: 1,
       PAID: 2,
-      DUE_OR_OVERDUE: 2,
-      UPCOMING: 1,
-      OVERRIDDEN: 2,
+      UPCOMING: 3,
     });
 
     const baseFilters = [{ id: "f_yr", field: "year" as const, value: "1" }];
-    const withVerified = applyQuickStatusTab(baseFilters, "VERIFIED");
-    assert.equal(getActiveQuickStatusTab(withVerified), "VERIFIED");
-    assert.equal(withVerified.some((f) => f.field === "year" && f.value === "1"), true);
+    const withPaid = applyQuickStatusTab(baseFilters, "PAID");
+    assert.equal(getActiveQuickStatusTab(withPaid), "PAID");
+    assert.equal(withPaid.some((f) => f.field === "year" && f.value === "1"), true);
 
-    const withOverridden = applyQuickStatusTab(withVerified, "OVERRIDDEN");
-    assert.equal(getActiveQuickStatusTab(withOverridden), "OVERRIDDEN");
-    assert.equal(withOverridden.some((f) => f.field === "status"), false);
+    const withUpcoming = applyQuickStatusTab(withPaid, "UPCOMING");
+    assert.equal(getActiveQuickStatusTab(withUpcoming), "UPCOMING");
+    assert.equal(
+      withUpcoming.some((f) => f.field === "status" && f.value === "UPCOMING"),
+      true
+    );
 
-    const resetAll = applyQuickStatusTab(withOverridden, "ALL");
+    const resetAll = applyQuickStatusTab(withUpcoming, "ALL");
     assert.deepEqual(resetAll, baseFilters);
     assert.equal(getActiveQuickStatusTab(resetAll), "ALL");
   });
@@ -364,7 +366,7 @@ describe("SkyOne schedule v2 migration, quick tabs, jump & CSV builders", () => 
     assert.equal(findPageForSchedulePeriod(rows, 999, 25), null);
   });
 
-  it("builds monthly and yearly CSV matrices with privacy masking support", () => {
+  it("builds 13-column monthly and yearly CSV matrices with 2-status labels and privacy masking", () => {
     const rows = [
       makeScheduleRow({
         period: 1,
@@ -374,17 +376,24 @@ describe("SkyOne schedule v2 migration, quick tabs, jump & CSV builders", () => 
         isCashflowOverridden: true,
         overrideNote: "=formula_note",
       }),
+      makeScheduleRow({
+        period: 2,
+        dueDate: "2025-11-10",
+        status: "OVERDUE",
+      }),
     ];
     const unmasked = buildMonthlyScheduleCsvData(rows, {}, false);
+    assert.equal(unmasked.headers.length, 13);
     assert.equal(unmasked.headers[0], "Kỳ");
     assert.equal(unmasked.rows[0][0], "#1");
     assert.equal(unmasked.rows[0][7], 3056000);
-    assert.equal(unmasked.rows[0][11], "Đã xác thực BIDV");
-    assert.equal(unmasked.rows[0][13], "=formula_note");
+    assert.equal(unmasked.rows[0][11], "Đã đóng");
+    assert.equal(unmasked.rows[0][12], "=formula_note");
+    assert.equal(unmasked.rows[1][11], "Chưa đến kỳ");
 
     const masked = buildMonthlyScheduleCsvData(rows, {}, true);
     assert.equal(masked.rows[0][7], "******");
-    assert.equal(masked.rows[0][13], "[Đã ẩn]");
+    assert.equal(masked.rows[0][12], "[Đã ẩn]");
 
     const yearly = buildYearlyScheduleCsvData(
       [

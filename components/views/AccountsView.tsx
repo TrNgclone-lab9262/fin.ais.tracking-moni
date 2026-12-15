@@ -24,11 +24,12 @@ import { MotionDialog } from "@/components/common/MotionPrimitives";
 import { MemberBadge } from "@/components/common/MemberBadge";
 import { CreditCardRepaymentSheet } from "@/components/mobile/sheets/CreditCardRepaymentSheet";
 import {
-  DensitySwitcher,
   HighlightText,
+  TableDisplayOptionsPopover,
   TableEmptyState,
   TablePagination,
   TableStickyFooter,
+  ToolbarIconButton,
   useTableDensity,
   useTablePagination,
 } from "@/components/common/table";
@@ -642,18 +643,21 @@ export function AccountsView() {
                     </button>
                   )}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   {filteredDetailTransactions.length > 0 && (
-                    <button
-                      type="button"
+                    <ToolbarIconButton
+                      icon={Download}
+                      tooltip={isPrivacyMode ? "Xuất CSV (Đang ẩn số tiền)" : "Xuất CSV sao kê tài khoản"}
+                      accentTone="blue"
                       onClick={handleExportAccountLedgerCsv}
-                      className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5 shrink-0" />
-                      <span>{isPrivacyMode ? "CSV (Ẩn)" : "CSV"}</span>
-                    </button>
+                    />
                   )}
-                  <DensitySwitcher value={ledgerDensity} onChange={setLedgerDensity} />
+                  <TableDisplayOptionsPopover
+                    accentTone="blue"
+                    density={ledgerDensity}
+                    onDensityChange={setLedgerDensity}
+                    showShortcutsSection={false}
+                  />
                 </div>
               </div>
             )}

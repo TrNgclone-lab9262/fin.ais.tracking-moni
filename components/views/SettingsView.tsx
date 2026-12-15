@@ -15,7 +15,7 @@ export function SettingsView({
   onOpenResetConfirm,
 }: SettingsViewProps) {
   return (
-    <div className="space-y-5">
+    <div className="max-w-5xl mx-auto space-y-5">
       <SystemGeneralSettingsTab
         onOpenBackupModal={onOpenBackupModal}
         onOpenResetConfirm={onOpenResetConfirm}

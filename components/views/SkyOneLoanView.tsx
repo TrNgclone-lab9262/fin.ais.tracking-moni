@@ -54,8 +54,6 @@ export function SkyOneLoanView() {
     isPrivacyMode,
     settings,
     updateSkyOneContract,
-    setSkyOneCashflowLocked,
-    saveAndLockSkyOneCashflow,
     toggleSkyOnePinkBook5Pct,
     confirmSkyOnePeriods,
     undoSkyOnePeriod,
@@ -366,11 +364,6 @@ export function SkyOneLoanView() {
           peekMode={settings.detailPeekMode ?? "CENTER"}
           highlightPeriod={skyoneHighlightPeriod}
           onClearHighlightPeriod={clearSkyoneHighlightPeriod}
-          onSetCashflowLocked={setSkyOneCashflowLocked}
-          onSaveAndLockOverrides={(overrides) => {
-            saveAndLockSkyOneCashflow({ periodOverrides: overrides });
-            showToast("Đã lưu điều chỉnh từng kỳ và khóa bảo vệ số liệu sao kê.");
-          }}
           onOpenConfirmPeriods={openConfirmPeriodsModal}
           onUndoPeriod={undoSkyOnePeriod}
           onOpenContractTab={() => setSkyoneTab("CONTRACT")}

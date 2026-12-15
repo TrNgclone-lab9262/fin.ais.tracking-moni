@@ -47,10 +47,8 @@ import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import {
   ActiveFilterChipItem,
   ActiveFilterChips,
-  ColumnVisibilityMenu,
   ContextualBulkBar,
   createSavedFlashKey,
-  DensitySwitcher,
   HighlightText,
   InlineEditableCell,
   QuickStatusTabs,
@@ -60,10 +58,11 @@ import {
   SortDirection,
   SortableHeaderCell,
   TableColumnToggleItem,
+  TableDisplayOptionsPopover,
   TableEmptyState,
   TablePagination,
-  TableShortcutsHelp,
   TableStickyFooter,
+  ToolbarIconButton,
   useRowSelection,
   useSavedCellFlash,
   useTableDensity,
@@ -669,24 +668,12 @@ export function GoldLotsTab({
               )}
             </p>
           </div>
-          <div className="w-full sm:w-auto grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
-            <div className="hidden md:inline-flex items-center gap-2">
-              <ColumnVisibilityMenu
-                columns={goldLotColumnToggleItems}
-                onToggleColumn={handleToggleGoldLotColumn}
-                onResetColumns={handleResetGoldLotColumns}
-              />
-              <DensitySwitcher value={density} onChange={setDensity} />
-              <TableShortcutsHelp
-                isOpen={isGoldShortcutsOpen}
-                onOpenChange={setIsGoldShortcutsOpen}
-              />
-            </div>
+          <div className="w-full sm:w-auto flex flex-wrap items-center gap-1.5">
             {hasAuditIssues && (
               <button
                 type="button"
                 onClick={() => setIsReconcileConfirmOpen(true)}
-                className="col-span-2 sm:col-span-1 min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                className="min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Tự đối soát ({integrityReport.errorCount + integrityReport.warningCount})</span>
@@ -694,17 +681,9 @@ export function GoldLotsTab({
             )}
             <button
               type="button"
-              onClick={onOpenAddLot}
-              className="col-span-2 sm:col-span-1 sm:order-last min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Thêm lô mua</span>
-            </button>
-            <button
-              type="button"
               onClick={() => setIsStocktakeOpen((prev) => !prev)}
               aria-expanded={isStocktakeOpen}
-              className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap cursor-pointer ${
+              className={`min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap cursor-pointer ${
                 isStocktakeOpen
                   ? "border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200"
                   : "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -713,24 +692,38 @@ export function GoldLotsTab({
               <Scale className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>{isStocktakeOpen ? "Ẩn kiểm đếm" : "Kiểm đếm két"}</span>
             </button>
-            <div className="grid grid-cols-2 sm:flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                className="min-h-[38px] inline-flex items-center justify-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5 shrink-0" />
-                <span>{isPrivacyMode ? "CSV" : "CSV"}</span>
-              </button>
-              <button
-                type="button"
-                onClick={onPrintVaultAudit}
-                className="min-h-[38px] inline-flex items-center justify-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                <span>In PDF</span>
-              </button>
+            <div className="hidden md:inline-flex items-center">
+              <TableDisplayOptionsPopover
+                accentTone="amber"
+                density={density}
+                onDensityChange={setDensity}
+                columns={goldLotColumnToggleItems}
+                onToggleColumn={handleToggleGoldLotColumn}
+                onResetColumns={handleResetGoldLotColumns}
+                isOpen={isGoldShortcutsOpen ? true : undefined}
+                onOpenChange={setIsGoldShortcutsOpen}
+              />
             </div>
+            <ToolbarIconButton
+              icon={Download}
+              tooltip={isPrivacyMode ? "Xuất CSV (Đang ẩn số tiền)" : "Xuất CSV danh sách lô vàng"}
+              accentTone="amber"
+              onClick={handleExportCsv}
+            />
+            <ToolbarIconButton
+              icon={FileText}
+              tooltip="In báo cáo kiểm đếm két (PDF)"
+              accentTone="amber"
+              onClick={onPrintVaultAudit}
+            />
+            <button
+              type="button"
+              onClick={onOpenAddLot}
+              className="min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer ml-auto sm:ml-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Thêm lô mua</span>
+            </button>
           </div>
         </div>
 

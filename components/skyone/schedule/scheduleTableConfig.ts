@@ -46,8 +46,7 @@ export type ScheduleFilterField =
   | "year"
   | "rateMin"
   | "rateMax"
-  | "interestGtPrincipal"
-  | "hasOverrideOrNote";
+  | "interestGtPrincipal";
 
 export interface ScheduleFilterRule {
   id: string;
@@ -110,25 +109,19 @@ export interface ScheduleRowGroup {
   avgRate: number;
 }
 
-export type ScheduleQuickTabId =
-  | "ALL"
-  | "VERIFIED"
-  | "PAID"
-  | "DUE_OR_OVERDUE"
-  | "UPCOMING"
-  | "OVERRIDDEN";
+export type ScheduleQuickTabId = "ALL" | "PAID" | "UPCOMING";
 
-export const SCHEDULE_PREFS_VERSION = 2;
-export const SCHEDULE_VIEWS_VERSION = 1;
+export const SCHEDULE_PREFS_VERSION = 3;
+export const SCHEDULE_VIEWS_VERSION = 2;
 
 export const SCHEDULE_COLUMN_METAS: Record<ScheduleColumnId, ScheduleColumnMeta> = {
   period: {
     id: "period",
     label: "Kỳ",
     align: "left",
-    defaultWidth: 112,
-    minWidth: 96,
-    maxWidth: 180,
+    defaultWidth: 92,
+    minWidth: 76,
+    maxWidth: 160,
     hideable: false,
     allowedPins: ["none", "left"],
     allowedCalcs: ["COUNT", "NONE"],
@@ -139,9 +132,9 @@ export const SCHEDULE_COLUMN_METAS: Record<ScheduleColumnId, ScheduleColumnMeta>
     id: "dueDate",
     label: "Ngày trả",
     align: "left",
-    defaultWidth: 122,
-    minWidth: 108,
-    maxWidth: 200,
+    defaultWidth: 112,
+    minWidth: 96,
+    maxWidth: 180,
     hideable: true,
     allowedPins: ["none", "left"],
     allowedCalcs: ["NONE", "COUNT"],
@@ -152,8 +145,8 @@ export const SCHEDULE_COLUMN_METAS: Record<ScheduleColumnId, ScheduleColumnMeta>
     id: "stage",
     label: "Giai đoạn",
     align: "left",
-    defaultWidth: 92,
-    minWidth: 80,
+    defaultWidth: 90,
+    minWidth: 76,
     maxWidth: 150,
     hideable: true,
     allowedPins: ["none"],
@@ -164,9 +157,9 @@ export const SCHEDULE_COLUMN_METAS: Record<ScheduleColumnId, ScheduleColumnMeta>
     id: "appliedRate",
     label: "Lãi suất",
     align: "right",
-    defaultWidth: 94,
-    minWidth: 80,
-    maxWidth: 140,
+    defaultWidth: 88,
+    minWidth: 74,
+    maxWidth: 130,
     hideable: true,
     allowedPins: ["none"],
     allowedCalcs: ["AVG", "MIN", "MAX", "NONE"],
@@ -177,9 +170,9 @@ export const SCHEDULE_COLUMN_METAS: Record<ScheduleColumnId, ScheduleColumnMeta>
     id: "openingBalance",
     label: "Dư đầu kỳ",
     align: "right",
-    defaultWidth: 124,
-    minWidth: 104,
-    maxWidth: 190,
+    defaultWidth: 118,
+    minWidth: 100,
+    maxWidth: 180,
     hideable: true,
     allowedPins: ["none"],
     allowedCalcs: ["NONE", "MAX", "MIN"],
@@ -190,9 +183,9 @@ export const SCHEDULE_COLUMN_METAS: Record<ScheduleColumnId, ScheduleColumnMeta>
     id: "principal",
     label: "Trả Gốc",
     align: "right",
-    defaultWidth: 138,
-    minWidth: 116,
-    maxWidth: 210,
+    defaultWidth: 122,
+    minWidth: 104,
+    maxWidth: 190,
     hideable: true,
     allowedPins: ["none"],
     allowedCalcs: ["SUM", "AVG", "MIN", "MAX", "NONE"],
@@ -203,9 +196,9 @@ export const SCHEDULE_COLUMN_METAS: Record<ScheduleColumnId, ScheduleColumnMeta>
     id: "interest",
     label: "Trả Lãi",
     align: "right",
-    defaultWidth: 138,
-    minWidth: 116,
-    maxWidth: 210,
+    defaultWidth: 122,
+    minWidth: 104,
+    maxWidth: 190,
     hideable: true,
     allowedPins: ["none"],
     allowedCalcs: ["SUM", "AVG", "MIN", "MAX", "NONE"],
@@ -216,9 +209,9 @@ export const SCHEDULE_COLUMN_METAS: Record<ScheduleColumnId, ScheduleColumnMeta>
     id: "totalPayment",
     label: "Tổng đóng",
     align: "right",
-    defaultWidth: 146,
-    minWidth: 120,
-    maxWidth: 220,
+    defaultWidth: 126,
+    minWidth: 108,
+    maxWidth: 200,
     hideable: true,
     allowedPins: ["none"],
     allowedCalcs: ["SUM", "AVG", "MIN", "MAX", "NONE"],
@@ -229,9 +222,9 @@ export const SCHEDULE_COLUMN_METAS: Record<ScheduleColumnId, ScheduleColumnMeta>
     id: "closingBalance",
     label: "Dư cuối kỳ",
     align: "right",
-    defaultWidth: 126,
-    minWidth: 104,
-    maxWidth: 200,
+    defaultWidth: 120,
+    minWidth: 100,
+    maxWidth: 190,
     hideable: true,
     allowedPins: ["none"],
     allowedCalcs: ["NONE", "MIN", "MAX"],
@@ -242,9 +235,9 @@ export const SCHEDULE_COLUMN_METAS: Record<ScheduleColumnId, ScheduleColumnMeta>
     id: "status",
     label: "Trạng thái",
     align: "left",
-    defaultWidth: 128,
-    minWidth: 112,
-    maxWidth: 190,
+    defaultWidth: 118,
+    minWidth: 100,
+    maxWidth: 170,
     hideable: true,
     allowedPins: ["none"],
     allowedCalcs: ["NONE"],
@@ -254,9 +247,9 @@ export const SCHEDULE_COLUMN_METAS: Record<ScheduleColumnId, ScheduleColumnMeta>
     id: "actions",
     label: "Thao tác",
     align: "right",
-    defaultWidth: 162,
-    minWidth: 144,
-    maxWidth: 230,
+    defaultWidth: 56,
+    minWidth: 48,
+    maxWidth: 80,
     hideable: false,
     allowedPins: ["none", "right"],
     allowedCalcs: ["NONE"],
@@ -296,7 +289,6 @@ export const FILTER_FIELD_LABELS: Record<ScheduleFilterField, string> = {
   rateMin: "Lãi suất từ",
   rateMax: "Lãi suất tối đa",
   interestGtPrincipal: "Tiền lãi > Tiền gốc",
-  hasOverrideOrNote: "Có chỉnh tay / ghi chú",
 };
 
 export function createDefaultColumns(): ColumnPreference[] {
@@ -327,21 +319,6 @@ export function createDefaultSchedulePreferences(): ScheduleTablePreferences {
   };
 }
 
-export function createRootScheduleView(): ScheduleSavedView {
-  return {
-    id: "view_root",
-    name: "Bảng gốc",
-    isRoot: true,
-    viewMode: "MONTHLY",
-    filters: [],
-    searchQuery: "",
-    sortRules: [],
-    groupBy: "NONE",
-    columns: createDefaultColumns(),
-    calculateModes: createDefaultCalculateModes(),
-  };
-}
-
 export interface ScheduleViewTemplate {
   key: string;
   name: string;
@@ -352,16 +329,16 @@ export interface ScheduleViewTemplate {
 
 export const SCHEDULE_VIEW_TEMPLATES: ScheduleViewTemplate[] = [
   {
-    key: "verified",
-    name: "Đã xác thực BIDV",
-    filters: [{ id: "f_verified", field: "status", value: "VERIFIED" }],
+    key: "paid",
+    name: "Kỳ đã đóng",
+    filters: [{ id: "f_paid", field: "status", value: "PAID" }],
     groupBy: "NONE",
     sortRules: [],
   },
   {
-    key: "due",
-    name: "Sắp / Quá hạn",
-    filters: [{ id: "f_due", field: "status", value: "DUE_OR_OVERDUE" }],
+    key: "upcoming",
+    name: "Chưa đến kỳ",
+    filters: [{ id: "f_upcoming", field: "status", value: "UPCOMING" }],
     groupBy: "NONE",
     sortRules: [],
   },
@@ -381,7 +358,10 @@ export const SCHEDULE_VIEW_TEMPLATES: ScheduleViewTemplate[] = [
   },
 ];
 
-function getPrefsStorageKey(contractId: string, version = SCHEDULE_PREFS_VERSION): string {
+function getPrefsStorageKey(
+  contractId: string,
+  version = SCHEDULE_PREFS_VERSION
+): string {
   return `skyone_schedule_table_prefs_v${version}_${contractId || "default"}`;
 }
 
@@ -389,16 +369,16 @@ function getNotesStorageKey(contractId: string): string {
   return `skyone_schedule_period_notes_v1_${contractId || "default"}`;
 }
 
-function getViewsStorageKeyV2(contractId: string): string {
+function getViewsStorageKeyV3(contractId: string): string {
+  return `skyone_schedule_views_v3_${contractId || "default"}`;
+}
+
+function getLegacyViewsStorageKeyV2(contractId: string): string {
   return `skyone_schedule_views_v2_${contractId || "default"}`;
 }
 
-function getLegacyCustomViewsStorageKey(contractId: string): string {
-  return `skyone_schedule_custom_views_v${SCHEDULE_VIEWS_VERSION}_${contractId || "default"}`;
-}
-
 function getActiveViewStorageKey(contractId: string): string {
-  return `skyone_schedule_active_view_v2_${contractId || "default"}`;
+  return `skyone_schedule_active_view_v3_${contractId || "default"}`;
 }
 
 export function sanitizeColumns(rawCols: unknown): ColumnPreference[] {
@@ -466,44 +446,19 @@ export function sanitizeCalculateModes(
   return defaults;
 }
 
-const LEGACY_V1_DEFAULT_WIDTHS: Partial<Record<ScheduleColumnId, number>> = {
-  period: 88,
-  appliedRate: 88,
-  principal: 120,
-  interest: 120,
-  totalPayment: 128,
-  status: 118,
-  actions: 138,
-};
-
-export function upgradeLegacyColumns(cols: ColumnPreference[]): ColumnPreference[] {
-  return cols.map((col) => {
-    const meta = SCHEDULE_COLUMN_METAS[col.id];
-    const legacyDefaultWidth = LEGACY_V1_DEFAULT_WIDTHS[col.id];
-    const nextWidth =
-      legacyDefaultWidth !== undefined && col.width <= legacyDefaultWidth
-        ? meta.defaultWidth
-        : Math.min(meta.maxWidth, Math.max(meta.minWidth, col.width));
-    const nextPin = col.id === "actions" && col.pin === "right" ? "none" : col.pin;
-    return {
-      ...col,
-      width: nextWidth,
-      pin: nextPin,
-    };
-  });
-}
-
-export function loadSchedulePreferences(contractId: string): ScheduleTablePreferences {
+export function loadSchedulePreferences(
+  contractId: string
+): ScheduleTablePreferences {
   const defaults = createDefaultSchedulePreferences();
   if (typeof window === "undefined") return defaults;
 
   try {
-    const rawV2 = window.localStorage.getItem(getPrefsStorageKey(contractId, SCHEDULE_PREFS_VERSION));
-    const rawV1 = !rawV2 ? window.localStorage.getItem(getPrefsStorageKey(contractId, 1)) : null;
-    const raw = rawV2 || rawV1;
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Partial<ScheduleTablePreferences>;
-    if (!parsed || (parsed.version !== SCHEDULE_PREFS_VERSION && parsed.version !== 1)) {
+    const rawV3 = window.localStorage.getItem(
+      getPrefsStorageKey(contractId, SCHEDULE_PREFS_VERSION)
+    );
+    if (!rawV3) return defaults;
+    const parsed = JSON.parse(rawV3) as Partial<ScheduleTablePreferences>;
+    if (!parsed || parsed.version !== SCHEDULE_PREFS_VERSION) {
       return defaults;
     }
 
@@ -512,10 +467,6 @@ export function loadSchedulePreferences(contractId: string): ScheduleTablePrefer
       ? (parsed.groupBy as ScheduleGroupBy)
       : "NONE";
 
-    const sanitizedCols = sanitizeColumns(parsed.columns);
-    const columns =
-      parsed.version === 1 ? upgradeLegacyColumns(sanitizedCols) : sanitizedCols;
-
     return {
       version: SCHEDULE_PREFS_VERSION,
       isExpanded: Boolean(parsed.isExpanded),
@@ -523,7 +474,7 @@ export function loadSchedulePreferences(contractId: string): ScheduleTablePrefer
         ? parsed.density
         : DEFAULT_TABLE_DENSITY,
       groupBy,
-      columns,
+      columns: sanitizeColumns(parsed.columns),
       calculateModes: sanitizeCalculateModes(parsed.calculateModes),
       collapsedGroups: Array.isArray(parsed.collapsedGroups)
         ? parsed.collapsedGroups.filter((k): k is string => typeof k === "string")
@@ -540,23 +491,57 @@ export function saveSchedulePreferences(
 ): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(getPrefsStorageKey(contractId), JSON.stringify(prefs));
+    window.localStorage.setItem(
+      getPrefsStorageKey(contractId),
+      JSON.stringify(prefs)
+    );
   } catch {
     // Ignore storage quota errors
   }
+}
+
+const VALID_FILTER_FIELDS = new Set<ScheduleFilterField>([
+  "status",
+  "stage",
+  "year",
+  "rateMin",
+  "rateMax",
+  "interestGtPrincipal",
+]);
+
+function sanitizeFilters(rawFilters: unknown): ScheduleFilterRule[] {
+  if (!Array.isArray(rawFilters)) return [];
+  return rawFilters
+    .filter((item): item is ScheduleFilterRule => {
+      if (!item || typeof item !== "object") return false;
+      const r = item as Partial<ScheduleFilterRule>;
+      return (
+        typeof r.id === "string" &&
+        typeof r.value === "string" &&
+        Boolean(r.field && VALID_FILTER_FIELDS.has(r.field))
+      );
+    })
+    .map((r) => {
+      if (r.field === "status") {
+        const nextVal = r.value === "PAID" || r.value === "VERIFIED" ? "PAID" : "UPCOMING";
+        return { ...r, value: nextVal };
+      }
+      return r;
+    });
 }
 
 function sanitizeViewItem(item: unknown): ScheduleSavedView | null {
   if (!item || typeof item !== "object") return null;
   const v = item as Partial<ScheduleSavedView>;
   if (typeof v.id !== "string" || typeof v.name !== "string") return null;
+  if (v.isRoot || v.id === "view_root") return null;
   const validGroups: ScheduleGroupBy[] = ["NONE", "YEAR", "STAGE", "STATUS"];
   return {
     id: v.id,
     name: v.name.trim() || "Góc nhìn",
-    isRoot: Boolean(v.isRoot) || v.id === "view_root",
+    isRoot: false,
     viewMode: v.viewMode === "YEARLY" ? "YEARLY" : "MONTHLY",
-    filters: Array.isArray(v.filters) ? v.filters : [],
+    filters: sanitizeFilters(v.filters),
     searchQuery: typeof v.searchQuery === "string" ? v.searchQuery : "",
     sortRules: Array.isArray(v.sortRules) ? v.sortRules : [],
     groupBy: validGroups.includes(v.groupBy as ScheduleGroupBy)
@@ -567,38 +552,38 @@ function sanitizeViewItem(item: unknown): ScheduleSavedView | null {
   };
 }
 
+/**
+ * Default auto state has 0 views (no pre-built "Bảng gốc" view).
+ * Only user-created views are returned.
+ */
 export function loadScheduleViews(contractId: string): ScheduleSavedView[] {
-  const rootDefault = createRootScheduleView();
-  if (typeof window === "undefined") return [rootDefault];
+  if (typeof window === "undefined") return [];
 
   try {
-    const rawV2 = window.localStorage.getItem(getViewsStorageKeyV2(contractId));
-    if (rawV2) {
-      const parsed = JSON.parse(rawV2);
+    const rawV3 = window.localStorage.getItem(getViewsStorageKeyV3(contractId));
+    if (rawV3) {
+      const parsed = JSON.parse(rawV3);
       if (Array.isArray(parsed)) {
-        const sanitized = parsed
+        return parsed
           .map(sanitizeViewItem)
           .filter((x): x is ScheduleSavedView => x !== null);
-        if (sanitized.length > 0) return sanitized;
       }
     }
 
-    // Migrate any user-created custom views from v1 alongside Bảng gốc
-    const rawLegacy = window.localStorage.getItem(getLegacyCustomViewsStorageKey(contractId));
-    if (rawLegacy) {
-      const parsedLegacy = JSON.parse(rawLegacy);
+    // Migrate only custom (non-root) user views from v2 if any
+    const rawV2 = window.localStorage.getItem(getLegacyViewsStorageKeyV2(contractId));
+    if (rawV2) {
+      const parsedLegacy = JSON.parse(rawV2);
       if (Array.isArray(parsedLegacy)) {
-        const migrated = parsedLegacy
+        return parsedLegacy
           .map(sanitizeViewItem)
-          .filter((x): x is ScheduleSavedView => x !== null)
-          .map((x) => ({ ...x, isRoot: false }));
-        if (migrated.length > 0) return [rootDefault, ...migrated];
+          .filter((x): x is ScheduleSavedView => x !== null);
       }
     }
 
-    return [rootDefault];
+    return [];
   } catch {
-    return [rootDefault];
+    return [];
   }
 }
 
@@ -608,26 +593,32 @@ export function saveScheduleViews(
 ): void {
   if (typeof window === "undefined") return;
   try {
-    const safeList = views.length > 0 ? views : [createRootScheduleView()];
-    window.localStorage.setItem(getViewsStorageKeyV2(contractId), JSON.stringify(safeList));
+    window.localStorage.setItem(
+      getViewsStorageKeyV3(contractId),
+      JSON.stringify(views)
+    );
   } catch {
     // Ignore storage quota errors
   }
 }
 
 export function loadActiveViewId(contractId: string): string {
-  if (typeof window === "undefined") return "view_root";
+  if (typeof window === "undefined") return "";
   try {
-    return window.localStorage.getItem(getActiveViewStorageKey(contractId)) || "view_root";
+    return window.localStorage.getItem(getActiveViewStorageKey(contractId)) || "";
   } catch {
-    return "view_root";
+    return "";
   }
 }
 
 export function saveActiveViewId(contractId: string, viewId: string): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(getActiveViewStorageKey(contractId), viewId);
+    if (!viewId) {
+      window.localStorage.removeItem(getActiveViewStorageKey(contractId));
+    } else {
+      window.localStorage.setItem(getActiveViewStorageKey(contractId), viewId);
+    }
   } catch {
     // Ignore storage quota errors
   }
@@ -652,10 +643,16 @@ export function loadPeriodNotes(contractId: string): Record<number, string> {
   }
 }
 
-export function savePeriodNotes(contractId: string, notes: Record<number, string>): void {
+export function savePeriodNotes(
+  contractId: string,
+  notes: Record<number, string>
+): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(getNotesStorageKey(contractId), JSON.stringify(notes));
+    window.localStorage.setItem(
+      getNotesStorageKey(contractId),
+      JSON.stringify(notes)
+    );
   } catch {
     // Ignore storage quota errors
   }
@@ -729,17 +726,8 @@ export function formatCalculateValue(
 
 export function formatFilterChipLabel(rule: ScheduleFilterRule): string {
   switch (rule.field) {
-    case "status": {
-      const map: Record<string, string> = {
-        VERIFIED: "Đã xác thực BIDV",
-        UNPAID: "Chưa đóng",
-        PAID: "Đã đóng",
-        DUE_OR_OVERDUE: "Sắp đến hạn / Quá hạn",
-        OVERDUE: "Quá hạn",
-        UPCOMING: "Chưa đến kỳ",
-      };
-      return `Trạng thái: ${map[rule.value] || rule.value}`;
-    }
+    case "status":
+      return `Trạng thái: ${rule.value === "PAID" ? "Đã đóng" : "Chưa đến kỳ"}`;
     case "stage":
       return `Giai đoạn: ${rule.value === "FIXED" ? "Cố định" : "Thả nổi"}`;
     case "year":
@@ -750,8 +738,6 @@ export function formatFilterChipLabel(rule: ScheduleFilterRule): string {
       return `Lãi suất ≤ ${rule.value}%`;
     case "interestGtPrincipal":
       return "Tiền lãi > Tiền gốc";
-    case "hasOverrideOrNote":
-      return "Có chỉnh tay / ghi chú";
   }
 }
 
@@ -766,18 +752,8 @@ export function applyScheduleFilters(
   return rows.filter((row) => {
     for (const rule of filters) {
       if (rule.field === "status") {
-        if (rule.value === "VERIFIED" && !row.isVerified) return false;
-        if (rule.value === "UNPAID" && row.status === "PAID") return false;
         if (rule.value === "PAID" && row.status !== "PAID") return false;
-        if (
-          rule.value === "DUE_OR_OVERDUE" &&
-          row.status !== "OVERDUE" &&
-          row.status !== "DUE_SOON"
-        ) {
-          return false;
-        }
-        if (rule.value === "OVERDUE" && row.status !== "OVERDUE") return false;
-        if (rule.value === "UPCOMING" && row.status !== "UPCOMING") return false;
+        if (rule.value !== "PAID" && row.status === "PAID") return false;
       } else if (rule.field === "stage") {
         if (row.stage !== rule.value) return false;
       } else if (rule.field === "year") {
@@ -790,14 +766,6 @@ export function applyScheduleFilters(
         if (!Number.isNaN(maxVal) && row.appliedRate > maxVal + 1e-6) return false;
       } else if (rule.field === "interestGtPrincipal") {
         if (row.interest <= row.principal) return false;
-      } else if (rule.field === "hasOverrideOrNote") {
-        const hasNote = Boolean(periodNotes[row.period]?.trim());
-        const hasAnyNote =
-          hasNote ||
-          Boolean(row.overrideNote) ||
-          Boolean(row.paidRecord?.note) ||
-          Boolean(row.rateNote);
-        if (!row.isCashflowOverridden && !hasAnyNote) return false;
       }
     }
 
@@ -880,10 +848,7 @@ export function getGroupKeyForRow(
   if (groupBy === "YEAR") return `YEAR_${row.yearIndex}`;
   if (groupBy === "STAGE") return `STAGE_${row.stage}`;
   if (groupBy === "STATUS") {
-    if (row.status === "PAID") {
-      return row.isVerified ? "STATUS_VERIFIED" : "STATUS_PAID";
-    }
-    return `STATUS_${row.status}`;
+    return row.status === "PAID" ? "STATUS_PAID" : "STATUS_UPCOMING";
   }
   return "ALL";
 }
@@ -913,25 +878,7 @@ export function groupScheduleRows(
       } else if (groupBy === "STAGE") {
         label = row.stage === "FIXED" ? "Lãi cố định ưu đãi" : "Lãi thả nổi";
       } else if (groupBy === "STATUS") {
-        switch (key) {
-          case "STATUS_OVERDUE":
-            label = "Quá hạn thanh toán";
-            break;
-          case "STATUS_DUE_SOON":
-            label = "Sắp đến hạn";
-            break;
-          case "STATUS_UPCOMING":
-            label = "Chưa đến kỳ";
-            break;
-          case "STATUS_VERIFIED":
-            label = "Đã xác thực sao kê BIDV";
-            break;
-          case "STATUS_PAID":
-            label = "Đã đóng (chưa đối soát sao kê)";
-            break;
-          default:
-            label = "Khác";
-        }
+        label = key === "STATUS_PAID" ? "Đã đóng" : "Chưa đến kỳ";
       }
       bucket = { label, sublabel, rows: [] };
       buckets.set(key, bucket);
@@ -942,13 +889,7 @@ export function groupScheduleRows(
   const entries = Array.from(buckets.entries());
 
   if (groupBy === "STATUS") {
-    const statusOrder = [
-      "STATUS_OVERDUE",
-      "STATUS_DUE_SOON",
-      "STATUS_UPCOMING",
-      "STATUS_VERIFIED",
-      "STATUS_PAID",
-    ];
+    const statusOrder = ["STATUS_PAID", "STATUS_UPCOMING"];
     entries.sort((a, b) => statusOrder.indexOf(a[0]) - statusOrder.indexOf(b[0]));
   } else if (groupBy === "STAGE") {
     const stageOrder = ["STAGE_FIXED", "STAGE_FLOATING"];
@@ -987,49 +928,31 @@ export function groupScheduleRows(
 
 export function computeScheduleStatusCounts(
   rows: readonly MortgageScheduleRow[],
-  periodNotes: Record<number, string>
+  _periodNotes?: Record<number, string>
 ): Record<ScheduleQuickTabId, number> {
-  const counts: Record<ScheduleQuickTabId, number> = {
-    ALL: rows.length,
-    VERIFIED: 0,
-    PAID: 0,
-    DUE_OR_OVERDUE: 0,
-    UPCOMING: 0,
-    OVERRIDDEN: 0,
-  };
+  let paid = 0;
+  let upcoming = 0;
   rows.forEach((row) => {
-    if (row.isVerified) counts.VERIFIED += 1;
-    if (row.status === "PAID") counts.PAID += 1;
-    if (row.status === "OVERDUE" || row.status === "DUE_SOON") {
-      counts.DUE_OR_OVERDUE += 1;
+    if (row.status === "PAID") {
+      paid += 1;
+    } else {
+      upcoming += 1;
     }
-    if (row.status === "UPCOMING") counts.UPCOMING += 1;
-    const hasNote = Boolean(
-      periodNotes[row.period]?.trim() ||
-        row.overrideNote ||
-        row.paidRecord?.note ||
-        row.rateNote
-    );
-    if (row.isCashflowOverridden || hasNote) counts.OVERRIDDEN += 1;
   });
-  return counts;
+  return {
+    ALL: rows.length,
+    PAID: paid,
+    UPCOMING: upcoming,
+  };
 }
 
 export function getActiveQuickStatusTab(
   filters: readonly ScheduleFilterRule[]
 ): ScheduleQuickTabId {
-  const overrideRule = filters.find((r) => r.field === "hasOverrideOrNote");
-  if (overrideRule) return "OVERRIDDEN";
   const statusRule = filters.find((r) => r.field === "status");
   if (!statusRule) return "ALL";
-  if (
-    statusRule.value === "VERIFIED" ||
-    statusRule.value === "PAID" ||
-    statusRule.value === "DUE_OR_OVERDUE" ||
-    statusRule.value === "UPCOMING"
-  ) {
-    return statusRule.value;
-  }
+  if (statusRule.value === "PAID") return "PAID";
+  if (statusRule.value === "UPCOMING") return "UPCOMING";
   return "ALL";
 }
 
@@ -1037,16 +960,8 @@ export function applyQuickStatusTab(
   filters: readonly ScheduleFilterRule[],
   tabId: ScheduleQuickTabId
 ): ScheduleFilterRule[] {
-  const base = filters.filter(
-    (r) => r.field !== "status" && r.field !== "hasOverrideOrNote"
-  );
+  const base = filters.filter((r) => r.field !== "status");
   if (tabId === "ALL") return base;
-  if (tabId === "OVERRIDDEN") {
-    return [
-      ...base,
-      { id: "quick_override_or_note", field: "hasOverrideOrNote", value: "true" },
-    ];
-  }
   return [...base, { id: `quick_status_${tabId}`, field: "status", value: tabId }];
 }
 
@@ -1065,18 +980,7 @@ export function findPageForSchedulePeriod(
 }
 
 function formatScheduleStatusTextForCsv(row: MortgageScheduleRow): string {
-  if (row.status === "PAID") {
-    return row.isVerified ? "Đã xác thực BIDV" : "Đã đóng";
-  }
-  if (row.status === "OVERDUE") {
-    return `Quá hạn ${Math.abs(row.daysUntilDue)} ngày`;
-  }
-  if (row.status === "DUE_SOON") {
-    return row.daysUntilDue === 0
-      ? "Đến hạn hôm nay"
-      : `Sắp đến hạn (${row.daysUntilDue} ngày)`;
-  }
-  return "Chưa đến kỳ";
+  return row.status === "PAID" ? "Đã đóng" : "Chưa đến kỳ";
 }
 
 export function buildMonthlyScheduleCsvData(
@@ -1098,7 +1002,6 @@ export function buildMonthlyScheduleCsvData(
     "Tổng đóng (VNĐ)",
     "Dư cuối kỳ (VNĐ)",
     "Trạng thái",
-    "Chỉnh tay",
     "Ghi chú",
   ];
   const matrix = rows.map((row) => {
@@ -1121,7 +1024,6 @@ export function buildMonthlyScheduleCsvData(
       maskOrNum(row.totalPayment),
       maskOrNum(row.closingBalance),
       formatScheduleStatusTextForCsv(row),
-      row.isCashflowOverridden ? "Có" : "Không",
       isPrivacyMode && note ? "[Đã ẩn]" : note,
     ];
   });
@@ -1161,4 +1063,3 @@ export function buildYearlyScheduleCsvData(
   ]);
   return { headers, rows: matrix };
 }
-

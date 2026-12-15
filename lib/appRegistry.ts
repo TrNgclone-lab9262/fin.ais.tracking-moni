@@ -22,6 +22,7 @@ export type EcosystemAppId = Exclude<SubAppId, "LAUNCHER">;
 export interface EcosystemAppDefinition {
   id: EcosystemAppId;
   title: string;
+  shortTitle: string;
   sidebarTitle: string;
   waffleSubtitle: string;
   launcherDescription: string;
@@ -53,6 +54,7 @@ export const APP_ECOSYSTEM_REGISTRY: readonly EcosystemAppDefinition[] = [
   {
     id: "FINANCE",
     title: "Thu Chi Tổ Ấm",
+    shortTitle: "Thu Chi",
     sidebarTitle: "Thu Chi Tổ Ấm",
     waffleSubtitle: "Sổ giao dịch, thẻ & ngân sách",
     launcherDescription: "Sổ giao dịch, thẻ tín dụng và ngân sách gia đình",
@@ -64,34 +66,37 @@ export const APP_ECOSYSTEM_REGISTRY: readonly EcosystemAppDefinition[] = [
     defaultRoute: "/finance/overview",
   },
   {
-    id: "SKYONE",
-    title: "Phú Đông SKYONE",
-    sidebarTitle: "Vay SKYONE",
-    waffleSubtitle: "Khoản vay BIDV & Cố vấn 08/2028",
-    launcherDescription: "Khoản vay căn hộ BIDV, sao kê và cố vấn 08/2028",
-    ctaLabel: "Mở SKYONE",
-    accentTone: "indigo",
-    testIdKey: "skyone",
-    shortcutDigit: "2",
-    shortcutLabel: "Alt+2",
-    defaultRoute: "/skyone/overview",
-  },
-  {
     id: "GOLD",
     title: "Kho Tích Sản Vàng",
+    shortTitle: "Kho Vàng",
     sidebarTitle: "Kho Vàng 9999",
     waffleSubtitle: "Nhẫn 9999, SJC & Thanh khoản Q3/2027",
     launcherDescription: "Định giá Bid thực thu, giá vốn WAC/FIFO & mô phỏng bán vàng",
     ctaLabel: "Mở Kho Vàng",
     accentTone: "amber",
     testIdKey: "gold",
+    shortcutDigit: "2",
+    shortcutLabel: "Alt+2",
+    defaultRoute: "/gold/overview",
+  },
+  {
+    id: "SKYONE",
+    title: "Phú Đông SKYONE",
+    shortTitle: "SKYONE",
+    sidebarTitle: "Vay SKYONE",
+    waffleSubtitle: "Khoản vay BIDV & Cố vấn 08/2028",
+    launcherDescription: "Khoản vay căn hộ BIDV, sao kê và cố vấn 08/2028",
+    ctaLabel: "Mở SKYONE",
+    accentTone: "indigo",
+    testIdKey: "skyone",
     shortcutDigit: "3",
     shortcutLabel: "Alt+3",
-    defaultRoute: "/gold/overview",
+    defaultRoute: "/skyone/overview",
   },
   {
     id: "INTERIOR",
     title: "SKYONE 3D Interior",
+    shortTitle: "3D Studio",
     sidebarTitle: "Nội Thất 3D",
     waffleSubtitle: "Phối cảnh 3D Tổ ấm & Dự toán BOQ",
     launcherDescription: "Thiết kế 3D Three.js căn hộ (51m²) & dự toán trọn gói",

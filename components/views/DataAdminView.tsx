@@ -52,10 +52,10 @@ import { TransactionFormModal } from "@/components/transactions/TransactionFormM
 import { GoalDepositSheet } from "@/components/mobile/sheets/GoalDepositSheet";
 import {
   createSavedFlashKey,
-  DensitySwitcher,
   HighlightText,
   InlineEditableCell,
   RowActionMenu,
+  TableDisplayOptionsPopover,
   TableEmptyState,
   TablePagination,
   TableStickyFooter,
@@ -971,7 +971,12 @@ export function DataAdminView({
             )}
 
             {activeCollection !== "outbox" && (
-              <DensitySwitcher value={density} onChange={setDensity} />
+              <TableDisplayOptionsPopover
+                accentTone="blue"
+                density={density}
+                onDensityChange={setDensity}
+                showShortcutsSection={false}
+              />
             )}
           </div>
         </div>

@@ -24,8 +24,6 @@ import { formatDateVN, formatVNDMasked } from "@/lib/formatters";
 import { getScopedStorageKey } from "@/lib/storage";
 import { Category, ExpenseScope, Transaction } from "@/types/finance";
 import {
-  ColumnVisibilityMenu,
-  DensitySwitcher,
   HighlightText,
   InlineEditableCell,
   RowActionMenu,
@@ -34,9 +32,10 @@ import {
   SelectionRowCell,
   SortableHeaderCell,
   TableColumnToggleItem,
+  TableDisplayOptionsPopover,
   TableEmptyState,
-  TableShortcutsHelp,
   TableStickyFooter,
+  ToolbarIconButton,
   useTableDensity,
 } from "@/components/common/table";
 
@@ -395,25 +394,23 @@ export function TransactionList({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {onExportFilteredCsv && sortedTransactions.length > 0 && (
-              <button
-                type="button"
+              <ToolbarIconButton
+                icon={Download}
+                tooltip={isPrivacyMode ? "Xuất CSV (Đang ẩn số tiền)" : "Xuất CSV"}
+                accentTone="blue"
                 onClick={onExportFilteredCsv}
-                className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
-              >
-                <Download className="w-3.5 h-3.5 shrink-0" />
-                <span>{isPrivacyMode ? "Xuất CSV (Ẩn)" : "Xuất CSV"}</span>
-              </button>
+              />
             )}
-            <ColumnVisibilityMenu
+            <TableDisplayOptionsPopover
+              accentTone="blue"
+              density={density}
+              onDensityChange={setDensity}
               columns={columnToggleItems}
               onToggleColumn={handleToggleColumn}
               onResetColumns={handleResetColumns}
-            />
-            <DensitySwitcher value={density} onChange={setDensity} />
-            <TableShortcutsHelp
-              isOpen={shortcutsHelpOpen}
+              isOpen={shortcutsHelpOpen ? true : undefined}
               onOpenChange={onShortcutsHelpOpenChange}
             />
           </div>

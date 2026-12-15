@@ -523,7 +523,7 @@ export default function HomePage() {
           <div className="flex-1 flex flex-col min-w-0">
             {renderDesktopTopBar()}
             {localOnlyBanner}
-            <main className="flex-1 max-w-7xl w-full mx-auto px-6 lg:px-8 py-8">
+            <main className="flex-1 w-full min-w-0 px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
               {renderMainView(false)}
             </main>
           </div>

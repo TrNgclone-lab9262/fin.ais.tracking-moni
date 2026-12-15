@@ -113,3 +113,13 @@ export type {
   TableShortcutsHelpProps,
 } from "./TableShortcutsHelp";
 
+export { ToolbarIconButton } from "./ToolbarIconButton";
+export type {
+  ToolbarAccentTone,
+  ToolbarIconButtonProps,
+} from "./ToolbarIconButton";
+
+export { TableDisplayOptionsPopover } from "./TableDisplayOptionsPopover";
+export type { TableDisplayOptionsPopoverProps } from "./TableDisplayOptionsPopover";
+
+

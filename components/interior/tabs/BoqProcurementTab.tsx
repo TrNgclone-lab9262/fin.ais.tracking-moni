@@ -31,10 +31,8 @@ import { InteriorBoqAiAndPaymentPanel } from "@/components/interior/InteriorBoqA
 import {
   ActiveFilterChipItem,
   ActiveFilterChips,
-  ColumnVisibilityMenu,
   ContextualBulkBar,
   createSavedFlashKey,
-  DensitySwitcher,
   HighlightText,
   InlineEditableCell,
   QuickStatusTabs,
@@ -45,10 +43,11 @@ import {
   SortableHeaderCell,
   SortDirection,
   TableColumnToggleItem,
+  TableDisplayOptionsPopover,
   TableEmptyState,
   TablePagination,
-  TableShortcutsHelp,
   TableStickyFooter,
+  ToolbarIconButton,
   useRowSelection,
   useSavedCellFlash,
   useTableDensity,
@@ -990,12 +989,12 @@ export function BoqProcurementTab({
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {allScenarioBoqs.length >= 2 && (
               <button
                 type="button"
                 onClick={() => setIsCompareModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-teal-300 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-900/50 cursor-pointer"
+                className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-teal-300 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-900/50 cursor-pointer"
               >
                 <GitCompareArrows className="w-3.5 h-3.5" />
                 <span>So sánh PA</span>
@@ -1008,34 +1007,10 @@ export function BoqProcurementTab({
                 setExtraError(null);
                 setIsAddExtraModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-700 disabled:opacity-45 text-white cursor-pointer"
+              className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-700 disabled:opacity-45 text-white cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Thêm hạng mục BOQ</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (isFilteredBoq && filteredRows.length > 0) {
-                  exportSelectedBoqRowsToCsv(activeScenario, filteredRows);
-                  flashNotice(`Đã xuất CSV ${filteredRows.length} hạng mục đang lọc ✓`, 2600);
-                } else {
-                  exportBoqToCsv(activeScenario, activeBoq);
-                  flashNotice("Đã xuất CSV toàn bộ bảng BOQ ✓", 2600);
-                }
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>{isFilteredBoq ? `Xuất CSV (${filteredRows.length})` : "Xuất CSV"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onRequestPrintSpecSheet}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              <FileText className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-              <span>Xuất Hồ sơ PDF</span>
             </button>
           </div>
         </div>
@@ -1098,16 +1073,42 @@ export function BoqProcurementTab({
             </button>
           </div>
 
-          <div className="hidden md:flex items-center gap-2 shrink-0">
-            <ColumnVisibilityMenu
-              columns={boqColumnToggleItems}
-              onToggleColumn={handleToggleBoqColumn}
-              onResetColumns={handleResetBoqColumns}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <div className="hidden md:inline-flex items-center">
+              <TableDisplayOptionsPopover
+                accentTone="teal"
+                density={boqDensity}
+                onDensityChange={setBoqDensity}
+                columns={boqColumnToggleItems}
+                onToggleColumn={handleToggleBoqColumn}
+                onResetColumns={handleResetBoqColumns}
+                isOpen={isShortcutsOpen ? true : undefined}
+                onOpenChange={setIsShortcutsOpen}
+              />
+            </div>
+            <ToolbarIconButton
+              icon={Download}
+              tooltip={
+                isFilteredBoq
+                  ? `Xuất CSV (${filteredRows.length} hạng mục đang lọc)`
+                  : "Xuất CSV toàn bộ bảng BOQ"
+              }
+              accentTone="teal"
+              onClick={() => {
+                if (isFilteredBoq && filteredRows.length > 0) {
+                  exportSelectedBoqRowsToCsv(activeScenario, filteredRows);
+                  flashNotice(`Đã xuất CSV ${filteredRows.length} hạng mục đang lọc ✓`, 2600);
+                } else {
+                  exportBoqToCsv(activeScenario, activeBoq);
+                  flashNotice("Đã xuất CSV toàn bộ bảng BOQ ✓", 2600);
+                }
+              }}
             />
-            <DensitySwitcher value={boqDensity} onChange={setBoqDensity} />
-            <TableShortcutsHelp
-              isOpen={isShortcutsOpen}
-              onOpenChange={setIsShortcutsOpen}
+            <ToolbarIconButton
+              icon={FileText}
+              tooltip="Xuất Hồ sơ PDF"
+              accentTone="teal"
+              onClick={onRequestPrintSpecSheet}
             />
           </div>
         </div>

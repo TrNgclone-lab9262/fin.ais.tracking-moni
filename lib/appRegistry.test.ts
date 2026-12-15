@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { APP_ECOSYSTEM_REGISTRY, getUrgentSkyOneAlert } from "./appRegistry";
 import { createTestSkyOneLoan } from "@/constants/testFixtures";
 
-test("APP_ECOSYSTEM_REGISTRY exposes FINANCE, SKYONE, GOLD, and INTERIOR definitions", () => {
+test("APP_ECOSYSTEM_REGISTRY exposes FINANCE, GOLD, SKYONE, and INTERIOR definitions", () => {
   assert.equal(APP_ECOSYSTEM_REGISTRY.length, 4);
   assert.deepEqual(
     APP_ECOSYSTEM_REGISTRY.map((item) => item.id),
-    ["FINANCE", "SKYONE", "GOLD", "INTERIOR"]
+    ["FINANCE", "GOLD", "SKYONE", "INTERIOR"]
   );
   const seenSidebarTitles = new Set<string>();
   for (const app of APP_ECOSYSTEM_REGISTRY) {

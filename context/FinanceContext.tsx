@@ -339,6 +339,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const [loginSessionId, setLoginSessionId] = useState<string>(() => getOrCreateLoginSessionId(null));
   const [currentDateKey, setCurrentDateKey] = useState<string>(() => getLocalDateKey());
   const [snoozedToastIds, setSnoozedToastIds] = useState<string[]>([]);
+  const [isPrivacyMode, setIsPrivacyMode] = useState<boolean>(true);
   const [isAppLocked, setIsAppLocked] = useState<boolean>(false);
   const [unlockedProtectedViews, setUnlockedProtectedViews] = useState<QuickAuthViewId[]>([]);
   const [browserNotifStatus, setBrowserNotifStatus] =
@@ -2170,7 +2171,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   );
 
   // Privacy, /login Route & Multi-Member Security Lock
-  const isPrivacyMode = Boolean(settings.privacyMode);
   const hasPasscodeProtection = useMemo(() => hasAnyAppPasscode(settings), [settings]);
   const hasAuthCredential = useMemo(() => hasAnyAuthCredential(settings), [settings]);
 
@@ -2208,7 +2208,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const togglePrivacyMode = useCallback(() => {
-    setSettings((prev) => ({ ...prev, privacyMode: !prev.privacyMode }));
+    setIsPrivacyMode((prev) => !prev);
   }, []);
 
   const verifyMemberPasscode = useCallback(
@@ -2382,6 +2382,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
   const lockApp = useCallback(() => {
     setUnlockedProtectedViews([]);
+    setIsPrivacyMode(true);
     setIsAppLocked(true);
     if (typeof window !== "undefined" && window.location.pathname !== "/login") {
       window.history.pushState(null, "", "/login");
@@ -4340,7 +4341,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       remindedRuleIds.add(rule.id);
       const nid = `rec_due_${rule.id}_${monthKey}`;
       const monthPart = monthKey.split("-")[1] || monthKey;
-      const amountText = formatVNDMasked(rule.amount, Boolean(settings.privacyMode));
+      const amountText = formatVNDMasked(rule.amount, isPrivacyMode);
 
       const title =
         status === "OVERDUE"
@@ -4372,7 +4373,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     const dueInstallments = findInstallmentReminders(skyoneLoan);
     dueInstallments.forEach((inst) => {
       const nid = `inst_due_${inst.period}`;
-      const amountText = formatVNDMasked(inst.amount, Boolean(settings.privacyMode));
+      const amountText = formatVNDMasked(inst.amount, isPrivacyMode);
       const [, mPart, dPart] = inst.dueDate.split("-");
       const dateDisp = `${dPart || inst.dueDay}/${mPart || ""}`;
       const title =
@@ -4424,7 +4425,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     wifeCreditCard,
     settings.husbandName,
     settings.wifeName,
-    settings.privacyMode,
+    isPrivacyMode,
     budgetSummary.items,
     recurringRules,
     skyoneLoan,

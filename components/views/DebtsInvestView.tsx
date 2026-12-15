@@ -13,9 +13,7 @@ import { MotionDialog } from "@/components/common/MotionPrimitives";
 import {
   ActiveFilterChipItem,
   ActiveFilterChips,
-  ColumnVisibilityMenu,
   createSavedFlashKey,
-  DensitySwitcher,
   HighlightText,
   InlineEditableCell,
   QuickStatusTabs,
@@ -23,10 +21,11 @@ import {
   SortableHeaderCell,
   SortDirection,
   TableColumnToggleItem,
+  TableDisplayOptionsPopover,
   TableEmptyState,
   TablePagination,
-  TableShortcutsHelp,
   TableStickyFooter,
+  ToolbarIconButton,
   useSavedCellFlash,
   useTableDensity,
   useTableKeyboardNavigation,
@@ -1020,29 +1019,27 @@ export function DebtsInvestView() {
                   {sortedDebts.length}/{debts.length} khoản
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 {sortedDebts.length > 0 && (
-                  <button
-                    type="button"
+                  <ToolbarIconButton
+                    icon={Download}
+                    tooltip={isPrivacyMode ? "Xuất CSV (Đang ẩn số tiền)" : "Xuất CSV sổ công nợ"}
+                    accentTone="blue"
                     onClick={handleExportDebtsCsv}
-                    className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5 shrink-0" />
-                    <span>{isPrivacyMode ? "CSV (Ẩn)" : "CSV"}</span>
-                  </button>
+                  />
                 )}
                 <div className="hidden md:inline-flex">
-                  <ColumnVisibilityMenu
+                  <TableDisplayOptionsPopover
+                    accentTone="blue"
+                    density={density}
+                    onDensityChange={setDensity}
                     columns={debtColumnToggleItems}
                     onToggleColumn={handleToggleDebtCol}
                     onResetColumns={handleResetDebtCols}
+                    isOpen={isDebtShortcutsOpen ? true : undefined}
+                    onOpenChange={setIsDebtShortcutsOpen}
                   />
                 </div>
-                <DensitySwitcher value={density} onChange={setDensity} />
-                <TableShortcutsHelp
-                  isOpen={isDebtShortcutsOpen}
-                  onOpenChange={setIsDebtShortcutsOpen}
-                />
               </div>
             </div>
             <ActiveFilterChips
@@ -1592,25 +1589,26 @@ export function DebtsInvestView() {
                   {sortedInvestments.length}/{investments.length} khoản
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 {sortedInvestments.length > 0 && (
-                  <button
-                    type="button"
+                  <ToolbarIconButton
+                    icon={Download}
+                    tooltip={isPrivacyMode ? "Xuất CSV (Đang ẩn số tiền)" : "Xuất CSV danh mục đầu tư"}
+                    accentTone="blue"
                     onClick={handleExportInvestmentsCsv}
-                    className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5 shrink-0" />
-                    <span>{isPrivacyMode ? "CSV (Ẩn)" : "CSV"}</span>
-                  </button>
+                  />
                 )}
                 <div className="hidden md:inline-flex">
-                  <ColumnVisibilityMenu
+                  <TableDisplayOptionsPopover
+                    accentTone="blue"
+                    density={density}
+                    onDensityChange={setDensity}
                     columns={investColumnToggleItems}
                     onToggleColumn={handleToggleInvestCol}
                     onResetColumns={handleResetInvestCols}
+                    showShortcutsSection={false}
                   />
                 </div>
-                <DensitySwitcher value={density} onChange={setDensity} />
               </div>
             </div>
             <ActiveFilterChips

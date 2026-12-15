@@ -36,8 +36,8 @@ test("SUB_APP_REGISTRY registers all 4 top-level apps and resolves Alt+1..4 shor
   assert.equal(SUB_APP_REGISTRY, APP_ECOSYSTEM_REGISTRY);
   assert.equal(SUB_APP_REGISTRY.length, 4);
   assert.equal(getEcosystemAppByShortcutDigit("1"), "FINANCE");
-  assert.equal(getEcosystemAppByShortcutDigit("2"), "SKYONE");
-  assert.equal(getEcosystemAppByShortcutDigit("3"), "GOLD");
+  assert.equal(getEcosystemAppByShortcutDigit("2"), "GOLD");
+  assert.equal(getEcosystemAppByShortcutDigit("3"), "SKYONE");
   assert.equal(getEcosystemAppByShortcutDigit("4"), "INTERIOR");
   assert.equal(getEcosystemAppByShortcutDigit("9"), null);
 });
