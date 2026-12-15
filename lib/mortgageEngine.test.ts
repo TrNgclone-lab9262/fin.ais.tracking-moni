@@ -18,10 +18,16 @@ import {
   isValidIsoDate,
   calculateActual365Interest,
   applyActualPaymentDateOverrides,
+  calculateFamilyMonthlyIncome,
   SKYONE_SHORT_UNIT_LABEL,
   MAX_MORTGAGE_TERM_MONTHS,
   MAX_MORTGAGE_TERM_YEARS,
 } from "./mortgageEngine";
+import {
+  formatVNDInput,
+  parseVNDInput,
+  formatApproxVND,
+} from "./formatters";
 import {
   TEST_BIDV_SNAPSHOT,
   TEST_SKYONE_UNIT_LABEL,
@@ -535,4 +541,95 @@ test("simulateTermReductionStrategy mô phỏng giảm số năm vay từ trần
     sim20.baseline30TotalInterest
   );
 });
+
+test("analyzeSkyOneStrategy, calculateRealEstateMetrics & calculateRateStressTest trả trạng thái NO_INCOME an toàn khi thu nhập gia đình = 0", () => {
+  const contract = createTestSkyOneLoan("2026-11-14");
+  const schedule = generateMortgageSchedule(contract, "2026-11-14");
+
+  const zeroIncomeStrategy = analyzeSkyOneStrategy(contract, {
+    nextDisbursementAmount: 437_933_807,
+    nextDisbursementAfterPeriod: 21,
+    projectedFloatingRate: 10.0,
+    safeSavingsYieldRate: 6.2,
+    monthlyBufferContribution: 8_000_000,
+    expectedMonthlyRent: 7_500_000,
+    monthlyFamilyIncome: 0,
+    referenceDate: "2026-11-14",
+  });
+
+  assert.equal(zeroIncomeStrategy.dtiDiagnostics.hasIncomeData, false);
+  assert.equal(zeroIncomeStrategy.dtiDiagnostics.monthlyIncome, 0);
+  assert.equal(zeroIncomeStrategy.dtiCurrentPct, 0);
+  assert.equal(zeroIncomeStrategy.dtiPostDisbursementPct, 0);
+  assert.equal(zeroIncomeStrategy.dtiNoStrikePct, 0);
+  assert.equal(zeroIncomeStrategy.dtiWithStrikePct, 0);
+  assert.equal(zeroIncomeStrategy.dtiDiagnostics.worstDtiPct, 0);
+  assert.equal(zeroIncomeStrategy.dtiDiagnostics.currentStatus, "NO_INCOME");
+  assert.equal(zeroIncomeStrategy.dtiDiagnostics.noStrikeStatus, "NO_INCOME");
+  assert.equal(zeroIncomeStrategy.dtiDiagnostics.hasWarningAtAnyStage, false);
+  assert.equal(zeroIncomeStrategy.dtiDiagnostics.recommendedMonthlyContributionForSafeDti, 0);
+  assert.equal(zeroIncomeStrategy.dtiDiagnostics.requiredRentForSafeDti, 0);
+  // Mốc thu nhập mục tiêu 09/2028 vẫn tính được độc lập dựa trên nghĩa vụ tháng thả nổi
+  assert.ok(zeroIncomeStrategy.dtiDiagnostics.requiredIncomeForSafeDti > 20_000_000);
+
+  const zeroMetrics = calculateRealEstateMetrics(
+    contract,
+    schedule,
+    0,
+    "Chưa có dữ liệu thu nhập gia đình"
+  );
+  assert.equal(zeroMetrics.dtiPct, 0);
+  assert.equal(zeroMetrics.dtiStatus, "NO_INCOME");
+
+  const zeroStress = calculateRateStressTest(contract, schedule, 0, [0, 1], "2026-11-14");
+  assert.equal(zeroStress[0].dtiPct, 0);
+  assert.equal(zeroStress[0].status, "NO_INCOME");
+});
+
+test("calculateFamilyMonthlyIncome cung cấp chính xác tháng gần nhất và formatters xử lý tiền tệ VND chuẩn xác", () => {
+  const info = calculateFamilyMonthlyIncome(
+    [
+      {
+        id: "t1",
+        amount: 42_000_000,
+        type: "INCOME",
+        categoryId: "salary",
+        date: "2026-09-05",
+        accountId: "a1",
+        memberId: "HUSBAND",
+        scope: "FAMILY",
+        note: "Lương T09",
+        createdAt: "2026-09-05T00:00:00.000Z",
+        updatedAt: "2026-09-05T00:00:00.000Z",
+      },
+      {
+        id: "t2",
+        amount: 48_000_000,
+        type: "INCOME",
+        categoryId: "salary",
+        date: "2026-10-05",
+        accountId: "a1",
+        memberId: "WIFE",
+        scope: "FAMILY",
+        note: "Lương T10",
+        createdAt: "2026-10-05T00:00:00.000Z",
+        updatedAt: "2026-10-05T00:00:00.000Z",
+      },
+    ],
+    "2026-11"
+  );
+
+  assert.equal(info.currentMonthIncome, 0);
+  assert.equal(info.latestMonthKey, "2026-10");
+  assert.equal(info.latestMonthIncome, 48_000_000);
+  assert.equal(info.averageMonthlyIncome, 45_000_000);
+  assert.equal(info.monthlyIncome, 45_000_000);
+
+  assert.equal(formatVNDInput(1_573_480_430), "1.573.480.430");
+  assert.equal(parseVNDInput("1.573.480.430 ₫"), 1_573_480_430);
+  assert.equal(parseVNDInput(""), 0);
+  assert.ok(formatApproxVND(2_200_000_000).includes("2,20 tỷ"));
+  assert.ok(formatApproxVND(323_655_950).includes("323,7 triệu"));
+});
+
 

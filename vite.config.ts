@@ -20,6 +20,7 @@ export default defineConfig(() => {
         'react/jsx-runtime',
         'react/jsx-dev-runtime',
         'lucide-react',
+        'motion/react',
         'recharts',
         'clsx',
         'tailwind-merge',

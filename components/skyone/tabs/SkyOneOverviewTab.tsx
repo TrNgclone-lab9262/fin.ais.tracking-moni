@@ -89,7 +89,9 @@ export function SkyOneOverviewTab({
   );
 
   const dtiColorClass =
-    realEstateMetrics.dtiStatus === "HIGH"
+    realEstateMetrics.dtiStatus === "NO_INCOME"
+      ? "text-slate-600 dark:text-slate-300"
+      : realEstateMetrics.dtiStatus === "HIGH"
       ? "text-rose-700 dark:text-rose-300"
       : realEstateMetrics.dtiStatus === "WATCH"
       ? "text-amber-700 dark:text-amber-300"
@@ -173,12 +175,16 @@ export function SkyOneOverviewTab({
           iconToneClass="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
           metaRight={<span className={dtiColorClass}>{realEstateMetrics.dtiLabel}</span>}
           value={
-            <span className="inline-flex items-baseline gap-1.5 flex-wrap">
-              <span>{realEstateMetrics.dtiPct}%</span>
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                / {formatShortVNDMasked(realEstateMetrics.monthlyFamilyIncome, isPrivacyMode)}
+            realEstateMetrics.dtiStatus === "NO_INCOME" ? (
+              <span className="text-slate-600 dark:text-slate-300">—%</span>
+            ) : (
+              <span className="inline-flex items-baseline gap-1.5 flex-wrap">
+                <span>{realEstateMetrics.dtiPct}%</span>
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  / {formatShortVNDMasked(realEstateMetrics.monthlyFamilyIncome, isPrivacyMode)}
+                </span>
               </span>
-            </span>
+            )
           }
           valueToneClass={dtiColorClass}
           subtitle={realEstateMetrics.incomeSourceLabel}
@@ -436,19 +442,23 @@ export function SkyOneOverviewTab({
                       {formatVNDMasked(sc.monthlyDeltaFromCurrent, isPrivacyMode)}
                     </td>
                     <td className="py-2.5 px-3 text-right font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                      {sc.dtiPct}%
+                      {sc.status === "NO_INCOME" ? "—%" : `${sc.dtiPct}%`}
                     </td>
                     <td className="py-2.5 px-3 text-right font-bold whitespace-nowrap">
                       <span
                         className={
-                          sc.status === "HIGH"
+                          sc.status === "NO_INCOME"
+                            ? "text-slate-500 dark:text-slate-400"
+                            : sc.status === "HIGH"
                             ? "text-rose-700 dark:text-rose-300"
                             : sc.status === "WATCH"
                             ? "text-amber-700 dark:text-amber-300"
                             : "text-emerald-700 dark:text-emerald-300"
                         }
                       >
-                        {sc.status === "HIGH"
+                        {sc.status === "NO_INCOME"
+                          ? "Chưa có thu nhập"
+                          : sc.status === "HIGH"
                           ? "Áp lực cao"
                           : sc.status === "WATCH"
                           ? "Cân nhắc"

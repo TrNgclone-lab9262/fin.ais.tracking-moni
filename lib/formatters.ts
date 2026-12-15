@@ -22,6 +22,47 @@ export function formatVNDMasked(
 }
 
 /**
+ * Định dạng số nguyên VND dạng tách dấu chấm dùng cho ô nhập liệu (không kèm ký hiệu ₫).
+ */
+export function formatVNDInput(amount: number): string {
+  if (!Number.isFinite(amount) || amount <= 0) return "0";
+  return new Intl.NumberFormat("vi-VN").format(Math.round(amount));
+}
+
+/**
+ * Tách chuỗi tiền tệ có dấu chấm/ký tự phụ về số nguyên không âm an toàn.
+ */
+export function parseVNDInput(raw: string): number {
+  const digits = raw.replace(/[^\d]/g, "");
+  if (!digits) return 0;
+  const parsed = Number.parseInt(digits, 10);
+  if (!Number.isFinite(parsed) || parsed < 0) return 0;
+  return Math.min(parsed, 1_000_000_000_000);
+}
+
+/**
+ * Nhãn quy đổi nhanh sang tỷ/triệu đồng giúp kiểm tra độ lớn khi đọc/nhập số tiền lớn.
+ */
+export function formatApproxVND(amount: number): string {
+  if (!Number.isFinite(amount) || amount <= 0) return "";
+  if (amount >= 1_000_000_000) {
+    const billions = (amount / 1_000_000_000).toLocaleString("vi-VN", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    return `≈ ${billions} tỷ`;
+  }
+  if (amount >= 1_000_000) {
+    const millions = (amount / 1_000_000).toLocaleString("vi-VN", {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    });
+    return `≈ ${millions} triệu`;
+  }
+  return `≈ ${formatVND(amount)}`;
+}
+
+/**
  * Định dạng rút gọn cho biểu đồ tâm tròn hoặc nhãn nhỏ
  * Ví dụ: 7469000 -> "7.5tr", 21619000 -> "21.6tr"
  */

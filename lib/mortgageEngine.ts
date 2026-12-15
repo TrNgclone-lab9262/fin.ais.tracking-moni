@@ -108,7 +108,7 @@ export interface RealEstateMetrics {
   incomeSourceLabel: string;
   currentMonthlyPayment: number;
   dtiPct: number;
-  dtiStatus: "SAFE" | "WATCH" | "HIGH";
+  dtiStatus: "SAFE" | "WATCH" | "HIGH" | "NO_INCOME";
   dtiLabel: string;
 }
 
@@ -120,7 +120,7 @@ export interface RateStressScenario {
   firstFloatingPayment: number;
   monthlyDeltaFromCurrent: number;
   dtiPct: number;
-  status: "SAFE" | "WATCH" | "HIGH";
+  status: "SAFE" | "WATCH" | "HIGH" | "NO_INCOME";
 }
 
 export interface SkyOneReminderItem {
@@ -777,44 +777,77 @@ export function simulatePrepayment(
   };
 }
 
+export interface FamilyMonthlyIncomeInfo {
+  monthlyIncome: number;
+  sourceLabel: string;
+  currentMonthIncome: number;
+  latestMonthIncome: number;
+  latestMonthKey: string | null;
+  averageMonthlyIncome: number;
+  monthCountWithIncome: number;
+}
+
 export function calculateFamilyMonthlyIncome(
   transactions: Transaction[],
   selectedMonth: string
-): { monthlyIncome: number; sourceLabel: string } {
-  if (selectedMonth !== "ALL") {
-    const monthIncome = transactions
-      .filter((t) => t.type === "INCOME" && t.date.startsWith(selectedMonth))
-      .reduce((s, t) => s + t.amount, 0);
-    if (monthIncome > 0) {
-      return {
-        monthlyIncome: monthIncome,
-        sourceLabel: `Thu nhập thực tế tháng ${selectedMonth}`,
-      };
-    }
-  }
-
+): FamilyMonthlyIncomeInfo {
   const byMonth = new Map<string, number>();
   for (const tx of transactions) {
-    if (tx.type === "INCOME") {
+    if (tx.type === "INCOME" && tx.amount > 0) {
       const m = tx.date.slice(0, 7);
       byMonth.set(m, (byMonth.get(m) || 0) + tx.amount);
     }
   }
 
-  const monthTotals = Array.from(byMonth.values()).filter((v) => v > 0);
+  const positiveEntries = Array.from(byMonth.entries())
+    .filter(([, total]) => total > 0)
+    .sort(([a], [b]) => b.localeCompare(a));
+
+  const latestEntry = positiveEntries[0] ?? null;
+  const latestMonthKey = latestEntry ? latestEntry[0] : null;
+  const latestMonthIncome = latestEntry ? Math.round(latestEntry[1]) : 0;
+
+  const monthTotals = positiveEntries.map(([, total]) => total);
+  const averageMonthlyIncome =
+    monthTotals.length > 0
+      ? Math.round(monthTotals.reduce((s, v) => s + v, 0) / monthTotals.length)
+      : 0;
+
+  const currentMonthIncome =
+    selectedMonth !== "ALL" ? Math.round(byMonth.get(selectedMonth) || 0) : 0;
+
+  if (selectedMonth !== "ALL" && currentMonthIncome > 0) {
+    return {
+      monthlyIncome: currentMonthIncome,
+      sourceLabel: `Thu nhập thực tế tháng ${selectedMonth}`,
+      currentMonthIncome,
+      latestMonthIncome,
+      latestMonthKey,
+      averageMonthlyIncome,
+      monthCountWithIncome: monthTotals.length,
+    };
+  }
+
   if (monthTotals.length === 0) {
     return {
       monthlyIncome: 0,
       sourceLabel: "Chưa có dữ liệu thu nhập gia đình",
+      currentMonthIncome: 0,
+      latestMonthIncome: 0,
+      latestMonthKey: null,
+      averageMonthlyIncome: 0,
+      monthCountWithIncome: 0,
     };
   }
 
-  const avg = Math.round(
-    monthTotals.reduce((s, v) => s + v, 0) / monthTotals.length
-  );
   return {
-    monthlyIncome: avg,
+    monthlyIncome: averageMonthlyIncome,
     sourceLabel: `Thu nhập bình quân ${monthTotals.length} tháng trong HOME MONI`,
+    currentMonthIncome,
+    latestMonthIncome,
+    latestMonthKey,
+    averageMonthlyIncome,
+    monthCountWithIncome: monthTotals.length,
   };
 }
 
@@ -857,14 +890,17 @@ export function calculateRealEstateMetrics(
       : 0;
 
   const currentMonthlyPayment = schedule.nextUnpaidInstallment?.totalPayment || 0;
-  const dtiPct =
-    monthlyFamilyIncome > 0
-      ? Math.round((currentMonthlyPayment / monthlyFamilyIncome) * 1000) / 10
-      : 0;
+  const hasIncome = Number.isFinite(monthlyFamilyIncome) && monthlyFamilyIncome > 0;
+  const dtiPct = hasIncome
+    ? Math.round((currentMonthlyPayment / monthlyFamilyIncome) * 1000) / 10
+    : 0;
 
   let dtiStatus: RealEstateMetrics["dtiStatus"] = "SAFE";
   let dtiLabel = "An toàn (≤ 30%)";
-  if (dtiPct > 40) {
+  if (!hasIncome) {
+    dtiStatus = "NO_INCOME";
+    dtiLabel = "Chưa có thu nhập";
+  } else if (dtiPct > 40) {
     dtiStatus = "HIGH";
     dtiLabel = "Áp lực cao (> 40%)";
   } else if (dtiPct > 30) {
@@ -880,7 +916,7 @@ export function calculateRealEstateMetrics(
     equityMarketAmount,
     equityMarketPct,
     ltvPct,
-    monthlyFamilyIncome,
+    monthlyFamilyIncome: hasIncome ? monthlyFamilyIncome : 0,
     incomeSourceLabel,
     currentMonthlyPayment,
     dtiPct,
@@ -899,6 +935,7 @@ export function calculateRateStressTest(
   const baseFloating = contract.floatingBaseRate + contract.floatingSpread;
   const currentPayment =
     baselineSchedule.nextUnpaidInstallment?.totalPayment || 0;
+  const hasIncome = Number.isFinite(monthlyFamilyIncome) && monthlyFamilyIncome > 0;
 
   return shocks.map((shock) => {
     const shockedContract: MortgageContract = {
@@ -919,12 +956,16 @@ export function calculateRateStressTest(
     );
 
     const refPay = peakMonthlyPayment || firstFloatingPayment;
-    const dtiPct =
-      monthlyFamilyIncome > 0
-        ? Math.round((refPay / monthlyFamilyIncome) * 1000) / 10
-        : 0;
-    const status: RateStressScenario["status"] =
-      dtiPct > 40 ? "HIGH" : dtiPct > 30 ? "WATCH" : "SAFE";
+    const dtiPct = hasIncome
+      ? Math.round((refPay / monthlyFamilyIncome) * 1000) / 10
+      : 0;
+    const status: RateStressScenario["status"] = !hasIncome
+      ? "NO_INCOME"
+      : dtiPct > 40
+      ? "HIGH"
+      : dtiPct > 30
+      ? "WATCH"
+      : "SAFE";
 
     return {
       shockPercent: shock,
@@ -1340,9 +1381,10 @@ export interface SkyOneStrategyTimelinePoint {
   balanceWithStrike: number;
 }
 
-export type SkyOneDtiStatus = "SAFE" | "WATCH" | "HIGH";
+export type SkyOneDtiStatus = "SAFE" | "WATCH" | "HIGH" | "NO_INCOME";
 
 export interface SkyOneDtiDiagnostics {
+  hasIncomeData: boolean;
   monthlyIncome: number;
   safeMonthlyCeiling: number;
   watchMonthlyCeiling: number;
@@ -1544,14 +1586,23 @@ export function analyzeSkyOneStrategy(
     postResetMonthlyPaymentNoStrike - postResetMonthlyPaymentWithStrike
   );
 
-  const income = Math.max(1, params.monthlyFamilyIncome);
-  const dtiCurrentPct = Math.round((currentMonthlyPayment / income) * 1000) / 10;
-  const dtiPostDisbursementPct =
-    Math.round((postDisbursementMonthlyPayment / income) * 1000) / 10;
-  const dtiNoStrikePct =
-    Math.round((postResetMonthlyPaymentNoStrike / income) * 1000) / 10;
-  const dtiWithStrikePct =
-    Math.round((postResetMonthlyPaymentWithStrike / income) * 1000) / 10;
+  const rawIncome =
+    Number.isFinite(params.monthlyFamilyIncome) && params.monthlyFamilyIncome > 0
+      ? Math.round(params.monthlyFamilyIncome)
+      : 0;
+  const hasIncomeData = rawIncome > 0;
+  const dtiCurrentPct = hasIncomeData
+    ? Math.round((currentMonthlyPayment / rawIncome) * 1000) / 10
+    : 0;
+  const dtiPostDisbursementPct = hasIncomeData
+    ? Math.round((postDisbursementMonthlyPayment / rawIncome) * 1000) / 10
+    : 0;
+  const dtiNoStrikePct = hasIncomeData
+    ? Math.round((postResetMonthlyPaymentNoStrike / rawIncome) * 1000) / 10
+    : 0;
+  const dtiWithStrikePct = hasIncomeData
+    ? Math.round((postResetMonthlyPaymentWithStrike / rawIncome) * 1000) / 10
+    : 0;
 
   const balanceAtResetAfterStrike = Math.max(
     0,
@@ -1585,7 +1636,7 @@ export function analyzeSkyOneStrategy(
       ? Math.round((rent / postResetMonthlyPaymentWithStrike) * 1000) / 10
       : 0;
 
-  const dtiThreshold30 = Math.round(income * 0.3);
+  const dtiThreshold30 = hasIncomeData ? Math.round(rawIncome * 0.3) : 0;
   const timelineEndPeriod = Math.min(
     contract.termMonths,
     Math.max(firstFloatingPeriod + 24, currentPeriod + 48)
@@ -1617,7 +1668,13 @@ export function analyzeSkyOneStrategy(
     });
 
   const classifyDti = (pct: number): SkyOneDtiStatus =>
-    pct > 40 ? "HIGH" : pct > 30 ? "WATCH" : "SAFE";
+    !hasIncomeData
+      ? "NO_INCOME"
+      : pct > 40
+      ? "HIGH"
+      : pct > 30
+      ? "WATCH"
+      : "SAFE";
 
   const currentStatus = classifyDti(dtiCurrentPct);
   const postDisbursementStatus = classifyDti(dtiPostDisbursementPct);
@@ -1632,17 +1689,20 @@ export function analyzeSkyOneStrategy(
       pct: dtiNoStrikePct,
     },
   ];
-  const worstStage = stageRank.reduce(
-    (max, item) => (item.pct > max.pct ? item : max),
-    stageRank[0]
-  );
+  const worstStage = hasIncomeData
+    ? stageRank.reduce(
+        (max, item) => (item.pct > max.pct ? item : max),
+        stageRank[0]
+      )
+    : { label: "Chưa có dữ liệu thu nhập", pct: 0 };
 
-  const safeMonthlyCeiling = Math.round(income * 0.3);
-  const watchMonthlyCeiling = Math.round(income * 0.4);
+  const safeMonthlyCeiling = hasIncomeData ? Math.round(rawIncome * 0.3) : 0;
+  const watchMonthlyCeiling = hasIncomeData ? Math.round(rawIncome * 0.4) : 0;
 
   // Find minimum monthly buffer (in 500k steps) so post-reset floating payment <= safeMonthlyCeiling
   let recommendedMonthlyContributionForSafeDti = 0;
   if (
+    hasIncomeData &&
     postResetMonthlyPaymentNoStrike > safeMonthlyCeiling &&
     monthsRemainingFixed > 0 &&
     balanceAtResetBeforeStrike > 0
@@ -1704,7 +1764,7 @@ export function analyzeSkyOneStrategy(
   }
 
   const requiredRentForSafeDti =
-    postResetMonthlyPaymentNoStrike > safeMonthlyCeiling
+    hasIncomeData && postResetMonthlyPaymentNoStrike > safeMonthlyCeiling
       ? Math.ceil((postResetMonthlyPaymentNoStrike - safeMonthlyCeiling) / 500_000) *
         500_000
       : 0;
@@ -1712,10 +1772,11 @@ export function analyzeSkyOneStrategy(
   const requiredIncomeForSafeDti =
     postResetMonthlyPaymentNoStrike > 0
       ? Math.ceil(postResetMonthlyPaymentNoStrike / 0.3 / 1_000_000) * 1_000_000
-      : income;
+      : rawIncome;
 
   const dtiDiagnostics: SkyOneDtiDiagnostics = {
-    monthlyIncome: income,
+    hasIncomeData,
+    monthlyIncome: rawIncome,
     safeMonthlyCeiling,
     watchMonthlyCeiling,
     currentStatus,
@@ -1723,9 +1784,10 @@ export function analyzeSkyOneStrategy(
     noStrikeStatus,
     withStrikeStatus,
     hasWarningAtAnyStage:
-      currentStatus !== "SAFE" ||
-      postDisbursementStatus !== "SAFE" ||
-      noStrikeStatus !== "SAFE",
+      hasIncomeData &&
+      (currentStatus !== "SAFE" ||
+        postDisbursementStatus !== "SAFE" ||
+        noStrikeStatus !== "SAFE"),
     worstStageLabel: worstStage.label,
     worstDtiPct: worstStage.pct,
     recommendedMonthlyContributionForSafeDti,
