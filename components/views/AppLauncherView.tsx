@@ -23,6 +23,8 @@ import {
   APP_ECOSYSTEM_REGISTRY,
   EcosystemAppId,
   computeEcosystemAlertBadges,
+  computeShortestCarouselDelta,
+  wrapCarouselIndex,
 } from "@/lib/appRegistry";
 import {
   FinanceAppIconSvg,
@@ -129,7 +131,7 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
   const haptic = useHaptic();
 
   const [isCloudAuthModalOpen, setIsCloudAuthModalOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState<number>(0);
+  const [virtualIndex, setVirtualIndex] = useState<number>(0);
   const [dragOffset, setDragOffset] = useState<number>(0);
   const [isDragging, setIsDragging] = useState<boolean>(false);
 
@@ -151,6 +153,7 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
   const suppressClickUntilRef = useRef<number>(0);
 
   const totalCards = APP_ECOSYSTEM_REGISTRY.length;
+  const activeIndex = wrapCarouselIndex(virtualIndex, totalCards);
 
   const ecosystemBadges = useMemo(
     () =>
@@ -258,18 +261,27 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
     [haptic, switchSubApp]
   );
 
-  const selectIndex = useCallback(
-    (nextIndex: number) => {
-      const clamped = Math.max(0, Math.min(totalCards - 1, nextIndex));
-      if (clamped !== activeIndex) {
-        haptic.light();
-        setActiveIndex(clamped);
-      }
+  const stepBy = useCallback(
+    (delta: number) => {
+      if (delta === 0) return;
+      haptic.light();
+      setVirtualIndex((prev) => prev + delta);
     },
-    [activeIndex, haptic, totalCards]
+    [haptic]
   );
 
-  // Điều hướng bàn phím ArrowLeft / ArrowRight / Enter trên Launcher (tôn trọng các input & Alt shortcuts)
+  const selectIndex = useCallback(
+    (targetIndex: number) => {
+      const normalizedTarget = wrapCarouselIndex(targetIndex, totalCards);
+      const delta = computeShortestCarouselDelta(activeIndex, normalizedTarget, totalCards);
+      if (delta !== 0) {
+        stepBy(delta);
+      }
+    },
+    [activeIndex, stepBy, totalCards]
+  );
+
+  // Điều hướng bàn phím ArrowLeft / ArrowRight liên tục 2 chiều (tôn trọng các input & Alt shortcuts)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (isCloudAuthModalOpen) return;
@@ -287,16 +299,16 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
 
       if (event.key === "ArrowLeft") {
         event.preventDefault();
-        selectIndex(activeIndex - 1);
+        stepBy(-1);
       } else if (event.key === "ArrowRight") {
         event.preventDefault();
-        selectIndex(activeIndex + 1);
+        stepBy(1);
       }
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeIndex, isCloudAuthModalOpen, selectIndex]);
+  }, [isCloudAuthModalOpen, stepBy]);
 
   const dragUnitPx = isMobile ? 160 : isTablet ? 210 : 240;
   const step1Px = isMobile ? 82 : isTablet ? 172 : 208;
@@ -334,10 +346,7 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
     }
 
     if (state.lockedHorizontal) {
-      const atLeftEdge = activeIndex === 0 && dx > 0;
-      const atRightEdge = activeIndex === totalCards - 1 && dx < 0;
-      const dampedDx = atLeftEdge || atRightEdge ? dx * 0.32 : dx;
-      setDragOffset(Math.max(-dragUnitPx * 1.15, Math.min(dragUnitPx * 1.15, dampedDx)));
+      setDragOffset(Math.max(-dragUnitPx * 1.75, Math.min(dragUnitPx * 1.75, dx)));
     }
   };
 
@@ -356,10 +365,13 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
 
     if (wasLockedHorizontal) {
       suppressClickUntilRef.current = performance.now() + 90;
-      if (dx <= -42 || velocity <= -0.35) {
-        selectIndex(activeIndex + 1);
+      if (Math.abs(dx) >= dragUnitPx * 1.35) {
+        const multiSteps = Math.max(-2, Math.min(2, Math.round(-dx / dragUnitPx)));
+        stepBy(multiSteps);
+      } else if (dx <= -42 || velocity <= -0.35) {
+        stepBy(1);
       } else if (dx >= 42 || velocity >= 0.35) {
-        selectIndex(activeIndex - 1);
+        stepBy(-1);
       }
     }
 
@@ -367,17 +379,21 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
     setDragOffset(0);
   };
 
-  const handleCardClick = (index: number, appId: EcosystemAppId) => {
+  const handleCardClick = (relOffset: number, appId: EcosystemAppId) => {
     if (performance.now() < suppressClickUntilRef.current) return;
-    if (index === activeIndex) {
+    if (relOffset === 0) {
       handleOpenSubApp(appId);
     } else {
-      selectIndex(index);
+      stepBy(relOffset);
     }
   };
 
   const activeAppDef = APP_ECOSYSTEM_REGISTRY[activeIndex] || APP_ECOSYSTEM_REGISTRY[0];
   const dragProgressDelta = dragOffset / dragUnitPx;
+  const visibleVirtualSlots = useMemo(
+    () => [-3, -2, -1, 0, 1, 2, 3].map((rel) => virtualIndex + rel),
+    [virtualIndex]
+  );
 
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] flex flex-col transition-colors duration-200">
@@ -534,35 +550,36 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
               onPointerCancel={finishStagePointer}
               className="relative -mx-4 sm:mx-0 h-[258px] sm:h-[292px] flex items-center justify-center overflow-hidden select-none touch-pan-y [perspective:1200px]"
             >
-              {/* Desktop/Tablet Prev Button */}
+              {/* Desktop/Tablet Prev Button (Continuous Loop) */}
               <button
                 type="button"
-                onClick={() => selectIndex(activeIndex - 1)}
-                disabled={activeIndex === 0}
-                aria-label="Phân hệ trước"
-                className="hidden sm:flex absolute left-1 lg:left-2 z-40 w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-[var(--surface)]/95 hover:bg-[var(--surface)] border border-[var(--border-subtle)] text-slate-700 dark:text-slate-200 shadow-sm items-center justify-center transition-all cursor-pointer disabled:opacity-25 disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                onClick={() => stepBy(-1)}
+                aria-label="Chuyển sang phân hệ trước"
+                className="hidden sm:flex absolute left-1 lg:left-2 z-40 w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-[var(--surface)]/95 hover:bg-[var(--surface)] border border-[var(--border-subtle)] text-slate-700 dark:text-slate-200 shadow-sm items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
 
-              {/* Desktop/Tablet Next Button */}
+              {/* Desktop/Tablet Next Button (Continuous Loop) */}
               <button
                 type="button"
-                onClick={() => selectIndex(activeIndex + 1)}
-                disabled={activeIndex === totalCards - 1}
-                aria-label="Phân hệ tiếp theo"
-                className="hidden sm:flex absolute right-1 lg:right-2 z-40 w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-[var(--surface)]/95 hover:bg-[var(--surface)] border border-[var(--border-subtle)] text-slate-700 dark:text-slate-200 shadow-sm items-center justify-center transition-all cursor-pointer disabled:opacity-25 disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                onClick={() => stepBy(1)}
+                aria-label="Chuyển sang phân hệ tiếp theo"
+                className="hidden sm:flex absolute right-1 lg:right-2 z-40 w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-[var(--surface)]/95 hover:bg-[var(--surface)] border border-[var(--border-subtle)] text-slate-700 dark:text-slate-200 shadow-sm items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 <ChevronRight className="w-5 h-5" />
               </button>
 
-              {APP_ECOSYSTEM_REGISTRY.map((app, index) => {
+              {visibleVirtualSlots.map((slot) => {
+                const index = wrapCarouselIndex(slot, totalCards);
+                const app = APP_ECOSYSTEM_REGISTRY[index];
                 const IconComponent = APP_ICON_MAP[app.id];
                 const accent = ACCENT_STYLES[app.accentTone];
                 const appBadge = ecosystemBadges[app.id];
                 const displayTitle = app.id === "SKYONE" ? skyoneLoan.projectName : app.title;
 
-                const progressOffset = index - activeIndex + dragProgressDelta;
+                const relOffset = slot - virtualIndex;
+                const progressOffset = relOffset + dragProgressDelta;
                 const absDist = Math.abs(progressOffset);
                 const sign = progressOffset >= 0 ? 1 : -1;
 
@@ -571,8 +588,11 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
                     ? progressOffset * step1Px
                     : sign * (step1Px + (absDist - 1) * step2Px);
 
-                const scale = Math.max(0.68, 1 - absDist * 0.14);
-                const opacity = Math.max(0.24, 1 - absDist * 0.36);
+                const scale = Math.max(0.56, 1 - absDist * 0.14);
+                const opacity =
+                  absDist <= 2
+                    ? Math.max(0.26, 1 - absDist * 0.37)
+                    : Math.max(0, 0.26 * (1 - (absDist - 2) / 0.65));
                 const rotateY =
                   prefersReducedMotion || isMobile
                     ? 0
@@ -580,17 +600,23 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
                 const blurPx =
                   prefersReducedMotion || absDist < 0.15
                     ? 0
-                    : Math.min(1.4, absDist * 0.65);
+                    : Math.min(1.5, absDist * 0.65);
                 const zIndex = 30 - Math.round(absDist * 10);
-                const isCenter = index === activeIndex;
+                const isCenter = relOffset === 0;
+                const isCanonicalSlot = relOffset >= -1 && relOffset <= 2;
+                const isEdgeBuffer = absDist > 2.2;
 
                 return (
                   <motion.button
-                    key={app.id}
+                    key={slot}
                     type="button"
-                    data-testid={`launcher-card-${app.testIdKey}`}
+                    data-testid={
+                      isCanonicalSlot ? `launcher-card-${app.testIdKey}` : undefined
+                    }
                     aria-current={isCenter ? "true" : undefined}
-                    onClick={() => handleCardClick(index, app.id)}
+                    aria-hidden={!isCanonicalSlot ? true : undefined}
+                    tabIndex={!isCanonicalSlot ? -1 : undefined}
+                    onClick={() => handleCardClick(relOffset, app.id)}
                     initial={false}
                     animate={{
                       x: translateX,
@@ -607,7 +633,9 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
                           : { type: "spring", stiffness: 360, damping: 32, mass: 0.8 }
                     }
                     style={{ zIndex }}
-                    className={`group absolute w-[min(74vw,288px)] sm:w-[348px] lg:w-[376px] h-[238px] sm:h-[268px] rounded-2xl border p-5 sm:p-6 text-center flex flex-col items-center justify-between cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                    className={`group absolute w-[min(74vw,288px)] sm:w-[348px] lg:w-[376px] h-[238px] sm:h-[268px] rounded-2xl border p-5 sm:p-6 text-center flex flex-col items-center justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                      isEdgeBuffer ? "pointer-events-none" : "cursor-pointer"
+                    } ${
                       isCenter
                         ? `bg-[var(--surface)] ${accent.activeBorder} shadow-lg shadow-slate-900/8 dark:shadow-black/40`
                         : "bg-[var(--surface-muted)] border-[var(--border-subtle)] shadow-sm hover:brightness-105"

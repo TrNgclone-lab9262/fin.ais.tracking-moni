@@ -310,7 +310,10 @@ export function LoginGateView() {
 
     setIsBioBusy(true);
     try {
-      const res = await verifyMemberBiometric(memberConfig.webauthnCredentialId);
+      const res = await verifyMemberBiometric(
+        memberConfig.webauthnCredentialId,
+        memberConfig.webauthnPublicKeySpki
+      );
       if (res.success) {
         haptic.success();
         clearAuthLockout(LOGIN_LOCKOUT_SCOPE);
@@ -337,12 +340,14 @@ export function LoginGateView() {
     setAuthInfo(null);
     try {
       const res = await registerMemberBiometric(selectedMember, memberName);
-      if (res.success && res.credentialId) {
+      if (res.success && res.credentialId && res.publicKeySpki) {
         updateMemberAuthConfig(selectedMember, {
           webauthnCredentialId: res.credentialId,
+          webauthnPublicKeySpki: res.publicKeySpki,
+          webauthnAlgorithm: res.algorithm ?? -7,
           webauthnDeviceLabel: res.deviceLabel,
         });
-        setAuthInfo(`Đã kích hoạt ${res.deviceLabel || "Face ID"} cho ${memberName}.`);
+        setAuthInfo(`Đã kích hoạt ${res.deviceLabel || "Face ID"} (P-256) cho ${memberName}.`);
       } else {
         setAuthError(res.error || "Chưa đăng ký được sinh trắc học trên thiết bị này.");
       }
@@ -1110,6 +1115,8 @@ export function LoginGateView() {
                         onClick={() =>
                           updateMemberAuthConfig(selectedMember, {
                             webauthnCredentialId: undefined,
+                            webauthnPublicKeySpki: undefined,
+                            webauthnAlgorithm: undefined,
                             webauthnDeviceLabel: undefined,
                           })
                         }

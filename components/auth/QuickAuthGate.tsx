@@ -147,7 +147,10 @@ export function QuickAuthGate({
     setIsBusy(true);
     setError(null);
     try {
-      const res = await verifyMemberBiometric(memberConfig.webauthnCredentialId);
+      const res = await verifyMemberBiometric(
+        memberConfig.webauthnCredentialId,
+        memberConfig.webauthnPublicKeySpki
+      );
       if (res.success) {
         haptic.success();
         clearAuthLockout(QUICK_AUTH_LOCKOUT_SCOPE);

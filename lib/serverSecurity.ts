@@ -28,6 +28,7 @@ export interface RequestIpLike {
 
 export interface RequestHeadersLike {
   authorization?: string | string[];
+  cookie?: string | string[];
   origin?: string | string[];
   referer?: string | string[];
   host?: string | string[];
@@ -37,7 +38,7 @@ export interface RequestHeadersLike {
 
 export interface AiAccessDecision {
   allowed: boolean;
-  mode: 'SUPABASE_JWT' | 'OFFLINE_SAME_ORIGIN';
+  mode: 'SUPABASE_JWT' | 'DEV_SESSION_COOKIE' | 'PRODUCTION_AUTH_REQUIRED';
   userId?: string;
   email?: string;
   accessStatus?: ServerAccessStatus;
@@ -46,6 +47,85 @@ export interface AiAccessDecision {
   status?: 401 | 403;
   code?: Extract<ApiErrorCode, 'UNAUTHORIZED' | 'FORBIDDEN'>;
   message?: string;
+}
+
+export const AI_SESSION_COOKIE_NAME = 'hm_ai_session';
+export const AI_SESSION_DEFAULT_TTL_MS = 12 * 60 * 60 * 1000;
+const EPHEMERAL_DEV_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
+
+export function resolveAiSessionSecret(
+  env: Record<string, string | undefined> = process.env
+): string {
+  const configured = (env.AI_SESSION_SECRET || '').trim();
+  if (configured.length >= 16) {
+    return configured;
+  }
+  return EPHEMERAL_DEV_SESSION_SECRET;
+}
+
+export function createAiSessionToken(
+  secret: string,
+  options?: { nowMs?: number; nonce?: string }
+): string {
+  const issuedAt = Math.floor(options?.nowMs ?? Date.now());
+  const nonce = options?.nonce || crypto.randomBytes(12).toString('hex');
+  const payload = `${issuedAt}.${nonce}`;
+  const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function parseCookieHeader(cookieHeader: string | string[] | undefined): Record<string, string> {
+  const raw = Array.isArray(cookieHeader)
+    ? cookieHeader.join('; ')
+    : typeof cookieHeader === 'string'
+      ? cookieHeader
+      : '';
+  const result: Record<string, string> = {};
+  if (!raw.trim()) return result;
+
+  for (const part of raw.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = part.slice(0, eqIdx).trim();
+    const val = part.slice(eqIdx + 1).trim();
+    if (!key) continue;
+    try {
+      result[key] = decodeURIComponent(val);
+    } catch {
+      result[key] = val;
+    }
+  }
+  return result;
+}
+
+export function verifyAiSessionToken(
+  token: string | undefined,
+  secret: string,
+  options?: { nowMs?: number; maxAgeMs?: number }
+): boolean {
+  if (!token || !secret) return false;
+  const parts = token.trim().split('.');
+  if (parts.length !== 3) return false;
+  const [issuedAtStr, nonce, providedSig] = parts;
+  if (!/^\d{10,16}$/.test(issuedAtStr) || !/^[a-zA-Z0-9_-]{8,64}$/.test(nonce) || !providedSig) {
+    return false;
+  }
+
+  const issuedAt = Number(issuedAtStr);
+  const nowMs = options?.nowMs ?? Date.now();
+  const maxAgeMs = options?.maxAgeMs ?? AI_SESSION_DEFAULT_TTL_MS;
+  if (!Number.isFinite(issuedAt) || issuedAt > nowMs + 60_000 || nowMs - issuedAt > maxAgeMs) {
+    return false;
+  }
+
+  const expectedSig = crypto
+    .createHmac('sha256', secret)
+    .update(`${issuedAtStr}.${nonce}`)
+    .digest('base64url');
+  const a = Buffer.from(providedSig, 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
 }
 
 const ALLOWED_CUSTOM_HEADERS = new Set(['homemoni-client', 'xmlhttprequest']);
@@ -152,7 +232,9 @@ export interface JwtVerificationResult {
   email?: string;
 }
 
-export type SupabaseJwtVerifier = (token: string) => Promise<JwtVerificationResult>;
+export type SupabaseJwtVerifier = ((token: string) => Promise<JwtVerificationResult>) & {
+  invalidate?: (userId?: string) => void;
+};
 
 export function createSupabaseJwtVerifier(
   config: SupabaseServerAuthConfig,
@@ -164,13 +246,13 @@ export function createSupabaseJwtVerifier(
   }
 ): SupabaseJwtVerifier {
   const fetchImpl = options?.fetchImpl ?? fetch;
-  const ttlMs = options?.ttlMs ?? 60_000;
+  const ttlMs = options?.ttlMs ?? 20_000;
   const maxEntries = options?.maxEntries ?? 500;
   const timeoutMs = options?.timeoutMs ?? 5_000;
 
   const cache = new Map<string, { userId: string; email?: string; expiresAt: number }>();
 
-  return async (token: string): Promise<JwtVerificationResult> => {
+  const verify: SupabaseJwtVerifier = async (token: string): Promise<JwtVerificationResult> => {
     if (!config.configured || !token) {
       return { valid: false };
     }
@@ -218,6 +300,20 @@ export function createSupabaseJwtVerifier(
       clearTimeout(timer);
     }
   };
+
+  verify.invalidate = (userId?: string) => {
+    if (!userId) {
+      cache.clear();
+      return;
+    }
+    for (const [k, entry] of cache.entries()) {
+      if (entry.userId === userId) {
+        cache.delete(k);
+      }
+    }
+  };
+
+  return verify;
 }
 
 export interface ApprovalCheckResult {
@@ -227,15 +323,17 @@ export interface ApprovalCheckResult {
   householdId: string | null;
 }
 
-export type SupabaseApprovalChecker = (params: {
+export type SupabaseApprovalChecker = ((params: {
   token: string;
   userId: string;
   email?: string;
-}) => Promise<ApprovalCheckResult>;
+}) => Promise<ApprovalCheckResult>) & {
+  invalidate?: (userId?: string) => void;
+};
 
 /**
- * Kiểm tra trạng thái phê duyệt tài khoản trên bảng `public.profiles` (kèm cache TTL 20s).
- * Fail-closed: lỗi mạng hoặc profile chưa APPROVED sẽ trả về approved = false.
+ * Kiểm tra trạng thái phê duyệt tài khoản trên bảng `public.profiles` (kèm cache TTL 8s).
+ * Fail-closed & DB SSOT: không tự nâng quyền trong RAM, lỗi mạng hoặc profile chưa APPROVED sẽ trả về approved = false.
  */
 export function createSupabaseApprovalChecker(
   config: SupabaseServerAuthConfig,
@@ -247,18 +345,13 @@ export function createSupabaseApprovalChecker(
   }
 ): SupabaseApprovalChecker {
   const fetchImpl = options?.fetchImpl ?? fetch;
-  const ttlMs = options?.ttlMs ?? 20_000;
+  const ttlMs = options?.ttlMs ?? 8_000;
   const maxEntries = options?.maxEntries ?? 500;
   const timeoutMs = options?.timeoutMs ?? 5_000;
 
-  const cache = new Map<string, { result: ApprovalCheckResult; expiresAt: number }>();
+  const cache = new Map<string, { userId: string; result: ApprovalCheckResult; expiresAt: number }>();
 
-  return async ({ token, userId, email }): Promise<ApprovalCheckResult> => {
-    const normalizedEmail = (email || '').trim().toLowerCase();
-    const isAdminEnvMatch = Boolean(
-      config.adminEmail && normalizedEmail && normalizedEmail === config.adminEmail
-    );
-
+  const check: SupabaseApprovalChecker = async ({ token, userId }): Promise<ApprovalCheckResult> => {
     if (!config.configured || !token || !userId) {
       return {
         approved: false,
@@ -324,18 +417,15 @@ export function createSupabaseApprovalChecker(
           ? rawStatus
           : 'PENDING';
 
-      const canApplyEnvAdmin =
-        isAdminEnvMatch && normalizedStatus !== 'REJECTED' && normalizedStatus !== 'SUSPENDED';
-      const isAdmin = Boolean(row.is_system_admin) || canApplyEnvAdmin;
-      const effectiveStatus: ServerAccessStatus = canApplyEnvAdmin ? 'APPROVED' : normalizedStatus;
+      const isAdmin = Boolean(row.is_system_admin);
       const householdId =
         typeof row.household_id === 'string' && row.household_id.length > 0
           ? row.household_id
           : null;
 
       const result: ApprovalCheckResult = {
-        approved: effectiveStatus === 'APPROVED',
-        accessStatus: effectiveStatus,
+        approved: normalizedStatus === 'APPROVED',
+        accessStatus: normalizedStatus,
         isAdmin,
         householdId,
       };
@@ -344,7 +434,7 @@ export function createSupabaseApprovalChecker(
         const oldestKey = cache.keys().next().value;
         if (oldestKey) cache.delete(oldestKey);
       }
-      cache.set(cacheKey, { result, expiresAt: now + ttlMs });
+      cache.set(cacheKey, { userId, result, expiresAt: now + ttlMs });
       return result;
     } catch {
       return {
@@ -357,18 +447,41 @@ export function createSupabaseApprovalChecker(
       clearTimeout(timer);
     }
   };
+
+  check.invalidate = (userId?: string) => {
+    if (!userId) {
+      cache.clear();
+      return;
+    }
+    for (const [k, entry] of cache.entries()) {
+      if (entry.userId === userId) {
+        cache.delete(k);
+      }
+    }
+  };
+
+  return check;
+}
+
+export interface EvaluateAiRouteAccessOptions {
+  isProduction?: boolean;
+  sessionSecret?: string;
+  nowMs?: number;
+  maxSessionAgeMs?: number;
 }
 
 /**
  * Đánh giá quyền truy cập tuyến `/api/ai/*` và `/api/protected-assets/*`:
- * - Nếu server đã cấu hình Cloud Supabase: BẮT BUỘC có Supabase JWT hợp lệ + trạng thái APPROVED.
- * - Nếu chạy Offline / chưa cấu hình Supabase: BẮT BUỘC khớp Same-Origin + header `X-Requested-With`.
+ * - Nếu server đã cấu hình Cloud Supabase: BẮT BUỘC có Supabase JWT hợp lệ + trạng thái APPROVED trong DB.
+ * - Nếu chưa cấu hình Supabase ở Production: KHÓA CỨNG (403 FORBIDDEN).
+ * - Nếu chưa cấu hình Supabase ở Dev/Preview: BẮT BUỘC Same-Origin + HMAC-SHA256 HttpOnly cookie `hm_ai_session`.
  */
 export async function evaluateAiRouteAccess(
   headers: RequestHeadersLike,
   supabaseConfig: SupabaseServerAuthConfig,
   verifyJwt: SupabaseJwtVerifier,
-  checkApproval?: SupabaseApprovalChecker
+  checkApproval?: SupabaseApprovalChecker,
+  options?: EvaluateAiRouteAccessOptions
 ): Promise<AiAccessDecision> {
   if (supabaseConfig.configured) {
     const token = extractBearerToken(headers.authorization);
@@ -438,19 +551,50 @@ export async function evaluateAiRouteAccess(
     };
   }
 
+  const isProduction = options?.isProduction ?? process.env.NODE_ENV === 'production';
+  if (isProduction) {
+    return {
+      allowed: false,
+      mode: 'PRODUCTION_AUTH_REQUIRED',
+      status: 403,
+      code: 'FORBIDDEN',
+      message:
+        'Hệ thống đang ở môi trường Production nhưng chưa cấu hình xác thực Cloud Supabase; các tuyến AI và tài nguyên bảo mật bị khóa.',
+    };
+  }
+
   if (!isSameOriginRequest(headers)) {
     return {
       allowed: false,
-      mode: 'OFFLINE_SAME_ORIGIN',
+      mode: 'DEV_SESSION_COOKIE',
       status: 403,
       code: 'FORBIDDEN',
       message: 'Yêu cầu truy cập API không hợp lệ (chỉ chấp nhận từ ứng dụng HOME MONI).',
     };
   }
 
+  const secret = options?.sessionSecret || resolveAiSessionSecret();
+  const cookies = parseCookieHeader(headers.cookie);
+  const sessionToken = cookies[AI_SESSION_COOKIE_NAME];
+  const validCookie = verifyAiSessionToken(sessionToken, secret, {
+    nowMs: options?.nowMs,
+    maxAgeMs: options?.maxSessionAgeMs,
+  });
+
+  if (!validCookie) {
+    return {
+      allowed: false,
+      mode: 'DEV_SESSION_COOKIE',
+      status: 401,
+      code: 'UNAUTHORIZED',
+      message:
+        'Thiếu hoặc hết hạn phiên bảo mật AI cục bộ (Dev session cookie). Vui lòng tải lại trang để cấp phiên mới.',
+    };
+  }
+
   return {
     allowed: true,
-    mode: 'OFFLINE_SAME_ORIGIN',
+    mode: 'DEV_SESSION_COOKIE',
   };
 }
 

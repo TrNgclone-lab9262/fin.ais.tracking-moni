@@ -79,26 +79,27 @@ Mọi hoạt động phát triển, sửa đổi, tái cấu trúc hoặc sinh m
 │ • TopBar đa năng (Search, Add)   │ • Bento Net Worth Compact Card      │
 │ • Bảng giao dịch 8 cột nâng cao  │ • 3-Second Quick Numpad Sheet       │
 │ • 8 Khối Recharts Interactive    │ • Bottom Navigation Bar             │
+│ • ModuleChunkErrorBoundary       │ • Vite vendorChunks + Lazy Retry    │
 └──────────────────────────────────┴─────────────────────────────────────┘
                                    │
                                    ▼
 ┌────────────────────────────────────────────────────────────────────────┐
 │               TẦNG QUẢN TRỊ TRẠNG THÁI (STATE & DOMAIN ENGINE)         │
 ├────────────────────────────────────────────────────────────────────────┤
-│ • FinanceContext (React Context + Hooks)                               │
-│ • Event Sourcing Calculator (recalculateAccountBalances)               │
-│ • Bộ lọc 4 chiều: Tháng, Danh mục, Loại GD, Tài khoản, Hội viên       │
-│ • Adaptive Daily Spending Limit & 6 Jars Budget Engine                 │
+│ • FinanceContext Facade (useFinance) điều phối 7 Domain Hooks chuyên sâu│
+│   (CloudSync, Security/Shell, Ledger, SkyOne, Gold, Interior, Alerts)  │
+│ • Pure Domain Helpers & Event Sourcing (recalculateAccountBalances)    │
+│ • Adaptive Daily Limit, 6 Jars Budget & Cross-App NetWorth Selectors   │
 └──────────────────────────────────┬─────────────────────────────────────┘
                                    │
                                    ▼
 ┌────────────────────────────────────────────────────────────────────────┐
-│                     TẦNG LƯU TRỮ & DỮ LIỆU (PERSISTENCE)               │
+│          TẦNG BACKEND API & LƯU TRỮ DỮ LIỆU (EXPRESS + PERSISTENCE)    │
 ├──────────────────────────────────┬─────────────────────────────────────┤
-│      LOCAL STORAGE V3 CACHE      │        SUPABASE CLOUD READY         │
-│ • Đọc ghi 0ms, hoạt động offline │ • PostgreSQL Tables                 │
-│ • Zod Schema Runtime Validation  │ • Realtime WebSocket Sync           │
-│ • Backup/Restore JSON File       │ • Row Level Security (RLS)          │
+│   MODULAR EXPRESS SERVER (`server/`)│     HYBRID CLOUD & LOCAL CACHE   │
+│ • `securityMiddleware` (CSP, Guard) │ • LocalStorage V4 + Outbox DLQ   │
+│ • `aiRouter` (Vision + Advisory)    │ • Supabase PostgreSQL + Realtime │
+│ • `goldRouter` & `adminAssetsRouter`│ • Zod Schema & Strict TS Gate    │
 └──────────────────────────────────┴─────────────────────────────────────┘
 ```
 
@@ -200,6 +201,8 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `lib/useFullscreenStage.ts` | Hook quản lý sân khấu toàn màn hình cho Viewport 3D/2D | **STABLE** |
 | `lib/viewport.ts` | Tiện ích phát hiện kích thước viewport & breakpoint | **STABLE** |
 | `lib/viewport.test.ts` | Unit test cho `viewport.ts` | **STABLE** |
+| `lib/rowClipboard.ts` | Tiện ích sao chép giá trị ô/dòng giao dịch sang clipboard tuân thủ Privacy Mode | **STABLE** |
+| `lib/tableCsv.ts` | Bộ xuất CSV an toàn cho các bảng dữ liệu (Transactions, BOQ, SKYONE, Gold) | **STABLE** |
 | `lib/three/interiorMaterials.ts` | Bộ sinh chất liệu PBR procedural `CanvasTexture` tối ưu WebGL | **STABLE** |
 | `lib/three/interiorFurnitureFactory.ts` | Factory dựng mô hình nội thất 3D parametric đa chi tiết | **STABLE** |
 | `lib/three/interiorSceneController.ts` | Bộ điều khiển Three.js lõi: kiến trúc 8 phân khu, ánh nắng 4 mốc giờ, Orbit/Walkthrough, Auto-Cutaway & PNG | **STABLE** |
@@ -209,19 +212,35 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | :--- | :--- | :--- |
 | `context/ActiveTaskContext.tsx` | Hàng đợi tác vụ đang chạy trực tiếp (Cloud Sync, AI Scan, PDF, Giá Vàng, Khôi phục) phục vụ Compact Pill | **STABLE** |
 | `context/financeContextTypes.ts` | Hợp đồng TypeScript & hàm tạo ID thực thể dùng chung giữa `FinanceContext` và các domain hook | **STABLE** |
+| `context/financeDomainHelpers.ts` | Hàm thuần túy tính tổng hợp tài chính, ngân sách, bộ lọc giao dịch, chu kỳ thông báo & trạng thái Auth Gate | **STABLE** |
+| `context/financeDomainHelpers.test.ts` | Unit test cho toàn bộ hàm thuần túy trong `financeDomainHelpers.ts` | **STABLE** |
+| `context/useCloudSyncDomain.ts` | Domain hook quản trị Supabase Auth, RBAC, Household, Outbox DLQ, Realtime patch & LocalStorage persistence | **STABLE** |
+| `context/useSecurityAndShellDomain.ts` | Domain hook quản trị điều hướng URL/Sub-App, Light/Dark theme, Privacy Mode, PIN/WebAuthn & Auto-lock | **STABLE** |
+| `context/useFinanceLedgerDomain.ts` | Domain hook quản trị CRUD Sổ cái Tài chính, quy tắc định kỳ Auto-Post, Sao lưu/Gộp dữ liệu & Reset | **STABLE** |
+| `context/useFinanceAnalyticsAndAlerts.ts` | Domain hook tổng hợp KPI tài chính, thống kê thẻ BIDV, cảnh báo hệ sinh thái 4 phân hệ & Toast | **STABLE** |
 | `context/useSkyOneDomain.ts` | Domain hook quản trị nghiệp vụ khoản vay BĐS SKYONE tách từ `FinanceContext` | **STABLE** |
 | `context/useGoldDomain.ts` | Domain hook quản trị Kho Tích Sản Vàng (lô vàng, giao dịch bán, kiểm kê, DCA) tách từ `FinanceContext` | **STABLE** |
 | `context/useInteriorDomain.ts` | Domain hook quản trị 3D Interior Studio (đồ nội thất, BOQ, thanh toán đợt, Snag List) tách từ `FinanceContext` | **STABLE** |
-| `context/FinanceContext.tsx` | Quản lý state toàn cục, Event Sourcing calculations, CRUD giao dịch, bộ lọc 4 chiều, đồng bộ cloud tuần tự & chế độ cục bộ | **STABLE** |
+| `context/FinanceContext.tsx` | Facade điều phối 7 Domain Hooks giữ nguyên hợp đồng `useFinance()` tương thích ngược | **STABLE** |
 | `context/PWAUpdateContext.tsx` | Quản lý vòng đời cập nhật PWA (kiểm tra SW + `/api/app-version` no-store, `SKIP_WAITING` 1 chạm, reload an toàn) | **STABLE** |
-| `app/page.tsx` | View Router điều phối layout Desktop/Mobile thích ứng, mount độc quyền shell hiển thị | **STABLE** |
+| `app/page.tsx` | View Router điều phối layout Desktop/Mobile thích ứng, bọc toàn bộ lazy views/modals trong `ModuleChunkErrorBoundary` | **STABLE** |
 | `app/globals.css` | Import Tailwind CSS và khai báo các tiện ích toàn cục | **STABLE** |
 | `src/App.tsx` | Cầu nối tương thích khởi chạy ứng dụng từ `HomePage` | **STABLE** |
 | `src/main.tsx` | Điểm vào khởi tạo ReactDOM Client `createRoot` & đăng ký PWA Service Worker | **STABLE** |
 | `src/hooks/usePWAInstall.ts` | Hook quản trị trạng thái cài đặt PWA đa nền tảng (Android/Chromium & iOS Safari) | **STABLE** |
 | `src/hooks/useHaptic.ts` | Hook phản hồi xúc giác trong React UI | **STABLE** |
 | `src/hooks/useResponsive.ts` | Hook theo dõi breakpoint Desktop/Mobile thích ứng | **STABLE** |
-| `server.ts` | Express Server cổng 3000 phục vụ Vite SSR/Dev, `/api/ai/*`, `/api/admin/*`, `/api/protected-assets/*` & `/api/health` | **STABLE** |
+| `src/hooks/useDialogA11y.ts` | Hook quản lý trợ năng hộp thoại (`Esc`, focus trap, khóa cuộn nền) dùng chung cho modal/drawer | **STABLE** |
+| `server.ts` | Entrypoint khởi chạy Express Server cổng 3000 & graceful shutdown gọi `createServerApp` | **STABLE** |
+| `server/app.ts` | Factory khởi tạo Express app tách rời để tái sử dụng cho runtime Dev/Prod và HTTP integration test | **STABLE** |
+| `server/securityMiddleware.ts` | Middleware CSP/Security headers, Rate Limiting, HMAC Dev AI cookie & Global Error Handler | **STABLE** |
+| `server/geminiService.ts` | Tầng dịch vụ Gemini API (`@google/genai`), `User-Agent`, timeout `AbortController` & JSON parser an toàn | **STABLE** |
+| `server/goldRouter.ts` | Router `GET /api/gold/reference-prices` kèm hàm thuần túy `buildGoldReferencePayload` | **STABLE** |
+| `server/adminAssetsRouter.ts` | Router `/api/health`, `/api/app-version`, `/api/ai/session`, `/api/protected-assets/*` & `/api/admin/claim-status` | **STABLE** |
+| `server/aiVisionRouter.ts` | Router AI Vision OCR (`/scan-receipt`, `/scan-gold-invoice`, `/scan-loan-statement`, `/scan-boq-quote`) | **STABLE** |
+| `server/aiAdvisoryRouter.ts` | Router AI Advisory (`/parse-transaction`, `/monthly-digest`, `/financial-insights`, `/spending-forecast`, `/skyone-strategy`) | **STABLE** |
+| `server/aiRouter.ts` | Router tổng hợp `/api/ai/*` gắn rate limiter & `aiAccessGuardMiddleware` | **STABLE** |
+| `server/serverApp.test.ts` | Integration test kiểm định Express endpoints, cổng bảo mật Dev/Prod, Zod validation & giá vàng tham chiếu | **STABLE** |
 
 ### 4.3. Shared, Auth, Shell & Common Components (`components/`)
 | Tệp mã nguồn | Trách nhiệm chính | Trạng thái |
@@ -239,6 +258,7 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/auth/PendingApprovalView.tsx` | Màn hình chờ Quản trị viên phê duyệt / từ chối / tạm khóa tài khoản trước khi vào Tổ ấm | **STABLE** |
 | `components/auth/CloudAuthForm.tsx` | Form đăng nhập/đăng ký Cloud Supabase tái sử dụng | **STABLE** |
 | `components/auth/CloudAuthModal.tsx` | Modal xác thực/quản lý tài khoản Cloud | **STABLE** |
+| `components/auth/AuthGateShell.tsx` | Khung vỏ dùng chung cho các màn hình cổng bảo mật & phê duyệt Cloud | **STABLE** |
 | `components/auth/QuickAuthGate.tsx` | Lớp khóa nhanh bảo vệ chuyển đổi tab nhạy cảm | **STABLE** |
 | `components/categories/CategoryIconBadge.tsx` | Huy hiệu icon danh mục thu/chi | **STABLE** |
 | `components/categories/CategoryManagerSection.tsx` | Khu vực quản trị danh mục thu/chi tùy chỉnh | **STABLE** |
@@ -247,18 +267,34 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/common/BottomNavBar.tsx` | Thanh điều hướng đáy cho Mobile với nút (+) nổi bật chính giữa | **STABLE** |
 | `components/common/MobileDrawer.tsx` | Menu ngăn kéo vuốt từ cạnh trái cho Mobile chứa các tab phụ (Vay nợ, Hướng dẫn, Cài đặt) | **STABLE** |
 | `components/common/CategoryIcon.tsx` | Icon biểu trưng màu sắc tương ứng theo từng mã danh mục | **STABLE** |
+| `components/common/MemberBadge.tsx` | Huy hiệu định danh thành viên gia đình (Thành viên 1 / Thành viên 2 / Chung) dùng thống nhất | **STABLE** |
+| `components/common/ModalFooter.tsx` | Chân hộp thoại chuẩn hóa chứa nút hành động chính/phụ cho hệ modal | **STABLE** |
+| `components/common/ModuleChunkErrorBoundary.tsx` | ErrorBoundary dùng chung bọc toàn bộ phân hệ và modal lazy-loaded hỗ trợ tải lại & đóng an toàn | **STABLE** |
+| `components/common/MotionPrimitives.tsx` | Tập hợp primitive chuyển động chuẩn hóa từ `motion/react` tôn trọng `useReducedMotion` | **STABLE** |
 | `components/common/ConfirmDialog.tsx` | Modal xác nhận hành động nguy hiểm (Xóa giao dịch, Khôi phục cài đặt gốc) | **STABLE** |
 | `components/common/ExportImportModal.tsx`| Hộp thoại xuất file sao lưu JSON hoặc nhập file khôi phục dữ liệu | **STABLE** |
 | `components/common/FullscreenToggle.tsx` | Nút chuyển đổi chế độ toàn màn hình trên TopBar | **STABLE** |
 | `components/common/inputs/DatePicker.tsx` | Thành phần chọn ngày chuẩn hóa giao diện Calm Slate | **STABLE** |
+| `components/common/inputs/NumberInput.tsx` | Thành phần nhập số tiền/số lượng chuẩn hóa `tabular-nums` | **STABLE** |
 | `components/common/inputs/SelectInput.tsx` | Thành phần select dropdown chuẩn hóa | **STABLE** |
 | `components/common/inputs/TextInput.tsx` | Thành phần text input chuẩn hóa | **STABLE** |
+| `components/common/inputs/TextareaInput.tsx` | Thành phần nhập văn bản nhiều dòng chuẩn hóa | **STABLE** |
 | `components/common/inputs/index.ts` | Barrel export cho bộ input chuẩn hóa | **STABLE** |
 | `components/common/table/tableDensity.ts` | Cấu hình mật độ hiển thị bảng (40px/48px/56px) & hook `useTableDensity` phân vùng localStorage | **STABLE** |
+| `components/common/table/tableKeyboard.ts` | Điều hướng bàn phím trong bảng dữ liệu (`ArrowUp/Down`, `Enter`, `Esc`) | **STABLE** |
+| `components/common/table/tablePagination.ts` | Helper phân trang thuần túy tính trang, offset và dải hiển thị | **STABLE** |
 | `components/common/table/DensitySwitcher.tsx` | Bộ chuyển đổi mật độ hiển thị bảng (Gọn/Tiêu chuẩn/Thoáng) | **STABLE** |
 | `components/common/table/HighlightText.tsx` | Component tô sáng từ khóa tìm kiếm hỗ trợ tiếng Việt có/không dấu | **STABLE** |
 | `components/common/table/SortableHeaderCell.tsx` | Tiêu đề cột bảng có sắp xếp, `aria-sort`, khớp căn lề & nhãn đơn vị | **STABLE** |
 | `components/common/table/ColumnVisibilityMenu.tsx` | Popover ẩn/hiện cột dữ liệu kèm nút khôi phục mặc định | **STABLE** |
+| `components/common/table/ActiveFilterChips.tsx` | Thanh hiển thị bộ lọc đang kích hoạt cho bảng dữ liệu kèm nút xóa nhanh | **STABLE** |
+| `components/common/table/QuickStatusTabs.tsx` | Thanh chuyển nhanh nhóm trạng thái dùng chung trong các bảng | **STABLE** |
+| `components/common/table/RowActionMenu.tsx` | Menu thao tác từng dòng trên bảng dữ liệu | **STABLE** |
+| `components/common/table/TableDisplayOptionsPopover.tsx` | Popover tổng hợp tùy chọn hiển thị bảng (mật độ, cột hiển thị, đặt lại) | **STABLE** |
+| `components/common/table/TableEmptyState.tsx` | Trạng thái trống chuẩn hóa kèm nút xóa lọc hoặc thêm bản ghi đầu tiên | **STABLE** |
+| `components/common/table/TablePagination.tsx` | Thanh phân trang dùng chung hỗ trợ đổi kích thước trang | **STABLE** |
+| `components/common/table/TableShortcutsHelp.tsx` | Popover/bảng hướng dẫn phím tắt thao tác bảng | **STABLE** |
+| `components/common/table/ToolbarIconButton.tsx` | Nút biểu tượng chuẩn hóa trên thanh công cụ bảng | **STABLE** |
 | `components/common/table/TableStickyFooter.tsx` | Chân bảng dính (`sticky bottom-0`) cho hàng tổng hợp tài chính | **STABLE** |
 | `components/common/table/InlineEditableCell.tsx` | Ô nhập liệu tại chỗ kèm nháp, `Enter/Tab/Esc`, nút xác nhận `✓ / ✕` và trạng thái flash sau khi lưu | **STABLE** |
 | `components/common/table/useSavedCellFlash.ts` | Hook quản lý hiệu ứng flash xanh + icon `✓` tạm thời theo khóa ô/dòng sau khi lưu | **STABLE** |
@@ -535,6 +571,11 @@ Khi có bất kỳ thay đổi nào liên quan đến cấu trúc file, mô hìn
 4. **Bước 4:** Ghi nhận phiên bản và nội dung thay đổi vào Changelog bên dưới.
 
 ### Lịch Sử Phiên Bản (Living Changelog)
+* **Phase 2 — Modular Architecture, Strict TypeScript & Bundle Hardening (2026-12-16):**
+  * **Backend Modularization (`server.ts`, `server/*.ts`, `server/serverApp.test.ts`):** Phân tách `server.ts` (~2.257 dòng) thành entrypoint gọn nhẹ kết hợp `server/app.ts` factory và 7 module chuyên biệt (`geminiService.ts`, `securityMiddleware.ts`, `goldRouter.ts`, `adminAssetsRouter.ts`, `aiVisionRouter.ts`, `aiAdvisoryRouter.ts`, `aiRouter.ts`) kèm HTTP integration tests kiểm định cổng bảo mật Dev/Prod, Zod validation và `/api/gold/reference-prices`.
+  * **State & Context Decomposition (`context/FinanceContext.tsx`, `context/financeDomainHelpers.ts`, `context/use*.ts`):** Phân rã `FinanceContext` (>5.200 dòng) thành các domain hooks tách biệt (`useCloudSyncDomain.ts`, `useSecurityAndShellDomain.ts`, `useFinanceLedgerDomain.ts`, `useFinanceAnalyticsAndAlerts.ts`) và tầng hàm thuần túy (`financeDomainHelpers.ts` + `financeDomainHelpers.test.ts`), giữ nguyên `useFinance()` façade tương thích ngược 100%.
+  * **Strict TypeScript, Error Boundaries & Chunk Splitting (`tsconfig.json`, `components/common/ModuleChunkErrorBoundary.tsx`, `app/page.tsx`, `vite.config.ts`):** Bật `"strict": true`, xóa bỏ ngoại lệ `any` cuối cùng ở `lazyWithRetry`, bọc toàn bộ phân hệ & modal lazy-loaded trong `ModuleChunkErrorBoundary`, cấu hình Vite `manualChunks` (`vendor-three`, `vendor-charts`, `vendor-pdf`, `vendor-supabase`, `vendor-motion`, `vendor-icons`).
+  * **SSOT & CI Gate Discipline (`PROJECT_STATE.md`, `scripts/verify-project-state.ts`, `package.json`, `.github/workflows/ci.yml`):** Bổ sung đầy đủ 19 tệp tồn đọng + toàn bộ module mới Phase 2 vào ma trận SSOT, giám sát thêm thư mục `server/`, chuẩn hóa lệnh `npm test` và mở rộng CI chạy kiểm thử server/context.
 * **v1.9.2-security-sync-hardening (2026-12-09):**
   * **P0 — Siết chặt Bảo mật & Fail-Closed Production (`supabase/schema.sql`, `server.ts`, `lib/serverSecurity.ts`):** Loại bỏ lỗ hổng leo thang quyền `OR v_is_owner` trong `claim_initial_admin_if_eligible()` bằng `pg_advisory_xact_lock`, siết `SET search_path = public, pg_temp` + `REVOKE ALL FROM PUBLIC` cho toàn bộ RPC nhạy cảm, bổ sung bảng `admin_audit_logs` + `FORCE ROW LEVEL SECURITY` và cơ chế fail-closed tuyệt đối trên server khi thiếu cấu hình Supabase/Admin env ở non-dev (`bootstrap-family-seed` đã gỡ bỏ hoàn toàn khỏi server và client).
   * **P0 — Zero-Exposure Hygiene & Local-Only Mode (`FinanceContext.tsx`, `LocalOnlyNoticeBanner.tsx`, `app/page.tsx`):** Xóa sạch toàn bộ dữ liệu gia đình mặc định (khởi tạo trống) và gỡ bỏ tài liệu/hình ảnh riêng tư khỏi repo; khi chưa kết nối Supabase, ứng dụng vào thẳng `LOCAL_ONLY_MODE` kèm banner cảnh báo nhắc sao lưu JSON và hướng dẫn cấu hình Cloud.

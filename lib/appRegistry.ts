@@ -116,6 +116,31 @@ export function getEcosystemAppByShortcutDigit(digit: string): EcosystemAppId | 
   return found ? found.id : null;
 }
 
+/**
+ * Chuẩn hóa chỉ số carousel ảo (âm hoặc lớn hơn tổng số thẻ) về [0, total - 1].
+ */
+export function wrapCarouselIndex(index: number, total: number): number {
+  if (total <= 0) return 0;
+  return ((index % total) + total) % total;
+}
+
+/**
+ * Tính bước nhảy ngắn nhất (có dấu) để xoay vòng từ currentIndex tới targetIndex.
+ */
+export function computeShortestCarouselDelta(
+  currentIndex: number,
+  targetIndex: number,
+  total: number
+): number {
+  if (total <= 1) return 0;
+  const from = wrapCarouselIndex(currentIndex, total);
+  const to = wrapCarouselIndex(targetIndex, total);
+  let delta = to - from;
+  if (delta > total / 2) delta -= total;
+  if (delta < -total / 2) delta += total;
+  return delta;
+}
+
 export function getUrgentSkyOneAlert(
   contract: MortgageContract,
   referenceDate?: string

@@ -24,12 +24,13 @@ export function getScopedOutboxStorageKey(): string | null {
   return getScopedStorageKey(OUTBOX_STORAGE_KEY);
 }
 
-export type OutboxEntryStatus = "PENDING" | "FAILED";
+export type OutboxEntryStatus = "PENDING" | "FAILED" | "PAUSED_SCHEMA_MISMATCH";
 
 export interface OutboxCapacityInfo {
   total: number;
   pending: number;
   failed: number;
+  pausedSchemaMismatch: number;
   maxEntries: number;
   overflowed: boolean;
   overflowCount: number;
@@ -51,8 +52,10 @@ export function getOutboxCapacityInfo(
 ): OutboxCapacityInfo {
   let pending = 0;
   let failed = 0;
+  let pausedSchemaMismatch = 0;
   for (const item of entries) {
     if (item.status === "FAILED") failed += 1;
+    else if (item.status === "PAUSED_SCHEMA_MISMATCH") pausedSchemaMismatch += 1;
     else pending += 1;
   }
   const overflowCount = Math.max(0, entries.length - maxEntries);
@@ -61,6 +64,7 @@ export function getOutboxCapacityInfo(
     total: entries.length,
     pending,
     failed,
+    pausedSchemaMismatch,
     maxEntries,
     overflowed,
     overflowCount,
@@ -116,6 +120,7 @@ export interface OutboxFlushReport {
   succeeded: number;
   retried: number;
   deadLettered: number;
+  pausedSchemaMismatch?: number;
   remainingEntries: OutboxEntry[];
   lastError: string | null;
 }
@@ -130,7 +135,12 @@ function normalizeOutboxEntry(raw: unknown): OutboxEntry | null {
   if (typeof obj.key !== "string" || !obj.key || !obj.mutation || typeof obj.mutation !== "object") {
     return null;
   }
-  const status: OutboxEntryStatus = obj.status === "FAILED" ? "FAILED" : "PENDING";
+  const status: OutboxEntryStatus =
+    obj.status === "FAILED"
+      ? "FAILED"
+      : obj.status === "PAUSED_SCHEMA_MISMATCH"
+        ? "PAUSED_SCHEMA_MISMATCH"
+        : "PENDING";
   const retryCount =
     typeof obj.retryCount === "number" && Number.isFinite(obj.retryCount) && obj.retryCount >= 0
       ? Math.floor(obj.retryCount)
@@ -282,6 +292,8 @@ export function describeOutboxMutation(mutation: CloudMutation): string {
 export interface CoalesceOutboxOptions {
   maxEntries?: number;
   onOverflow?: (info: OutboxCapacityInfo) => void;
+  initialStatus?: OutboxEntryStatus;
+  lastError?: string;
 }
 
 type OutboxCollectionFamily =
@@ -466,9 +478,10 @@ export function coalesceOutboxEntries(
       key,
       queuedAt: nowIso,
       mutation,
-      status: "PENDING",
+      status: options?.initialStatus ?? "PENDING",
       retryCount: 0,
       schemaVersion: CURRENT_OUTBOX_SCHEMA_VERSION,
+      ...(options?.lastError ? { lastError: options.lastError, lastAttemptAt: nowIso } : {}),
     },
   ];
 
@@ -538,7 +551,11 @@ export function recordOutboxFailure(
 export async function flushOutboxEntriesPure(
   entries: OutboxEntry[],
   executor: (mutation: CloudMutation) => Promise<void>,
-  options?: { maxRetries?: number; nowIso?: string }
+  options?: {
+    maxRetries?: number;
+    nowIso?: string;
+    classifyError?: (err: unknown) => "SCHEMA_MISMATCH" | "RETRYABLE";
+  }
 ): Promise<OutboxFlushReport> {
   const maxRetries = options?.maxRetries ?? MAX_OUTBOX_RETRIES;
   const nowIso = options?.nowIso ?? new Date().toISOString();
@@ -546,11 +563,12 @@ export async function flushOutboxEntriesPure(
   let succeeded = 0;
   let retried = 0;
   let deadLettered = 0;
+  let pausedSchemaMismatch = 0;
   let lastError: string | null = null;
   const remainingEntries: OutboxEntry[] = [];
 
   for (const entry of entries) {
-    if (entry.status === "FAILED") {
+    if (entry.status === "FAILED" || entry.status === "PAUSED_SCHEMA_MISMATCH") {
       remainingEntries.push(entry);
       continue;
     }
@@ -577,6 +595,18 @@ export async function flushOutboxEntriesPure(
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Lỗi đồng bộ không xác định";
       lastError = msg;
+
+      if (options?.classifyError?.(err) === "SCHEMA_MISMATCH") {
+        pausedSchemaMismatch += 1;
+        remainingEntries.push({
+          ...entry,
+          status: "PAUSED_SCHEMA_MISMATCH",
+          lastError: `Lược đồ DB Cloud chưa tương thích (${msg}). Dữ liệu được giữ nguyên trong Outbox — hãy chạy migration SQL rồi bấm Thử lại.`,
+          lastAttemptAt: nowIso,
+        });
+        continue;
+      }
+
       const updated = recordOutboxFailure(entry, msg, maxRetries, nowIso);
       if (updated.status === "FAILED") {
         deadLettered += 1;
@@ -591,6 +621,7 @@ export async function flushOutboxEntriesPure(
     succeeded,
     retried,
     deadLettered,
+    pausedSchemaMismatch,
     remainingEntries,
     lastError,
   };
@@ -606,7 +637,15 @@ export function resetOutboxEntryForRetry(entries: OutboxEntry[], key: string): O
 
 export function resetAllFailedOutboxEntries(entries: OutboxEntry[]): OutboxEntry[] {
   return entries.map((item) =>
-    item.status === "FAILED"
+    item.status === "FAILED" || item.status === "PAUSED_SCHEMA_MISMATCH"
+      ? { ...item, status: "PENDING", retryCount: 0, lastError: undefined }
+      : item
+  );
+}
+
+export function resetAllSchemaPausedOutboxEntries(entries: OutboxEntry[]): OutboxEntry[] {
+  return entries.map((item) =>
+    item.status === "PAUSED_SCHEMA_MISMATCH"
       ? { ...item, status: "PENDING", retryCount: 0, lastError: undefined }
       : item
   );
@@ -649,9 +688,12 @@ export function saveOutboxQueue(entries: OutboxEntry[]): void {
   }
 }
 
-export function enqueueOutboxMutation(mutation: CloudMutation): OutboxEntry[] {
+export function enqueueOutboxMutation(
+  mutation: CloudMutation,
+  options?: CoalesceOutboxOptions
+): OutboxEntry[] {
   const current = loadOutboxQueue();
-  const next = coalesceOutboxEntries(current, mutation);
+  const next = coalesceOutboxEntries(current, mutation, undefined, options);
   saveOutboxQueue(next);
   return next;
 }

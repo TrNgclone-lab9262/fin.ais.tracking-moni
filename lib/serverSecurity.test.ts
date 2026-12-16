@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  AI_SESSION_COOKIE_NAME,
+  createAiSessionToken,
   createSupabaseApprovalChecker,
   createSupabaseJwtVerifier,
   evaluateAiRouteAccess,
@@ -10,6 +12,7 @@ import {
   isValidProtectedAssetFilename,
   resolveProtectedAssetPath,
   resolveSupabaseServerConfig,
+  verifyAiSessionToken,
 } from './serverSecurity';
 
 test('extractTrustedClientIp trusts Express req.ip and normalizes IPv4-mapped IPv6', () => {
@@ -133,33 +136,100 @@ test('evaluateAiRouteAccess enforces Supabase JWT when Cloud is configured and c
   assert.equal(fetchCount, countBeforeCacheHit);
 });
 
-test('evaluateAiRouteAccess falls back to Same-Origin + X-Requested-With when offline/unconfigured', async () => {
+test('evaluateAiRouteAccess blocks Production without Supabase and requires Same-Origin + HMAC cookie in Dev', async () => {
   const offlineCfg = { configured: false, url: '', anonKey: '' };
   const dummyVerifier = async () => ({ valid: false });
+  const secret = 'test-dev-ai-session-secret-0123456789abcdef';
+  const nowMs = 1_750_000_000_000;
+  const validToken = createAiSessionToken(secret, { nowMs });
 
-  const blocked = await evaluateAiRouteAccess(
-    { host: 'localhost:3000', origin: 'https://attacker.test' },
+  // 1. Production + unconfigured Supabase -> HARD LOCK 403 even with Same-Origin + valid cookie
+  const prodBlocked = await evaluateAiRouteAccess(
+    {
+      host: 'homemoni.example.com',
+      origin: 'https://homemoni.example.com',
+      'x-requested-with': 'HomeMoni-Client',
+      cookie: `${AI_SESSION_COOKIE_NAME}=${validToken}`,
+    },
     offlineCfg,
-    dummyVerifier
+    dummyVerifier,
+    undefined,
+    { isProduction: true, sessionSecret: secret, nowMs }
   );
-  assert.equal(blocked.allowed, false);
-  assert.equal(blocked.status, 403);
-  assert.equal(blocked.code, 'FORBIDDEN');
+  assert.equal(prodBlocked.allowed, false);
+  assert.equal(prodBlocked.status, 403);
+  assert.equal(prodBlocked.code, 'FORBIDDEN');
+  assert.equal(prodBlocked.mode, 'PRODUCTION_AUTH_REQUIRED');
 
-  const allowed = await evaluateAiRouteAccess(
+  // 2. Dev + Cross-Origin -> 403 FORBIDDEN
+  const blockedCrossOrigin = await evaluateAiRouteAccess(
+    {
+      host: 'localhost:3000',
+      origin: 'https://attacker.test',
+      'x-requested-with': 'HomeMoni-Client',
+      cookie: `${AI_SESSION_COOKIE_NAME}=${validToken}`,
+    },
+    offlineCfg,
+    dummyVerifier,
+    undefined,
+    { isProduction: false, sessionSecret: secret, nowMs }
+  );
+  assert.equal(blockedCrossOrigin.allowed, false);
+  assert.equal(blockedCrossOrigin.status, 403);
+  assert.equal(blockedCrossOrigin.code, 'FORBIDDEN');
+
+  // 3. Dev + Same-Origin without cookie -> 401 UNAUTHORIZED
+  const missingCookie = await evaluateAiRouteAccess(
     {
       host: 'localhost:3000',
       origin: 'http://localhost:3000',
       'x-requested-with': 'HomeMoni-Client',
     },
     offlineCfg,
-    dummyVerifier
+    dummyVerifier,
+    undefined,
+    { isProduction: false, sessionSecret: secret, nowMs }
+  );
+  assert.equal(missingCookie.allowed, false);
+  assert.equal(missingCookie.status, 401);
+  assert.equal(missingCookie.code, 'UNAUTHORIZED');
+  assert.equal(missingCookie.mode, 'DEV_SESSION_COOKIE');
+
+  // 4. Dev + tampered or expired cookie -> 401 UNAUTHORIZED
+  const tamperedCookie = await evaluateAiRouteAccess(
+    {
+      host: 'localhost:3000',
+      origin: 'http://localhost:3000',
+      'x-requested-with': 'HomeMoni-Client',
+      cookie: `${AI_SESSION_COOKIE_NAME}=${validToken}tampered`,
+    },
+    offlineCfg,
+    dummyVerifier,
+    undefined,
+    { isProduction: false, sessionSecret: secret, nowMs }
+  );
+  assert.equal(tamperedCookie.allowed, false);
+  assert.equal(tamperedCookie.status, 401);
+  assert.equal(verifyAiSessionToken(validToken, secret, { nowMs: nowMs + 1000 * 60 * 60 * 24, maxAgeMs: 60_000 }), false);
+
+  // 5. Dev + Same-Origin + valid HMAC cookie -> ALLOWED
+  const allowed = await evaluateAiRouteAccess(
+    {
+      host: 'localhost:3000',
+      origin: 'http://localhost:3000',
+      'x-requested-with': 'HomeMoni-Client',
+      cookie: `${AI_SESSION_COOKIE_NAME}=${validToken}`,
+    },
+    offlineCfg,
+    dummyVerifier,
+    undefined,
+    { isProduction: false, sessionSecret: secret, nowMs }
   );
   assert.equal(allowed.allowed, true);
-  assert.equal(allowed.mode, 'OFFLINE_SAME_ORIGIN');
+  assert.equal(allowed.mode, 'DEV_SESSION_COOKIE');
 });
 
-test('createSupabaseApprovalChecker + evaluateAiRouteAccess fail closed for PENDING/REJECTED/SUSPENDED and allow APPROVED/admin', async () => {
+test('createSupabaseApprovalChecker + evaluateAiRouteAccess require DB APPROVED status with no RAM admin override and support cache invalidation', async () => {
   const cfg = {
     configured: true,
     url: 'https://demoabc123456.supabase.co',
@@ -186,17 +256,28 @@ test('createSupabaseApprovalChecker + evaluateAiRouteAccess fail closed for PEND
     return { valid: false };
   };
 
-  const statusByUser: Record<string, { access_status: string; is_system_admin: boolean; household_id: string | null }> = {
+  const statusByUser: Record<
+    string,
+    { access_status: string; is_system_admin: boolean; household_id: string | null }
+  > = {
     'uid-pending-1234': { access_status: 'PENDING', is_system_admin: false, household_id: null },
     'uid-rejected-1234': { access_status: 'REJECTED', is_system_admin: false, household_id: null },
-    'uid-suspended-1234': { access_status: 'SUSPENDED', is_system_admin: false, household_id: 'hh_1' },
-    'uid-approved-1234': { access_status: 'APPROVED', is_system_admin: false, household_id: 'hh_1' },
+    'uid-suspended-1234': {
+      access_status: 'SUSPENDED',
+      is_system_admin: false,
+      household_id: 'hh_1',
+    },
+    'uid-approved-1234': {
+      access_status: 'APPROVED',
+      is_system_admin: false,
+      household_id: 'hh_1',
+    },
     'uid-admin-1234': { access_status: 'PENDING', is_system_admin: false, household_id: null },
   };
 
   let failAdminDb = false;
   const approvalChecker = createSupabaseApprovalChecker(cfg, {
-    ttlMs: 0,
+    ttlMs: 8_000,
     fetchImpl: (async (url) => {
       const urlStr = String(url);
       if (failAdminDb && urlStr.includes('uid-admin-1234')) {
@@ -252,19 +333,38 @@ test('createSupabaseApprovalChecker + evaluateAiRouteAccess fail closed for PEND
   assert.equal(approvedRes.allowed, true);
   assert.equal(approvedRes.householdId, 'hh_1');
 
-  // APP_ADMIN_EMAIL override succeeds when DB returns a non-blocked profile row
-  const adminRes = await evaluateAiRouteAccess(
+  // Strict DB SSOT: even matching APP_ADMIN_EMAIL is denied when DB says PENDING (no RAM override)
+  const pendingAdminRes = await evaluateAiRouteAccess(
     { authorization: 'Bearer aaa.bbb.admin' },
     cfg,
     verifier,
     approvalChecker
   );
-  assert.equal(adminRes.allowed, true);
-  assert.equal(adminRes.isAdmin, true);
-  assert.equal(adminRes.accessStatus, 'APPROVED');
+  assert.equal(pendingAdminRes.allowed, false);
+  assert.equal(pendingAdminRes.isAdmin, false);
+  assert.equal(pendingAdminRes.accessStatus, 'PENDING');
+  assert.equal(pendingAdminRes.status, 403);
 
-  // Fail-Closed: even APP_ADMIN_EMAIL is denied when DB profile verification errors out
+  // Once backend claim updates DB + invalidates cache, DB APPROVED/is_system_admin grants access
+  statusByUser['uid-admin-1234'] = {
+    access_status: 'APPROVED',
+    is_system_admin: true,
+    household_id: null,
+  };
+  approvalChecker.invalidate?.('uid-admin-1234');
+  const promotedAdminRes = await evaluateAiRouteAccess(
+    { authorization: 'Bearer aaa.bbb.admin' },
+    cfg,
+    verifier,
+    approvalChecker
+  );
+  assert.equal(promotedAdminRes.allowed, true);
+  assert.equal(promotedAdminRes.isAdmin, true);
+  assert.equal(promotedAdminRes.accessStatus, 'APPROVED');
+
+  // Fail-Closed: DB profile verification error denies access after cache invalidation
   failAdminDb = true;
+  approvalChecker.invalidate?.('uid-admin-1234');
   const adminDbErrorRes = await evaluateAiRouteAccess(
     { authorization: 'Bearer aaa.bbb.admin' },
     cfg,

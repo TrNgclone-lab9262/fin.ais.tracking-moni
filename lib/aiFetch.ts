@@ -49,8 +49,10 @@ export async function fetchWithCloudAuth(
   init: RequestInit = {}
 ): Promise<Response> {
   const token = await readCloudAccessToken();
+  const baseCredentials = init.credentials ?? 'same-origin';
   let res = await fetch(endpoint, {
     ...init,
+    credentials: baseCredentials,
     headers: buildAuthHeaders(token, init.headers),
   });
 
@@ -59,8 +61,31 @@ export async function fetchWithCloudAuth(
     if (refreshed && refreshed !== token) {
       res = await fetch(endpoint, {
         ...init,
+        credentials: baseCredentials,
         headers: buildAuthHeaders(refreshed, init.headers),
       });
+    }
+  } else if (
+    res.status === 401 &&
+    !isSupabaseConfigured &&
+    endpoint !== '/api/ai/session' &&
+    typeof window !== 'undefined'
+  ) {
+    try {
+      const sessionRes = await fetch('/api/ai/session', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: buildAuthHeaders(null),
+      });
+      if (sessionRes.ok) {
+        res = await fetch(endpoint, {
+          ...init,
+          credentials: baseCredentials,
+          headers: buildAuthHeaders(null, init.headers),
+        });
+      }
+    } catch {
+      // ignore Dev session refresh network errors
     }
   }
 

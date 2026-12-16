@@ -97,10 +97,16 @@ export function SystemSecurityTab() {
     flashSaved(`Đã gỡ mã Code cho ${activeSecurityName}.`);
   };
 
+  const hasLegacyBiometricWithoutSpki = Boolean(
+    activeSecurityConfig.webauthnCredentialId && !activeSecurityConfig.webauthnPublicKeySpki
+  );
+
   const handleToggleBiometric = async () => {
-    if (activeSecurityConfig.webauthnCredentialId) {
+    if (activeSecurityConfig.webauthnCredentialId && !hasLegacyBiometricWithoutSpki) {
       updateMemberAuthConfig(securityMember, {
         webauthnCredentialId: undefined,
+        webauthnPublicKeySpki: undefined,
+        webauthnAlgorithm: undefined,
         webauthnDeviceLabel: undefined,
       });
       flashSaved(`Đã tắt Face ID trên thiết bị này cho ${activeSecurityName}.`);
@@ -110,12 +116,14 @@ export function SystemSecurityTab() {
     setIsBioBusy(true);
     try {
       const result = await registerMemberBiometric(securityMember, activeSecurityName);
-      if (result.success && result.credentialId) {
+      if (result.success && result.credentialId && result.publicKeySpki) {
         updateMemberAuthConfig(securityMember, {
           webauthnCredentialId: result.credentialId,
+          webauthnPublicKeySpki: result.publicKeySpki,
+          webauthnAlgorithm: result.algorithm ?? -7,
           webauthnDeviceLabel: result.deviceLabel || "Face ID / Sinh trắc học",
         });
-        flashSaved(`Đã kích hoạt ${result.deviceLabel || "Face ID"} cho ${activeSecurityName}.`);
+        flashSaved(`Đã kích hoạt ${result.deviceLabel || "Face ID"} (P-256) cho ${activeSecurityName}.`);
       } else {
         flashSaved(result.error || "Chưa kích hoạt được Face ID.");
       }
@@ -260,7 +268,7 @@ export function SystemSecurityTab() {
                     : "text-amber-600 dark:text-amber-400"
                 }`}
               >
-                {activeMemberHasCode ? "Đã mã hóa SHA-256" : "Chưa đặt mã"}
+                {activeMemberHasCode ? "Đã mã hóa PBKDF2" : "Chưa đặt mã"}
               </span>
             </div>
 
@@ -313,10 +321,18 @@ export function SystemSecurityTab() {
                   <ScanFace className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   Face ID / Sinh trắc học
                 </span>
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  {activeSecurityConfig.webauthnCredentialId
-                    ? activeSecurityConfig.webauthnDeviceLabel || "Đã liên kết"
-                    : "Chưa liên kết"}
+                <span
+                  className={`text-[11px] font-semibold ${
+                    hasLegacyBiometricWithoutSpki
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-slate-500 dark:text-slate-400"
+                  }`}
+                >
+                  {hasLegacyBiometricWithoutSpki
+                    ? "Cần đăng ký lại chuẩn P-256"
+                    : activeSecurityConfig.webauthnCredentialId
+                      ? activeSecurityConfig.webauthnDeviceLabel || "Đã liên kết (P-256)"
+                      : "Chưa liên kết"}
                 </span>
               </div>
 
@@ -328,18 +344,22 @@ export function SystemSecurityTab() {
                   (!bioAvailability.supported && !activeSecurityConfig.webauthnCredentialId)
                 }
                 className={`w-full min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-60 ${
-                  activeSecurityConfig.webauthnCredentialId
-                    ? "bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
-                    : "bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 border border-[#DCE4EE] dark:border-slate-700"
+                  hasLegacyBiometricWithoutSpki
+                    ? "bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800"
+                    : activeSecurityConfig.webauthnCredentialId
+                      ? "bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                      : "bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 border border-[#DCE4EE] dark:border-slate-700"
                 }`}
               >
                 <ScanFace className="w-4 h-4" />
                 <span>
                   {isBioBusy
                     ? "Đang xác nhận cảm biến..."
-                    : activeSecurityConfig.webauthnCredentialId
-                    ? "Đang bật Face ID (Chạm để tắt)"
-                    : "Đăng ký Face ID trên thiết bị này"}
+                    : hasLegacyBiometricWithoutSpki
+                      ? "Đăng ký lại Face ID (Chuẩn P-256)"
+                      : activeSecurityConfig.webauthnCredentialId
+                        ? "Đang bật Face ID (Chạm để tắt)"
+                        : "Đăng ký Face ID trên thiết bị này"}
                 </span>
               </button>
 

@@ -124,12 +124,14 @@ export interface HouseholdInfo {
   id: string;
   name: string;
   inviteCode: string;
+  stateRevision?: number;
   myRole: "OWNER" | "PARTNER";
   mySlot: AuthMemberId;
   members: HouseholdMemberInfo[];
 }
 
 export interface CloudFullData {
+  stateRevision?: number;
   categories: Category[];
   accounts: Account[];
   transactions: Transaction[];
@@ -149,6 +151,7 @@ interface DbHouseholdRow {
   id: string;
   name: string;
   invite_code: string;
+  state_revision?: number | null;
   created_by: string;
   created_at: string;
 }
@@ -262,6 +265,12 @@ function isMissingFunctionError(err: SupabaseErrorLike | null | undefined): bool
   );
 }
 
+export function isSchemaMismatchError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const candidate = err as SupabaseErrorLike;
+  return isMissingRelationError(candidate) || isMissingColumnError(candidate);
+}
+
 function isAuthSessionError(err: SupabaseErrorLike | null | undefined): boolean {
   return isSupabaseAuthError(err);
 }
@@ -305,9 +314,22 @@ export interface MutationExecutionResult {
   mergedInteriorStudio?: InteriorStudioState;
 }
 
-// Theo dõi revision mới nhất đã đọc từ server cho 3 bảng JSONB theo hộ gia đình (có giới hạn trần chống phình RAM)
+// Theo dõi revision mới nhất đã đọc từ server cho 3 bảng JSONB & state_revision của hộ gia đình
 const MAX_KNOWN_JSONB_REVISIONS = 100;
 const knownJsonbRevisions = new Map<string, number>();
+const knownHouseholdRevisions = new Map<string, number>();
+
+function setKnownHouseholdRevision(householdId: string, revision: number): void {
+  if (knownHouseholdRevisions.has(householdId)) {
+    knownHouseholdRevisions.delete(householdId);
+  }
+  knownHouseholdRevisions.set(householdId, revision);
+  while (knownHouseholdRevisions.size > MAX_KNOWN_JSONB_REVISIONS) {
+    const oldest = knownHouseholdRevisions.keys().next().value;
+    if (oldest === undefined) break;
+    knownHouseholdRevisions.delete(oldest);
+  }
+}
 
 function setKnownJsonbRevision(key: string, revision: number): void {
   if (knownJsonbRevisions.has(key)) {
@@ -734,10 +756,15 @@ export const supabaseService = {
       })
     );
 
+    const stateRevision =
+      typeof hhRes.data.state_revision === "number" ? hhRes.data.state_revision : 1;
+    setKnownHouseholdRevision(hhRes.data.id, stateRevision);
+
     return {
       id: hhRes.data.id,
       name: hhRes.data.name,
       inviteCode: hhRes.data.invite_code,
+      stateRevision,
       myRole: myMembership.role === "OWNER" ? "OWNER" : "PARTNER",
       mySlot: myMembership.member_slot === "WIFE" ? "WIFE" : "HUSBAND",
       members,
@@ -870,6 +897,11 @@ export const supabaseService = {
               .eq("household_id", householdId)
               .order("updated_at", { ascending: false })
               .limit(1),
+            db
+              .from("households")
+              .select("id,state_revision")
+              .eq("id", householdId)
+              .maybeSingle<{ id: string; state_revision?: number | null }>(),
           ]),
         {
           extractError: (results) =>
@@ -895,6 +927,7 @@ export const supabaseService = {
       setRes,
       goldRes,
       interiorRes,
+      hhRevRes,
     ] = queryResults;
 
     const coreChecks: Array<{ table: string; error: SupabaseErrorLike | null }> = [
@@ -1022,7 +1055,16 @@ export const supabaseService = {
         ? mapDbToSharedSettings(setRes.data)
         : undefined;
 
+    const stateRevision =
+      !hhRevRes.error && hhRevRes.data && typeof hhRevRes.data.state_revision === "number"
+        ? hhRevRes.data.state_revision
+        : knownHouseholdRevisions.get(householdId);
+    if (typeof stateRevision === "number") {
+      setKnownHouseholdRevision(householdId, stateRevision);
+    }
+
     return {
+      stateRevision,
       categories,
       accounts,
       transactions,
@@ -1039,11 +1081,13 @@ export const supabaseService = {
     };
   },
 
-  async pushFullState(householdId: string, state: StoredAppStateV3): Promise<boolean> {
-    if (!isSupabaseConfigured || !supabase) return false;
+  async mergeFullState(
+    householdId: string,
+    state: StoredAppStateV3
+  ): Promise<{ ok: boolean; stateRevision?: number }> {
+    if (!isSupabaseConfigured || !supabase) return { ok: false };
     const db = supabase;
 
-    // Ưu tiên RPC nguyên tử 1 transaction (push_full_household_state) chống split-brain
     const atomicPayload = {
       categories: state.categories.map((c) => mapCategoryToDb(c, householdId)),
       accounts: state.accounts.map((a) => mapAccountToDb(a, householdId)),
@@ -1067,332 +1111,145 @@ export const supabaseService = {
     };
 
     const rpcRes = await withAuthRetry(async () =>
-      db.rpc("push_full_household_state", {
+      db.rpc("merge_household_state", {
         p_household_id: householdId,
         p_payload: atomicPayload,
       })
     );
 
-    if (!rpcRes.error) {
-      const rpcData = (rpcRes.data || {}) as {
-        skyoneRevision?: unknown;
-        goldRevision?: unknown;
-        interiorRevision?: unknown;
-      };
-      if (typeof rpcData.skyoneRevision === "number") {
-        setKnownJsonbRevision(
-          revKey(householdId, "skyone_loans", state.skyoneLoan?.id || "skyone_default"),
-          rpcData.skyoneRevision
+    if (rpcRes.error) {
+      if (isMissingFunctionError(rpcRes.error)) {
+        throw new Error(
+          "Cơ sở dữ liệu Supabase chưa có hàm đồng bộ nguyên tử merge_household_state. Vui lòng chạy migration SQL mới nhất trước khi đồng bộ."
         );
       }
-      if (typeof rpcData.goldRevision === "number") {
-        setKnownJsonbRevision(
-          revKey(householdId, "gold_portfolios", "gold_default"),
-          rpcData.goldRevision
-        );
-      }
-      if (typeof rpcData.interiorRevision === "number") {
-        setKnownJsonbRevision(
-          revKey(householdId, "interior_studios", "interior_a12a07"),
-          rpcData.interiorRevision
-        );
-      }
-      return true;
+      throw new Error(rpcRes.error.message || "Lỗi đồng bộ gộp dữ liệu lên Cloud.");
     }
 
-    if (!isMissingFunctionError(rpcRes.error)) {
-      throw new Error(rpcRes.error.message || "Lỗi đồng bộ nguyên tử dữ liệu lên Cloud.");
-    }
-
-    const deleteMissingById = async (
-      table:
-        | "categories"
-        | "accounts"
-        | "transactions"
-        | "savings_goals"
-        | "debts"
-        | "investments"
-        | "recurring_rules",
-      keepIds: string[]
-    ): Promise<{ error: SupabaseErrorLike | null }> => {
-      const existing = await db.from(table).select("id").eq("household_id", householdId);
-      if (existing.error) return { error: existing.error };
-      const keepSet = new Set(keepIds);
-      const staleIds = ((existing.data || []) as Array<{ id: string }>)
-        .map((r) => r.id)
-        .filter((id) => !keepSet.has(id));
-      if (staleIds.length === 0) return { error: null };
-      const del = await db
-        .from(table)
-        .delete()
-        .eq("household_id", householdId)
-        .in("id", staleIds);
-      return { error: del.error };
+    const rpcData = (rpcRes.data || {}) as {
+      stateRevision?: unknown;
+      skyoneRevision?: unknown;
+      goldRevision?: unknown;
+      interiorRevision?: unknown;
     };
-
-    const deleteMissingBudgets = async (
-      budgets: CategoryBudget[]
-    ): Promise<{ error: SupabaseErrorLike | null }> => {
-      const existing = await db
-        .from("category_budgets")
-        .select("category_id,month")
-        .eq("household_id", householdId);
-      if (existing.error) return { error: existing.error };
-      const keepSet = new Set(budgets.map((b) => `${b.categoryId}::${b.month}`));
-      const staleRows = ((existing.data || []) as Array<{ category_id: string; month: string }>)
-        .filter((r) => !keepSet.has(`${r.category_id}::${r.month}`));
-      if (staleRows.length === 0) return { error: null };
-      const delResults = await Promise.all(
-        staleRows.map((stale) =>
-          db
-            .from("category_budgets")
-            .delete()
-            .eq("household_id", householdId)
-            .eq("category_id", stale.category_id)
-            .eq("month", stale.month)
-        )
-      );
-      const firstErr = delResults.find((r) => r.error)?.error ?? null;
-      return { error: firstErr };
-    };
-
-    const results = await withAuthRetry(
-      async () => {
-        const ops: PromiseLike<{ error: SupabaseErrorLike | null }>[] = [];
-
-        if (state.categories.length > 0) {
-          ops.push(
-            db
-              .from("categories")
-              .upsert(state.categories.map((c) => mapCategoryToDb(c, householdId)), {
-                onConflict: "household_id,id",
-              })
-          );
-        }
-        ops.push(deleteMissingById("categories", state.categories.map((c) => c.id)));
-
-        if (state.accounts.length > 0) {
-          ops.push(
-            db
-              .from("accounts")
-              .upsert(state.accounts.map((a) => mapAccountToDb(a, householdId)), {
-                onConflict: "household_id,id",
-              })
-          );
-        }
-        ops.push(deleteMissingById("accounts", state.accounts.map((a) => a.id)));
-
-        if (state.transactions.length > 0) {
-          ops.push(
-            db
-              .from("transactions")
-              .upsert(state.transactions.map((t) => mapTransactionToDb(t, householdId)), {
-                onConflict: "household_id,id",
-              })
-          );
-        }
-        ops.push(deleteMissingById("transactions", state.transactions.map((t) => t.id)));
-
-        if (state.budgets.length > 0) {
-          ops.push(
-            db
-              .from("category_budgets")
-              .upsert(state.budgets.map((b) => mapBudgetToDb(b, householdId)), {
-                onConflict: "household_id,category_id,month",
-              })
-          );
-        }
-        ops.push(deleteMissingBudgets(state.budgets));
-
-        if (state.goals.length > 0) {
-          ops.push(
-            db
-              .from("savings_goals")
-              .upsert(state.goals.map((g) => mapGoalToDb(g, householdId)), {
-                onConflict: "household_id,id",
-              })
-          );
-        }
-        ops.push(deleteMissingById("savings_goals", state.goals.map((g) => g.id)));
-
-        if (state.debts.length > 0) {
-          ops.push(
-            db
-              .from("debts")
-              .upsert(state.debts.map((d) => mapDebtToDb(d, householdId)), {
-                onConflict: "household_id,id",
-              })
-          );
-        }
-        ops.push(deleteMissingById("debts", state.debts.map((d) => d.id)));
-
-        if (state.investments.length > 0) {
-          ops.push(
-            db
-              .from("investments")
-              .upsert(state.investments.map((i) => mapInvestmentToDb(i, householdId)), {
-                onConflict: "household_id,id",
-              })
-          );
-        }
-        ops.push(deleteMissingById("investments", state.investments.map((i) => i.id)));
-
-        if (state.recurringRules.length > 0) {
-          ops.push(
-            db
-              .from("recurring_rules")
-              .upsert(state.recurringRules.map((r) => mapRecurringRuleToDb(r, householdId)), {
-                onConflict: "household_id,id",
-              })
-          );
-        }
-        ops.push(deleteMissingById("recurring_rules", state.recurringRules.map((r) => r.id)));
-
-        ops.push(
-          db
-            .from("household_settings")
-            .upsert(mapSharedSettingsToDb(state.settings, householdId), {
-              onConflict: "household_id",
-            })
-        );
-
-        return Promise.all(ops);
-      },
-      {
-        extractError: (rows) => rows.find((r) => isAuthSessionError(r.error))?.error ?? null,
-      }
-    );
-
-    const failed = results.find((r) => r.error);
-    if (failed?.error) {
-      throw new Error(failed.error.message || "Lỗi đồng bộ dữ liệu lên Cloud.");
+    const nextStateRevision =
+      typeof rpcData.stateRevision === "number" ? rpcData.stateRevision : undefined;
+    if (nextStateRevision !== undefined) {
+      setKnownHouseholdRevision(householdId, nextStateRevision);
     }
-
-    // Đồng bộ skyone_loans + cập nhật bộ nhớ đệm revision cho CAS
-    const skyRowPayload = mapSkyOneLoanToDb(state.skyoneLoan, householdId);
-    let skyUpsert = await withAuthRetry(async () =>
-      db
-        .from("skyone_loans")
-        .upsert(skyRowPayload, { onConflict: "household_id,id" })
-        .select("id,revision")
-        .maybeSingle<{ id: string; revision?: number }>()
-    );
-    if (skyUpsert.error && isMissingColumnError(skyUpsert.error)) {
-      skyUpsert = await withAuthRetry(async () =>
-        db
-          .from("skyone_loans")
-          .upsert(skyRowPayload, { onConflict: "household_id,id" })
-          .select("id")
-          .maybeSingle<{ id: string; revision?: number }>()
-      );
-    }
-    if (skyUpsert.error && !isMissingRelationError(skyUpsert.error)) {
-      throw new Error(`Lỗi đồng bộ SKYONE Loan: ${skyUpsert.error.message}`);
-    }
-    if (skyUpsert.data && typeof skyUpsert.data.revision === "number") {
+    if (typeof rpcData.skyoneRevision === "number") {
       setKnownJsonbRevision(
-        revKey(householdId, "skyone_loans", skyUpsert.data.id),
-        skyUpsert.data.revision
+        revKey(householdId, "skyone_loans", state.skyoneLoan?.id || "skyone_default"),
+        rpcData.skyoneRevision
+      );
+    }
+    if (typeof rpcData.goldRevision === "number") {
+      setKnownJsonbRevision(
+        revKey(householdId, "gold_portfolios", "gold_default"),
+        rpcData.goldRevision
+      );
+    }
+    if (typeof rpcData.interiorRevision === "number") {
+      setKnownJsonbRevision(
+        revKey(householdId, "interior_studios", "interior_a12a07"),
+        rpcData.interiorRevision
       );
     }
 
-    // Đồng bộ savings_challenges (tương thích ngược nếu DB chưa chạy migration)
-    const challenges = state.savingsChallenges ?? [];
-    if (challenges.length > 0) {
-      const challengeUpsert = await withAuthRetry(async () =>
-        db
-          .from("savings_challenges")
-          .upsert(challenges.map((c) => mapSavingsChallengeToDb(c, householdId)), {
-            onConflict: "household_id,id",
-          })
-      );
-      if (challengeUpsert.error && !isMissingRelationError(challengeUpsert.error)) {
-        throw new Error(`Lỗi đồng bộ Thử thách tiết kiệm: ${challengeUpsert.error.message}`);
-      }
-    }
-    const existingChallenges = await withAuthRetry(async () =>
-      db.from("savings_challenges").select("id").eq("household_id", householdId)
+    return { ok: true, stateRevision: nextStateRevision };
+  },
+
+  async replaceFullState(
+    householdId: string,
+    state: StoredAppStateV3,
+    expectedRevision?: number
+  ): Promise<{ ok: boolean; stateRevision?: number }> {
+    if (!isSupabaseConfigured || !supabase) return { ok: false };
+    const db = supabase;
+
+    const atomicPayload = {
+      categories: state.categories.map((c) => mapCategoryToDb(c, householdId)),
+      accounts: state.accounts.map((a) => mapAccountToDb(a, householdId)),
+      transactions: state.transactions.map((t) => mapTransactionToDb(t, householdId)),
+      budgets: state.budgets.map((b) => mapBudgetToDb(b, householdId)),
+      goals: state.goals.map((g) => mapGoalToDb(g, householdId)),
+      debts: state.debts.map((d) => mapDebtToDb(d, householdId)),
+      investments: state.investments.map((i) => mapInvestmentToDb(i, householdId)),
+      recurringRules: state.recurringRules.map((r) => mapRecurringRuleToDb(r, householdId)),
+      savingsChallenges: (state.savingsChallenges ?? []).map((c) =>
+        mapSavingsChallengeToDb(c, householdId)
+      ),
+      settings: mapSharedSettingsToDb(state.settings, householdId),
+      skyoneLoan: state.skyoneLoan ? mapSkyOneLoanToDb(state.skyoneLoan, householdId) : null,
+      goldPortfolio: state.goldPortfolio
+        ? mapGoldPortfolioToDb(state.goldPortfolio, householdId)
+        : null,
+      interiorStudio: state.interiorStudio
+        ? mapInteriorStudioToDb(state.interiorStudio, householdId)
+        : null,
+    };
+
+    const resolvedExpectedRevision =
+      typeof expectedRevision === "number"
+        ? expectedRevision
+        : (knownHouseholdRevisions.get(householdId) ?? null);
+
+    const rpcRes = await withAuthRetry(async () =>
+      db.rpc("replace_household_state", {
+        p_household_id: householdId,
+        p_expected_revision: resolvedExpectedRevision,
+        p_payload: atomicPayload,
+      })
     );
-    if (!existingChallenges.error) {
-      const keepChallengeIds = new Set(challenges.map((c) => c.id));
-      const staleChallengeIds = ((existingChallenges.data || []) as Array<{ id: string }>)
-        .map((r) => r.id)
-        .filter((id) => !keepChallengeIds.has(id));
-      if (staleChallengeIds.length > 0) {
-        const delChallenges = await withAuthRetry(async () =>
-          db
-            .from("savings_challenges")
-            .delete()
-            .eq("household_id", householdId)
-            .in("id", staleChallengeIds)
+
+    if (rpcRes.error) {
+      if (isMissingFunctionError(rpcRes.error)) {
+        throw new Error(
+          "Cơ sở dữ liệu Supabase chưa có hàm thay thế nguyên tử replace_household_state. Vui lòng chạy migration SQL mới nhất trước khi ghi đè."
         );
-        if (delChallenges.error && !isMissingRelationError(delChallenges.error)) {
-          throw new Error(`Lỗi dọn Thử thách tiết kiệm cũ: ${delChallenges.error.message}`);
-        }
       }
-    } else if (!isMissingRelationError(existingChallenges.error)) {
-      throw new Error(`Lỗi đồng bộ Thử thách tiết kiệm: ${existingChallenges.error.message}`);
+      if (
+        rpcRes.error.code === "40001" ||
+        (rpcRes.error.message && rpcRes.error.message.includes("REVISION_CONFLICT"))
+      ) {
+        throw new Error(
+          "Dữ liệu Tổ ấm trên Cloud vừa có thay đổi mới từ thiết bị khác. Hãy tải lại (Đồng bộ ngay) trước khi thực hiện ghi đè/khôi phục."
+        );
+      }
+      throw new Error(rpcRes.error.message || "Lỗi thay thế toàn bộ dữ liệu trên Cloud.");
     }
 
-    // Đồng bộ 2 phân hệ mới (tương thích ngược với DB cũ chưa thêm cột revision hoặc chưa tạo bảng)
-    if (state.goldPortfolio) {
-      const goldRowPayload = mapGoldPortfolioToDb(state.goldPortfolio, householdId);
-      let goldUpsert = await withAuthRetry(async () =>
-        db
-          .from("gold_portfolios")
-          .upsert(goldRowPayload, { onConflict: "household_id,id" })
-          .select("id,revision")
-          .maybeSingle<{ id: string; revision?: number }>()
-      );
-      if (goldUpsert.error && isMissingColumnError(goldUpsert.error)) {
-        goldUpsert = await withAuthRetry(async () =>
-          db
-            .from("gold_portfolios")
-            .upsert(goldRowPayload, { onConflict: "household_id,id" })
-            .select("id")
-            .maybeSingle<{ id: string; revision?: number }>()
-        );
-      }
-      if (goldUpsert.error && !isMissingRelationError(goldUpsert.error)) {
-        throw new Error(`Lỗi đồng bộ Kho Vàng: ${goldUpsert.error.message}`);
-      }
-      if (goldUpsert.data && typeof goldUpsert.data.revision === "number") {
-        setKnownJsonbRevision(
-          revKey(householdId, "gold_portfolios", goldUpsert.data.id),
-          goldUpsert.data.revision
-        );
-      }
+    const rpcData = (rpcRes.data || {}) as {
+      stateRevision?: unknown;
+      skyoneRevision?: unknown;
+      goldRevision?: unknown;
+      interiorRevision?: unknown;
+    };
+    const nextStateRevision =
+      typeof rpcData.stateRevision === "number" ? rpcData.stateRevision : undefined;
+    if (nextStateRevision !== undefined) {
+      setKnownHouseholdRevision(householdId, nextStateRevision);
     }
-    if (state.interiorStudio) {
-      const interiorRowPayload = mapInteriorStudioToDb(state.interiorStudio, householdId);
-      let interiorUpsert = await withAuthRetry(async () =>
-        db
-          .from("interior_studios")
-          .upsert(interiorRowPayload, { onConflict: "household_id,id" })
-          .select("id,revision")
-          .maybeSingle<{ id: string; revision?: number }>()
+    if (typeof rpcData.skyoneRevision === "number") {
+      setKnownJsonbRevision(
+        revKey(householdId, "skyone_loans", state.skyoneLoan?.id || "skyone_default"),
+        rpcData.skyoneRevision
       );
-      if (interiorUpsert.error && isMissingColumnError(interiorUpsert.error)) {
-        interiorUpsert = await withAuthRetry(async () =>
-          db
-            .from("interior_studios")
-            .upsert(interiorRowPayload, { onConflict: "household_id,id" })
-            .select("id")
-            .maybeSingle<{ id: string; revision?: number }>()
-        );
-      }
-      if (interiorUpsert.error && !isMissingRelationError(interiorUpsert.error)) {
-        throw new Error(`Lỗi đồng bộ Studio 3D: ${interiorUpsert.error.message}`);
-      }
-      if (interiorUpsert.data && typeof interiorUpsert.data.revision === "number") {
-        setKnownJsonbRevision(
-          revKey(householdId, "interior_studios", interiorUpsert.data.id),
-          interiorUpsert.data.revision
-        );
-      }
+    }
+    if (typeof rpcData.goldRevision === "number") {
+      setKnownJsonbRevision(
+        revKey(householdId, "gold_portfolios", "gold_default"),
+        rpcData.goldRevision
+      );
+    }
+    if (typeof rpcData.interiorRevision === "number") {
+      setKnownJsonbRevision(
+        revKey(householdId, "interior_studios", "interior_a12a07"),
+        rpcData.interiorRevision
+      );
     }
 
-    return true;
+    return { ok: true, stateRevision: nextStateRevision };
   },
 
   /**
@@ -1802,7 +1659,6 @@ export const supabaseService = {
           .upsert(mapSavingsChallengeToDb(mutation.payload, householdId), {
             onConflict: "household_id,id",
           });
-        if (res.error && isMissingRelationError(res.error)) res = { error: null };
         break;
       case "UPSERT_SAVINGS_CHALLENGES_BATCH":
         if (mutation.payload.length === 0) return { ok: true };
@@ -1811,7 +1667,6 @@ export const supabaseService = {
           .upsert(mutation.payload.map((c) => mapSavingsChallengeToDb(c, householdId)), {
             onConflict: "household_id,id",
           });
-        if (res.error && isMissingRelationError(res.error)) res = { error: null };
         break;
       case "DELETE_SAVINGS_CHALLENGE":
         res = await db
@@ -1819,7 +1674,6 @@ export const supabaseService = {
           .delete()
           .eq("household_id", householdId)
           .eq("id", mutation.id);
-        if (res.error && isMissingRelationError(res.error)) res = { error: null };
         break;
 
       case "UPSERT_SKYONE_LOAN": {

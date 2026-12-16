@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "test": "tsx --test lib/*.test.ts constants/*.test.ts context/*.test.ts server/*.test.ts",
     "state:verify": "node --experimental-strip-types scripts/verify-project-state.ts",
     "sync:version": "node --experimental-strip-types scripts/sync-release-meta.mjs",
     "release:meta": "node scripts/generate-release-meta.mjs"

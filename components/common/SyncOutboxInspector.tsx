@@ -35,6 +35,9 @@ export function SyncOutboxInspector({ compact = false }: SyncOutboxInspectorProp
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const pendingCount = outboxEntries.filter((e) => e.status === "PENDING").length;
+  const schemaMismatchCount = outboxEntries.filter(
+    (e) => e.status === "PAUSED_SCHEMA_MISMATCH"
+  ).length;
 
   const handleRetryOne = async (key: string) => {
     setBusyKey(key);
@@ -87,7 +90,7 @@ export function SyncOutboxInspector({ compact = false }: SyncOutboxInspectorProp
             <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
               {outboxEntries.length === 0
                 ? "Tất cả thay đổi đã đồng bộ sạch sẽ"
-                : `${pendingCount} chờ đẩy · ${failedOutboxCount} lỗi cần xử lý`}
+                : `${pendingCount} chờ đẩy · ${failedOutboxCount} cần xử lý`}
             </p>
           </div>
         </div>
@@ -101,7 +104,9 @@ export function SyncOutboxInspector({ compact = false }: SyncOutboxInspectorProp
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-amber-600 hover:bg-amber-700 text-white disabled:opacity-50 transition-colors"
             >
               <RotateCcw className={`w-3.5 h-3.5 ${busyKey === "__ALL__" ? "animate-spin" : ""}`} />
-              Thử lại mục lỗi
+              {schemaMismatchCount > 0 && schemaMismatchCount === failedOutboxCount
+                ? "Thử lại sau khi nâng cấp DB"
+                : "Thử lại mục lỗi"}
             </button>
           )}
           {isCloudConnected && (
@@ -117,6 +122,16 @@ export function SyncOutboxInspector({ compact = false }: SyncOutboxInspectorProp
           )}
         </div>
       </div>
+
+      {/* Schema Mismatch Recovery Banner */}
+      {schemaMismatchCount > 0 && (
+        <div className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/80 dark:bg-amber-950/35 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+          <span>
+            Có <strong>{schemaMismatchCount}</strong> thay đổi tạm dừng do cơ sở dữ liệu Supabase chưa chạy migration bảng/cột tương ứng. Dữ liệu vẫn được giữ nguyên an toàn — hãy chạy SQL migration rồi bấm &ldquo;Thử lại sau khi nâng cấp DB&rdquo;.
+          </span>
+        </div>
+      )}
 
       {/* Conflict Auto-Merge Banner */}
       {lastConflictNotice && (
@@ -147,13 +162,16 @@ export function SyncOutboxInspector({ compact = false }: SyncOutboxInspectorProp
         <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
           {outboxEntries.map((entry) => {
             const isFailed = entry.status === "FAILED";
+            const isSchemaPaused = entry.status === "PAUSED_SCHEMA_MISMATCH";
             return (
               <div
                 key={entry.key}
                 className={`rounded-xl border px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
                   isFailed
                     ? "border-rose-200 dark:border-rose-900/60 bg-rose-50/50 dark:bg-rose-950/20"
-                    : "border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40"
+                    : isSchemaPaused
+                      ? "border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/20"
+                      : "border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40"
                 }`}
               >
                 <div className="min-w-0 space-y-0.5">
@@ -162,12 +180,16 @@ export function SyncOutboxInspector({ compact = false }: SyncOutboxInspectorProp
                       className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold ${
                         isFailed
                           ? "bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300"
-                          : "bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300"
+                          : isSchemaPaused
+                            ? "bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300"
+                            : "bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300"
                       }`}
                     >
                       {isFailed
                         ? `Lỗi (${entry.retryCount}/${MAX_OUTBOX_RETRIES})`
-                        : `Chờ gửi (${entry.retryCount}/${MAX_OUTBOX_RETRIES})`}
+                        : isSchemaPaused
+                          ? "Chờ nâng cấp DB"
+                          : `Chờ gửi (${entry.retryCount}/${MAX_OUTBOX_RETRIES})`}
                     </span>
                     <span className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
                       {describeOutboxMutation(entry.mutation)}
@@ -187,8 +209,14 @@ export function SyncOutboxInspector({ compact = false }: SyncOutboxInspectorProp
                     </span>
                   </div>
                   {entry.lastError && (
-                    <p className="text-[11px] text-rose-600 dark:text-rose-400 break-words">
-                      Chi tiết lỗi: {entry.lastError}
+                    <p
+                      className={`text-[11px] break-words ${
+                        isSchemaPaused
+                          ? "text-amber-700 dark:text-amber-300"
+                          : "text-rose-600 dark:text-rose-400"
+                      }`}
+                    >
+                      Chi tiết: {entry.lastError}
                     </p>
                   )}
                 </div>

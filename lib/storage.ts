@@ -218,6 +218,25 @@ function safeJsonParse(raw: string): unknown {
   });
 }
 
+function sanitizeSettingsForRead(settings: AppSettings): AppSettings {
+  const hasHash = Boolean(
+    (settings.husbandAuth?.passcodeHash && settings.husbandAuth?.passcodeSalt) ||
+      (settings.wifeAuth?.passcodeHash && settings.wifeAuth?.passcodeSalt)
+  );
+  const rawPin = typeof settings.pinCode === "string" ? settings.pinCode.trim() : "";
+  if (hasHash || !rawPin || !/^\d{4,6}$/.test(rawPin)) {
+    const { pinCode: _ignored, ...rest } = settings;
+    return rest;
+  }
+  return settings;
+}
+
+function sanitizeSettingsForPersistence(settings: AppSettings): AppSettings {
+  if (!("pinCode" in settings)) return settings;
+  const { pinCode: _ignored, ...rest } = settings;
+  return rest;
+}
+
 /**
  * Đọc dữ liệu từ LocalStorage phân vùng theo { userId, householdId }
  */
@@ -265,7 +284,7 @@ export function loadStoredDataV3(): StoredAppStateV3 {
           savingsChallenges: Array.isArray(parsed.savingsChallenges)
             ? (parsed.savingsChallenges as SavingsChallenge[])
             : [],
-          settings: { ...DEFAULT_SETTINGS, ...parsedSettings },
+          settings: sanitizeSettingsForRead({ ...DEFAULT_SETTINGS, ...parsedSettings }),
           skyoneLoan: skyoneParsed.success ? skyoneParsed.data : createDefaultSkyOneLoan(),
           goldPortfolio: goldRecovered.data,
           interiorStudio: interiorParsed.success
@@ -290,7 +309,11 @@ export function saveStoredDataV3(state: StoredAppStateV3): boolean {
   const scopedKey = getScopedStorageKey(STORAGE_KEY_V3);
   if (!isStorageAvailable() || !scopedKey) return false;
   try {
-    window.localStorage.setItem(scopedKey, JSON.stringify(state));
+    const cleanState: StoredAppStateV3 = {
+      ...state,
+      settings: sanitizeSettingsForPersistence(state.settings),
+    };
+    window.localStorage.setItem(scopedKey, JSON.stringify(cleanState));
     return true;
   } catch (error) {
     console.error("Lỗi khi lưu LocalStorage phân vùng:", error);
@@ -311,7 +334,7 @@ export function buildSyncBundlePayload(state: StoredAppStateV3): AppDataBackup {
     investments: state.investments,
     recurringRules: state.recurringRules,
     savingsChallenges: state.savingsChallenges ?? [],
-    settings: state.settings,
+    settings: sanitizeSettingsForPersistence(state.settings),
     skyoneLoan: state.skyoneLoan,
     goldPortfolio: state.goldPortfolio,
     interiorStudio: state.interiorStudio,
@@ -550,7 +573,7 @@ export function parseSyncBundleText(text: string): {
       investments: validData.investments ?? [],
       recurringRules: validData.recurringRules ?? [],
       savingsChallenges: validData.savingsChallenges ?? [],
-      settings: { ...DEFAULT_SETTINGS, ...(validData.settings || {}) },
+      settings: sanitizeSettingsForRead({ ...DEFAULT_SETTINGS, ...(validData.settings || {}) }),
       skyoneLoan: validData.skyoneLoan ?? createDefaultSkyOneLoan(),
       goldPortfolio:
         validData.goldPortfolio ?? recoveredGoldPortfolio ?? createDefaultGoldPortfolio(),
@@ -903,7 +926,6 @@ export function mergeFinanceData(
 ): StoredAppStateV3 {
   const securitySlice: Partial<AppSettings> = options.keepLocalSecurity
     ? {
-        pinCode: current.settings.pinCode,
         requireAuthOnOpen: current.settings.requireAuthOnOpen,
         autoLockMinutes: current.settings.autoLockMinutes,
         lockOnBackground: current.settings.lockOnBackground,
@@ -920,11 +942,11 @@ export function mergeFinanceData(
     return {
       ...incoming,
       accounts: nextAccounts,
-      settings: {
+      settings: sanitizeSettingsForRead({
         ...DEFAULT_SETTINGS,
         ...incoming.settings,
         ...securitySlice,
-      },
+      }),
     };
   }
 
@@ -967,11 +989,11 @@ export function mergeFinanceData(
     investments: mergedInvestments,
     recurringRules: mergedRules,
     savingsChallenges: mergedChallenges,
-    settings: {
+    settings: sanitizeSettingsForRead({
       ...DEFAULT_SETTINGS,
       ...current.settings,
       ...securitySlice,
-    },
+    }),
     skyoneLoan: mergedSkyOneLoan,
     goldPortfolio: mergedGoldPortfolio,
     interiorStudio: mergedInteriorStudio,

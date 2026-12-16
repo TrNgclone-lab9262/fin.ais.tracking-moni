@@ -35,6 +35,27 @@ export default defineConfig(() => {
         'jspdf',
       ],
     },
+    build: {
+      chunkSizeWarningLimit: 600,
+      rollupOptions: {
+        output: {
+          manualChunks(id: string): string | undefined {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('/node_modules/three/')) return 'vendor-three';
+            if (id.includes('/node_modules/recharts/') || id.includes('/node_modules/d3-')) {
+              return 'vendor-charts';
+            }
+            if (id.includes('/node_modules/jspdf/') || id.includes('/node_modules/html2canvas-pro/')) {
+              return 'vendor-pdf';
+            }
+            if (id.includes('/node_modules/@supabase/')) return 'vendor-supabase';
+            if (id.includes('/node_modules/motion/')) return 'vendor-motion';
+            if (id.includes('/node_modules/lucide-react/')) return 'vendor-icons';
+            return undefined;
+          },
+        },
+      },
+    },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.

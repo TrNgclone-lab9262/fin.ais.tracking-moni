@@ -29,7 +29,10 @@ export interface BiometricAvailability {
 export interface BiometricResult {
   success: boolean;
   credentialId?: string;
+  publicKeySpki?: string;
+  algorithm?: number;
   deviceLabel?: string;
+  requiresReEnroll?: boolean;
   error?: string;
 }
 
@@ -235,6 +238,51 @@ export async function verifyPasscode(
   }
 }
 
+export function stripPlaintextPin(settings: AppSettings): AppSettings {
+  if (!('pinCode' in settings)) return settings;
+  const { pinCode: _legacyPin, ...rest } = settings;
+  return rest;
+}
+
+/**
+ * Di cư pinCode thuần văn bản cũ (nếu có và chưa có passcodeHash) sang PBKDF2-HMAC-SHA256,
+ * đồng thời xóa bỏ hoàn toàn thuộc tính pinCode khỏi đối tượng cài đặt.
+ */
+export async function migrateLegacyPlaintextPin(
+  settings: AppSettings
+): Promise<{ settings: AppSettings; migrated: boolean }> {
+  const rawPin = typeof settings.pinCode === 'string' ? settings.pinCode.trim() : '';
+  const hasExistingHash = Boolean(
+    (settings.husbandAuth?.passcodeHash && settings.husbandAuth?.passcodeSalt) ||
+      (settings.wifeAuth?.passcodeHash && settings.wifeAuth?.passcodeSalt)
+  );
+
+  if (!rawPin || !/^\d{4,6}$/.test(rawPin) || hasExistingHash) {
+    const cleaned = stripPlaintextPin(settings);
+    return {
+      settings: cleaned,
+      migrated: 'pinCode' in settings,
+    };
+  }
+
+  const targetMember: AuthMemberId = settings.authActiveProfile || 'HUSBAND';
+  const targetKey = targetMember === 'HUSBAND' ? 'husbandAuth' : 'wifeAuth';
+  const { hash, salt } = await hashPasscode(rawPin);
+  const cleanedBase = stripPlaintextPin(settings);
+  return {
+    settings: {
+      ...cleanedBase,
+      [targetKey]: {
+        ...(cleanedBase[targetKey] || {}),
+        passcodeHash: hash,
+        passcodeSalt: salt,
+        updatedAt: new Date().toISOString(),
+      },
+    },
+    migrated: true,
+  };
+}
+
 export function getMemberAuthConfig(
   settings: AppSettings,
   member: AuthMemberId
@@ -280,8 +328,23 @@ export function isQuickAuthViewProtected(
 
 // --- WebAuthn Face ID / Touch ID / Sinh trắc học thiết bị ---
 
-function bufferToBase64Url(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
+const P256_SPKI_HEADER = new Uint8Array([
+  0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01,
+  0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00,
+]);
+
+function toUint8Array(input: ArrayBuffer | Uint8Array): Uint8Array {
+  return input instanceof Uint8Array ? input : new Uint8Array(input);
+}
+
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
+
+export function bufferToBase64Url(buffer: ArrayBuffer | Uint8Array): string {
+  const bytes = toUint8Array(buffer);
   let binary = '';
   for (let i = 0; i < bytes.byteLength; i++) {
     binary += String.fromCharCode(bytes[i]);
@@ -289,7 +352,7 @@ function bufferToBase64Url(buffer: ArrayBuffer): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 }
 
-function base64UrlToUint8Array(base64Url: string): Uint8Array {
+export function base64UrlToUint8Array(base64Url: string): Uint8Array {
   const padding = '='.repeat((4 - (base64Url.length % 4)) % 4);
   const base64 = (base64Url + padding).replace(/-/g, '+').replace(/_/g, '/');
   const raw = atob(base64);
@@ -298,6 +361,322 @@ function base64UrlToUint8Array(base64Url: string): Uint8Array {
     output[i] = raw.charCodeAt(i);
   }
   return output;
+}
+
+function decodeCborValue(
+  bytes: Uint8Array,
+  offset: number
+): { value: unknown; nextOffset: number } {
+  if (offset >= bytes.length) {
+    throw new Error('Dữ liệu CBOR không đầy đủ.');
+  }
+  const initial = bytes[offset];
+  const majorType = initial >> 5;
+  const additional = initial & 0x1f;
+  let pos = offset + 1;
+
+  const readUint = (info: number): number => {
+    if (info < 24) return info;
+    if (info === 24) {
+      if (pos + 1 > bytes.length) throw new Error('CBOR truncated');
+      return bytes[pos++];
+    }
+    if (info === 25) {
+      if (pos + 2 > bytes.length) throw new Error('CBOR truncated');
+      const val = (bytes[pos] << 8) | bytes[pos + 1];
+      pos += 2;
+      return val;
+    }
+    if (info === 26) {
+      if (pos + 4 > bytes.length) throw new Error('CBOR truncated');
+      const val =
+        ((bytes[pos] << 24) >>> 0) +
+        (bytes[pos + 1] << 16) +
+        (bytes[pos + 2] << 8) +
+        bytes[pos + 3];
+      pos += 4;
+      return val;
+    }
+    throw new Error(`CBOR additional info ${info} không được hỗ trợ.`);
+  };
+
+  if (majorType === 0) {
+    return { value: readUint(additional), nextOffset: pos };
+  }
+  if (majorType === 1) {
+    return { value: -1 - readUint(additional), nextOffset: pos };
+  }
+  if (majorType === 2) {
+    const len = readUint(additional);
+    if (pos + len > bytes.length) throw new Error('CBOR byte string truncated');
+    const slice = bytes.slice(pos, pos + len);
+    return { value: slice, nextOffset: pos + len };
+  }
+  if (majorType === 3) {
+    const len = readUint(additional);
+    if (pos + len > bytes.length) throw new Error('CBOR text string truncated');
+    const text = new TextDecoder().decode(bytes.slice(pos, pos + len));
+    return { value: text, nextOffset: pos + len };
+  }
+  if (majorType === 4) {
+    const count = readUint(additional);
+    const arr: unknown[] = [];
+    let cur = pos;
+    for (let i = 0; i < count; i++) {
+      const item = decodeCborValue(bytes, cur);
+      arr.push(item.value);
+      cur = item.nextOffset;
+    }
+    return { value: arr, nextOffset: cur };
+  }
+  if (majorType === 5) {
+    const count = readUint(additional);
+    const entries = new Map<unknown, unknown>();
+    let cur = pos;
+    for (let i = 0; i < count; i++) {
+      const key = decodeCborValue(bytes, cur);
+      const val = decodeCborValue(bytes, key.nextOffset);
+      entries.set(key.value, val.value);
+      cur = val.nextOffset;
+    }
+    return { value: entries, nextOffset: cur };
+  }
+  if (majorType === 7) {
+    if (additional === 20) return { value: false, nextOffset: pos };
+    if (additional === 21) return { value: true, nextOffset: pos };
+    if (additional === 22) return { value: null, nextOffset: pos };
+    if (additional === 23) return { value: undefined, nextOffset: pos };
+  }
+  throw new Error(`CBOR major type ${majorType} không được hỗ trợ.`);
+}
+
+/**
+ * Fallback phân tích attestationObject CBOR khi trình duyệt không cung cấp response.getPublicKey()
+ * để trích xuất khóa công khai ECDSA P-256 (alg -7, crv 1) dưới dạng X.509 SPKI Base64URL.
+ */
+export function extractP256SpkiFromAttestationObject(
+  attestationObject: ArrayBuffer | Uint8Array
+): string | null {
+  try {
+    const raw = toUint8Array(attestationObject);
+    const decoded = decodeCborValue(raw, 0);
+    if (!(decoded.value instanceof Map)) return null;
+    const authData = decoded.value.get('authData');
+    if (!(authData instanceof Uint8Array) || authData.length < 55) return null;
+
+    const flags = authData[32];
+    const hasAttestedCredentialData = (flags & 0x40) !== 0;
+    if (!hasAttestedCredentialData) return null;
+
+    const credIdLen = (authData[53] << 8) | authData[54];
+    const coseOffset = 55 + credIdLen;
+    if (coseOffset >= authData.length) return null;
+
+    const coseDecoded = decodeCborValue(authData, coseOffset);
+    if (!(coseDecoded.value instanceof Map)) return null;
+
+    const kty = coseDecoded.value.get(1);
+    const alg = coseDecoded.value.get(3);
+    const crv = coseDecoded.value.get(-1);
+    const x = coseDecoded.value.get(-2);
+    const y = coseDecoded.value.get(-3);
+
+    if (
+      kty !== 2 ||
+      alg !== -7 ||
+      crv !== 1 ||
+      !(x instanceof Uint8Array) ||
+      !(y instanceof Uint8Array) ||
+      x.length !== 32 ||
+      y.length !== 32
+    ) {
+      return null;
+    }
+
+    const spki = new Uint8Array(P256_SPKI_HEADER.length + 1 + 32 + 32);
+    spki.set(P256_SPKI_HEADER, 0);
+    spki[P256_SPKI_HEADER.length] = 0x04;
+    spki.set(x, P256_SPKI_HEADER.length + 1);
+    spki.set(y, P256_SPKI_HEADER.length + 1 + 32);
+    return bufferToBase64Url(spki);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Chuyển chữ ký ASN.1 DER ECDSA của WebAuthn sang định dạng IEEE P1363 raw (r || s) 64 byte cho Web Crypto.
+ */
+export function derToRawEcdsaSignature(derSig: Uint8Array, coordinateBytes = 32): Uint8Array {
+  let offset = 0;
+  const readLength = (): number => {
+    if (offset >= derSig.length) throw new Error('DER signature truncated');
+    const first = derSig[offset++];
+    if ((first & 0x80) === 0) return first;
+    const numOctets = first & 0x7f;
+    if (numOctets === 0 || numOctets > 2 || offset + numOctets > derSig.length) {
+      throw new Error('Invalid DER length encoding');
+    }
+    let len = 0;
+    for (let i = 0; i < numOctets; i++) {
+      len = (len << 8) | derSig[offset++];
+    }
+    return len;
+  };
+
+  if (derSig.length < 8 || derSig[offset++] !== 0x30) {
+    throw new Error('Chữ ký DER không bắt đầu bằng ASN.1 SEQUENCE (0x30).');
+  }
+  const seqLen = readLength();
+  if (offset + seqLen !== derSig.length) {
+    throw new Error('Độ dài SEQUENCE chữ ký DER không khớp.');
+  }
+
+  const readInteger = (): Uint8Array => {
+    if (offset >= derSig.length || derSig[offset++] !== 0x02) {
+      throw new Error('Thiếu thành phần ASN.1 INTEGER (0x02) trong chữ ký DER.');
+    }
+    const len = readLength();
+    if (len <= 0 || offset + len > derSig.length) {
+      throw new Error('Độ dài INTEGER chữ ký DER không hợp lệ.');
+    }
+    const bytes = derSig.slice(offset, offset + len);
+    offset += len;
+    return bytes;
+  };
+
+  const r = readInteger();
+  const s = readInteger();
+  if (offset !== derSig.length) {
+    throw new Error('Chữ ký DER dư byte ở cuối.');
+  }
+
+  const raw = new Uint8Array(coordinateBytes * 2);
+  const copyCoord = (src: Uint8Array, destOffset: number) => {
+    let start = 0;
+    while (start < src.length - 1 && src[start] === 0x00) {
+      start++;
+    }
+    const trimmed = src.slice(start);
+    if (trimmed.length > coordinateBytes) {
+      throw new Error('Tọa độ chữ ký ECDSA vượt quá kích thước P-256.');
+    }
+    raw.set(trimmed, destOffset + (coordinateBytes - trimmed.length));
+  };
+
+  copyCoord(r, 0);
+  copyCoord(s, coordinateBytes);
+  return raw;
+}
+
+export interface WebAuthnAssertionVerificationInput {
+  expectedChallengeB64: string;
+  expectedOrigin: string;
+  expectedRpId?: string;
+  spkiBase64Url: string;
+  clientDataJSON: ArrayBuffer | Uint8Array;
+  authenticatorData: ArrayBuffer | Uint8Array;
+  signatureDer: ArrayBuffer | Uint8Array;
+}
+
+/**
+ * Xác thực mật mã học đối với WebAuthn Assertion theo chuẩn ECDSA P-256 (ES256 / SHA-256).
+ */
+export async function verifyWebAuthnAssertionP256(
+  input: WebAuthnAssertionVerificationInput
+): Promise<{ ok: boolean; reason?: string }> {
+  if (typeof globalThis === 'undefined' || !globalThis.crypto?.subtle) {
+    return {
+      ok: false,
+      reason: 'Trình duyệt không hỗ trợ Web Crypto API để xác minh chữ ký sinh trắc học.',
+    };
+  }
+
+  try {
+    const clientDataBytes = toUint8Array(input.clientDataJSON);
+    const clientDataText = new TextDecoder().decode(clientDataBytes);
+    const clientData = JSON.parse(clientDataText) as {
+      type?: unknown;
+      challenge?: unknown;
+      origin?: unknown;
+    };
+
+    if (clientData.type !== 'webauthn.get') {
+      return { ok: false, reason: 'Loại clientDataJSON không phải webauthn.get.' };
+    }
+    if (
+      typeof clientData.challenge !== 'string' ||
+      !constantTimeEqual(clientData.challenge, input.expectedChallengeB64)
+    ) {
+      return { ok: false, reason: 'Challenge WebAuthn không khớp phiên xác thực.' };
+    }
+    if (clientData.origin !== input.expectedOrigin) {
+      return { ok: false, reason: 'Origin của assertion WebAuthn không khớp tên miền hiện tại.' };
+    }
+
+    const authDataBytes = toUint8Array(input.authenticatorData);
+    if (authDataBytes.length < 37) {
+      return { ok: false, reason: 'authenticatorData WebAuthn không hợp lệ.' };
+    }
+
+    if (input.expectedRpId) {
+      const rpIdDigest = new Uint8Array(
+        await globalThis.crypto.subtle.digest(
+          'SHA-256',
+          new TextEncoder().encode(input.expectedRpId)
+        )
+      );
+      const rpHashHex = bytesToHex(toArrayBuffer(authDataBytes.slice(0, 32)));
+      const expectedRpHashHex = bytesToHex(toArrayBuffer(rpIdDigest));
+      if (!constantTimeEqual(rpHashHex, expectedRpHashHex)) {
+        return { ok: false, reason: 'rpIdHash của WebAuthn không khớp tên miền hiện tại.' };
+      }
+    }
+
+    const flags = authDataBytes[32];
+    const userPresent = (flags & 0x01) !== 0;
+    if (!userPresent) {
+      return { ok: false, reason: 'Thiếu cờ User Present (UP) từ cảm biến sinh trắc học.' };
+    }
+
+    const clientDataHash = new Uint8Array(
+      await globalThis.crypto.subtle.digest('SHA-256', toArrayBuffer(clientDataBytes))
+    );
+    const signedData = new Uint8Array(authDataBytes.length + clientDataHash.length);
+    signedData.set(authDataBytes, 0);
+    signedData.set(clientDataHash, authDataBytes.length);
+
+    const sigBytes = toUint8Array(input.signatureDer);
+    const rawSignature = derToRawEcdsaSignature(sigBytes, 32);
+
+    const spkiBytes = base64UrlToUint8Array(input.spkiBase64Url);
+    const publicKey = await globalThis.crypto.subtle.importKey(
+      'spki',
+      toArrayBuffer(spkiBytes),
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['verify']
+    );
+
+    const isSignatureValid = await globalThis.crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      publicKey,
+      toArrayBuffer(rawSignature),
+      toArrayBuffer(signedData)
+    );
+
+    return isSignatureValid
+      ? { ok: true }
+      : { ok: false, reason: 'Chữ ký số WebAuthn P-256 không hợp lệ.' };
+  } catch (err) {
+    return {
+      ok: false,
+      reason:
+        err instanceof Error
+          ? err.message
+          : 'Không thể xác minh chữ ký mật mã WebAuthn P-256.',
+    };
+  }
 }
 
 export async function checkBiometricAvailability(): Promise<BiometricAvailability> {
@@ -373,10 +752,7 @@ export async function registerMemberBiometric(
           name: `${member.toLowerCase()}@homemoni.local`,
           displayName: memberDisplayName,
         },
-        pubKeyCredParams: [
-          { alg: -7, type: 'public-key' },
-          { alg: -257, type: 'public-key' },
-        ],
+        pubKeyCredParams: [{ alg: -7, type: 'public-key' }],
         authenticatorSelection: {
           authenticatorAttachment: 'platform',
           userVerification: 'required',
@@ -391,9 +767,39 @@ export async function registerMemberBiometric(
       return { success: false, error: 'Chưa hoàn tất đăng ký sinh trắc học.' };
     }
 
+    const attResponse = credential.response as AuthenticatorAttestationResponse & {
+      getPublicKey?: () => ArrayBuffer | null;
+      getPublicKeyAlgorithm?: () => number;
+    };
+
+    let publicKeySpki: string | null = null;
+    const alg =
+      typeof attResponse.getPublicKeyAlgorithm === 'function'
+        ? attResponse.getPublicKeyAlgorithm()
+        : -7;
+    if (alg === -7 && typeof attResponse.getPublicKey === 'function') {
+      const spkiBuffer = attResponse.getPublicKey();
+      if (spkiBuffer) {
+        publicKeySpki = bufferToBase64Url(spkiBuffer);
+      }
+    }
+    if (!publicKeySpki && attResponse.attestationObject) {
+      publicKeySpki = extractP256SpkiFromAttestationObject(attResponse.attestationObject);
+    }
+
+    if (!publicKeySpki) {
+      return {
+        success: false,
+        error:
+          'Thiết bị không trả về khóa công khai chuẩn ECDSA P-256 (ES256). Vui lòng dùng mã Code hoặc trình duyệt hỗ trợ P-256.',
+      };
+    }
+
     return {
       success: true,
       credentialId: bufferToBase64Url(credential.rawId),
+      publicKeySpki,
+      algorithm: -7,
       deviceLabel: getDeviceBiometricLabel(),
     };
   } catch (err) {
@@ -411,7 +817,19 @@ export async function registerMemberBiometric(
   }
 }
 
-export async function verifyMemberBiometric(credentialId: string): Promise<BiometricResult> {
+export async function verifyMemberBiometric(
+  credentialId: string,
+  publicKeySpki?: string
+): Promise<BiometricResult> {
+  if (!publicKeySpki || !publicKeySpki.trim()) {
+    return {
+      success: false,
+      requiresReEnroll: true,
+      error:
+        'Thông tin Face ID cũ chưa có khóa công khai P-256 để xác minh chữ ký. Vui lòng nhập mã Code và đăng ký lại sinh trắc học.',
+    };
+  }
+
   const availability = await checkBiometricAvailability();
   if (!availability.supported) {
     return { success: false, error: availability.reason };
@@ -420,14 +838,16 @@ export async function verifyMemberBiometric(credentialId: string): Promise<Biome
   try {
     const challenge = new Uint8Array(32);
     crypto.getRandomValues(challenge);
+    const expectedChallengeB64 = bufferToBase64Url(challenge);
     const rawIdBytes = base64UrlToUint8Array(credentialId);
 
-    const assertion = await navigator.credentials.get({
+    const assertion = (await navigator.credentials.get({
       publicKey: {
         challenge,
+        rpId: window.location.hostname,
         allowCredentials: [
           {
-            id: rawIdBytes.buffer as ArrayBuffer,
+            id: toArrayBuffer(rawIdBytes),
             type: 'public-key',
             transports: ['internal'],
           },
@@ -435,10 +855,36 @@ export async function verifyMemberBiometric(credentialId: string): Promise<Biome
         userVerification: 'required',
         timeout: 60000,
       },
-    });
+    })) as PublicKeyCredential | null;
 
     if (!assertion) {
       return { success: false, error: 'Xác thực khuôn mặt chưa thành công.' };
+    }
+
+    const assertionCredId = bufferToBase64Url(assertion.rawId);
+    if (assertionCredId !== credentialId && assertion.id !== credentialId) {
+      return {
+        success: false,
+        error: 'Thông tin định danh sinh trắc học trả về không khớp thành viên đã đăng ký.',
+      };
+    }
+
+    const response = assertion.response as AuthenticatorAssertionResponse;
+    const verification = await verifyWebAuthnAssertionP256({
+      expectedChallengeB64,
+      expectedOrigin: window.location.origin,
+      expectedRpId: window.location.hostname,
+      spkiBase64Url: publicKeySpki,
+      clientDataJSON: response.clientDataJSON,
+      authenticatorData: response.authenticatorData,
+      signatureDer: response.signature,
+    });
+
+    if (!verification.ok) {
+      return {
+        success: false,
+        error: verification.reason || 'Xác minh chữ ký sinh trắc học WebAuthn thất bại.',
+      };
     }
 
     return { success: true };

@@ -122,7 +122,10 @@ export function StepUpAuthModal({
     setIsBusy(true);
     setError(null);
     try {
-      const res = await verifyMemberBiometric(memberConfig.webauthnCredentialId);
+      const res = await verifyMemberBiometric(
+        memberConfig.webauthnCredentialId,
+        memberConfig.webauthnPublicKeySpki
+      );
       if (res.success) {
         haptic.success();
         clearAuthLockout(STEP_UP_LOCKOUT_SCOPE);

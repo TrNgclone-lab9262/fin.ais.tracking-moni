@@ -37,8 +37,8 @@ jobs:
       - name: 🛡️ TypeScript Type-Check (npm run lint)
         run: npm run lint
 
-      - name: 🧪 Unit & Security Tests
-        run: npx tsx --test lib/*.test.ts constants/*.test.ts
+      - name: 🧪 Unit & Security Tests (npm test)
+        run: npm test
 
       - name: 🏗️ Production Build (npm run build)
         run: npm run build

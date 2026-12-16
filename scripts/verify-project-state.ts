@@ -17,6 +17,7 @@ const WATCHED_DIRS = [
   'constants',
   'context',
   'lib',
+  'server',
   'src',
   'types',
 ];

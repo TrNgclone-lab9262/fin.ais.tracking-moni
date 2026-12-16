@@ -150,6 +150,8 @@ export const MemberAuthConfigSchema = z.object({
   passcodeHash: z.string().optional(),
   passcodeSalt: z.string().optional(),
   webauthnCredentialId: z.string().optional(),
+  webauthnPublicKeySpki: z.string().optional(),
+  webauthnAlgorithm: z.number().int().optional(),
   webauthnDeviceLabel: z.string().optional(),
   wallpaperBlur: z.number().min(0).max(24).optional(),
   wallpaperDim: z.number().min(10).max(90).optional(),

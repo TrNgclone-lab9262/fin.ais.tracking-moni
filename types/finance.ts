@@ -134,6 +134,8 @@ export interface MemberAuthConfig {
   passcodeHash?: string;
   passcodeSalt?: string;
   webauthnCredentialId?: string;
+  webauthnPublicKeySpki?: string; // Khóa công khai ECDSA P-256 SPKI (Base64URL) để xác minh chữ ký assertion
+  webauthnAlgorithm?: number;     // Thuật toán COSE WebAuthn (-7 = ES256 / P-256)
   webauthnDeviceLabel?: string;
   wallpaperBlur?: number;  // 0 | 8 | 16 px
   wallpaperDim?: number;   // 35 | 55 | 75 %
@@ -156,7 +158,8 @@ export interface AppSettings {
   wifeName: string;
   sharedSplitRatioHusband?: number; // % đóng góp quỹ chung của Chồng (mặc định 50)
   privacyMode?: boolean;            // Ẩn số tiền nhạy cảm
-  pinCode?: string;                 // Legacy PIN 4 số (tự động nâng cấp sang passcodeHash)
+  /** @deprecated Chỉ giữ để đọc/di cư file sao lưu cũ sang passcodeHash PBKDF2 rồi tự xóa */
+  pinCode?: string;
   requireAuthOnOpen?: boolean;      // Yêu cầu xác thực /login mỗi khi mở ứng dụng
   autoLockMinutes?: number;         // Tự động khóa sau X phút không thao tác (0 = tắt)
   lockOnBackground?: boolean;       // Tự động khóa khi ẩn ứng dụng xuống nền

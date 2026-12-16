@@ -284,7 +284,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   wifeName: TEST_WIFE_NAME,
   sharedSplitRatioHusband: 50,
   privacyMode: false,
-  pinCode: '',
   requireAuthOnOpen: false,
   autoLockMinutes: 5,
   lockOnBackground: false,

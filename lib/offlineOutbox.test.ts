@@ -9,6 +9,7 @@ import {
   flushOutboxEntriesPure,
   removeOutboxEntryByKey,
   resetAllFailedOutboxEntries,
+  resetAllSchemaPausedOutboxEntries,
   resetOutboxEntryForRetry,
 } from "./offlineOutbox";
 import { Transaction } from "@/types/finance";
@@ -253,5 +254,88 @@ test("coalesceOutboxEntries tags CURRENT_OUTBOX_SCHEMA_VERSION and flushOutboxEn
   assert.equal(report.remainingEntries[0]?.key, "tx:tx-stale-v0");
   assert.equal(report.remainingEntries[0]?.status, "FAILED");
   assert.ok(report.remainingEntries[0]?.lastError?.includes("không tương thích"));
+});
+
+test("flushOutboxEntriesPure pauses SCHEMA_MISMATCH mutations in PAUSED_SCHEMA_MISMATCH without blocking healthy items and supports recovery", async () => {
+  const challengeMutation: CloudMutation = {
+    type: "UPSERT_SAVINGS_CHALLENGE",
+    payload: {
+      id: "chg_1",
+      name: "Quỹ dự phòng",
+      month: "2026-12",
+      targetAmount: 10_000_000,
+      manualSavedAmount: 0,
+      trackingMode: "MANUAL",
+      color: "#10B981",
+      createdAt: "2026-12-01T00:00:00Z",
+    },
+  };
+  const txMutation: CloudMutation = {
+    type: "UPSERT_TRANSACTION",
+    payload: makeTx("tx-healthy", 120_000),
+  };
+
+  let entries = coalesceOutboxEntries([], challengeMutation, "2026-12-01T01:00:00Z");
+  entries = coalesceOutboxEntries(entries, txMutation, "2026-12-01T01:01:00Z");
+
+  let calls = 0;
+  const report = await flushOutboxEntriesPure(
+    entries,
+    async (mutation) => {
+      calls += 1;
+      if (mutation.type === "UPSERT_SAVINGS_CHALLENGE") {
+        throw new Error('relation "public.savings_challenges" does not exist');
+      }
+    },
+    {
+      classifyError: (err) =>
+        err instanceof Error && err.message.includes("does not exist")
+          ? "SCHEMA_MISMATCH"
+          : "RETRYABLE",
+    }
+  );
+
+  assert.equal(calls, 2);
+  assert.equal(report.succeeded, 1);
+  assert.equal(report.pausedSchemaMismatch, 1);
+  assert.equal(report.deadLettered, 0);
+  assert.equal(report.remainingEntries.length, 1);
+  assert.equal(report.remainingEntries[0]?.status, "PAUSED_SCHEMA_MISMATCH");
+
+  // Lần flush tiếp theo tự động bỏ qua PAUSED_SCHEMA_MISMATCH để không spam server
+  let secondCalls = 0;
+  const secondReport = await flushOutboxEntriesPure(report.remainingEntries, async () => {
+    secondCalls += 1;
+  });
+  assert.equal(secondCalls, 0);
+  assert.equal(secondReport.remainingEntries[0]?.status, "PAUSED_SCHEMA_MISMATCH");
+
+  // Sau khi người dùng chạy migration SQL và bấm khôi phục -> reset về PENDING và đẩy thành công
+  const recovered = resetAllSchemaPausedOutboxEntries(secondReport.remainingEntries);
+  assert.equal(recovered[0]?.status, "PENDING");
+  const finalReport = await flushOutboxEntriesPure(recovered, async () => undefined);
+  assert.equal(finalReport.succeeded, 1);
+  assert.equal(finalReport.remainingEntries.length, 0);
+
+  // Kiểm tra overflow giữ lại PAUSED_SCHEMA_MISMATCH trước FAILED
+  let overflowQueue = coalesceOutboxEntries([], challengeMutation, "2026-12-01T02:00:00Z", {
+    initialStatus: "PAUSED_SCHEMA_MISMATCH",
+    lastError: "Thiếu bảng",
+    maxEntries: 2,
+  });
+  overflowQueue = coalesceOutboxEntries(
+    overflowQueue,
+    { type: "UPSERT_TRANSACTION", payload: makeTx("tx-old-fail", 10_000) },
+    "2026-12-01T01:00:00Z",
+    { initialStatus: "FAILED", maxEntries: 2 }
+  );
+  overflowQueue = coalesceOutboxEntries(
+    overflowQueue,
+    { type: "UPSERT_TRANSACTION", payload: makeTx("tx-new", 20_000) },
+    "2026-12-01T03:00:00Z",
+    { maxEntries: 2 }
+  );
+  assert.equal(overflowQueue.some((e) => e.key === "challenge:chg_1"), true);
+  assert.equal(overflowQueue.some((e) => e.key === "tx:tx-old-fail"), false);
 });
 

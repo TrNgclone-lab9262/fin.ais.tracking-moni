@@ -647,5 +647,24 @@ test('scoped localStorage partitioning isolates users/households and purgeUserSc
   }
 });
 
+test('DEFAULT_SETTINGS, buildSyncBundleJson, and mergeFinanceData never retain plaintext pinCode', () => {
+  assert.equal('pinCode' in DEFAULT_SETTINGS, false);
+
+  const local = createBaseState();
+  local.settings = {
+    ...local.settings,
+    pinCode: '1234',
+  };
+  const exportedJson = buildSyncBundleJson(local);
+  assert.equal(exportedJson.includes('"pinCode"'), false);
+
+  const incoming = createBaseState();
+  const merged = mergeFinanceData(local, incoming, {
+    mode: 'MERGE',
+    keepLocalSecurity: true,
+  });
+  assert.equal('pinCode' in merged.settings, false);
+});
+
 
 

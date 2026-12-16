@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { APP_ECOSYSTEM_REGISTRY, getUrgentSkyOneAlert } from "./appRegistry";
+import {
+  APP_ECOSYSTEM_REGISTRY,
+  computeShortestCarouselDelta,
+  getUrgentSkyOneAlert,
+  wrapCarouselIndex,
+} from "./appRegistry";
 import { createTestSkyOneLoan } from "@/constants/testFixtures";
 
 test("APP_ECOSYSTEM_REGISTRY exposes FINANCE, GOLD, SKYONE, and INTERIOR definitions", () => {
@@ -43,4 +48,25 @@ test("getUrgentSkyOneAlert activates only when overdue or <= 10 days before due 
   assert.ok(overdueAlert);
   assert.equal(overdueAlert.kind, "danger");
   assert.match(overdueAlert.detailLabel, /quá hạn/);
+});
+
+test("continuous launcher carousel wraps seamlessly across INTERIOR → FINANCE → GOLD → SKYONE → INTERIOR → FINANCE", () => {
+  const ids = APP_ECOSYSTEM_REGISTRY.map((item) => item.id);
+  // Window [-1, 0, +1, +2, +3, +4] around FINANCE (0)
+  const sequence = [-1, 0, 1, 2, 3, 4].map((slot) => ids[wrapCarouselIndex(slot, ids.length)]);
+  assert.deepEqual(sequence, [
+    "INTERIOR",
+    "FINANCE",
+    "GOLD",
+    "SKYONE",
+    "INTERIOR",
+    "FINANCE",
+  ]);
+
+  // Đường đi ngắn nhất từ FINANCE (0) sang INTERIOR (3) là -1 bước sang trái
+  assert.equal(computeShortestCarouselDelta(0, 3, 4), -1);
+  // Đường đi ngắn nhất từ INTERIOR (3) sang FINANCE (0) là +1 bước sang phải
+  assert.equal(computeShortestCarouselDelta(3, 0, 4), 1);
+  // Từ FINANCE (0) sang GOLD (1) là +1
+  assert.equal(computeShortestCarouselDelta(0, 1, 4), 1);
 });

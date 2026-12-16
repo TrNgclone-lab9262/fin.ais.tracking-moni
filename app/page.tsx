@@ -27,11 +27,16 @@ import { InteriorBottomNavBar } from "@/components/interior/InteriorBottomNavBar
 import { OverviewView } from "@/components/views/OverviewView";
 import { AccountsView } from "@/components/views/AccountsView";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function lazyWithRetry<T extends React.ComponentType<any>>(
+type InferLazyComponentProps<T> = T extends (props: infer P) => React.ReactNode
+  ? P
+  : T extends new (props: infer P) => React.Component<unknown, unknown>
+    ? P
+    : Record<string, never>;
+
+function lazyWithRetry<T extends React.JSXElementConstructor<never>>(
   importer: () => Promise<{ default: T }>
-): React.LazyExoticComponent<T> {
-  return lazy<T>(async () => {
+): React.ComponentType<InferLazyComponentProps<T>> {
+  const loadWithRetry = async () => {
     try {
       return await importer();
     } catch (firstErr) {
@@ -52,7 +57,11 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
         throw firstErr;
       }
     }
-  });
+  };
+
+  return lazy(
+    loadWithRetry as unknown as Parameters<typeof lazy>[0]
+  ) as unknown as React.ComponentType<InferLazyComponentProps<T>>;
 }
 
 function ViewLoadingFallback({ label = "Đang tải phân hệ…" }: { label?: string }) {
@@ -112,58 +121,7 @@ const LazyMobileNumpadSheet = lazyWithRetry(() =>
   }))
 );
 
-class InteriorChunkErrorBoundary extends React.Component<
-  { children: React.ReactNode },
-  { hasError: boolean; message: string }
-> {
-  constructor(props: { children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false, message: "" };
-  }
-
-  static getDerivedStateFromError(error: unknown) {
-    return {
-      hasError: true,
-      message: error instanceof Error ? error.message : "Không thể tải module Studio 3D.",
-    };
-  }
-
-  componentDidCatch(error: unknown) {
-    console.warn("InteriorStudioView load error:", error);
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30 p-6 text-center space-y-3">
-          <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            Không thể tải phân hệ SKYONE 3D Interior
-          </p>
-          <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-            Kết nối mạng bị gián đoạn hoặc trình duyệt đang giữ bản nhớ đệm cũ ({this.state.message}).
-          </p>
-          <div className="flex items-center justify-center gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => this.setState({ hasError: false, message: "" })}
-              className="px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold cursor-pointer"
-            >
-              Thử tải lại
-            </button>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
-            >
-              Làm mới trang
-            </button>
-          </div>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
+import { ModuleChunkErrorBoundary } from "@/components/common/ModuleChunkErrorBoundary";
 
 // 2. Mobile-Specific Views (Thu chi)
 import { MobileOverviewView } from "@/components/mobile/views/MobileOverviewView";
@@ -305,15 +263,17 @@ export default function HomePage() {
   const renderMainView = (mobileViewport: boolean) => {
     if (activeApp === "GOLD") {
       return (
-        <Suspense fallback={<ViewLoadingFallback label="Đang tải Kho Vàng & Tài sản…" />}>
-          <LazyGoldVaultView />
-        </Suspense>
+        <ModuleChunkErrorBoundary moduleName="Kho Vàng & Tài sản">
+          <Suspense fallback={<ViewLoadingFallback label="Đang tải Kho Vàng & Tài sản…" />}>
+            <LazyGoldVaultView />
+          </Suspense>
+        </ModuleChunkErrorBoundary>
       );
     }
 
     if (activeApp === "INTERIOR") {
       return (
-        <InteriorChunkErrorBoundary>
+        <ModuleChunkErrorBoundary moduleName="SKYONE 3D Interior">
           <Suspense
             fallback={
               <div className="space-y-4">
@@ -326,15 +286,17 @@ export default function HomePage() {
           >
             <LazyInteriorStudioView />
           </Suspense>
-        </InteriorChunkErrorBoundary>
+        </ModuleChunkErrorBoundary>
       );
     }
 
     if (activeApp === "SKYONE") {
       return (
-        <Suspense fallback={<ViewLoadingFallback label="Đang tải SKYONE Loan Hub…" />}>
-          <LazySkyOneLoanView />
-        </Suspense>
+        <ModuleChunkErrorBoundary moduleName="SKYONE Loan Hub">
+          <Suspense fallback={<ViewLoadingFallback label="Đang tải SKYONE Loan Hub…" />}>
+            <LazySkyOneLoanView />
+          </Suspense>
+        </ModuleChunkErrorBoundary>
       );
     }
 
@@ -355,9 +317,11 @@ export default function HomePage() {
         return mobileViewport ? (
           <MobileTransactionsView onOpenAddModal={() => setIsMobileNumpadOpen(true)} />
         ) : (
-          <Suspense fallback={<ViewLoadingFallback label="Đang tải Sổ giao dịch…" />}>
-            <LazyTransactionsView />
-          </Suspense>
+          <ModuleChunkErrorBoundary moduleName="Sổ giao dịch">
+            <Suspense fallback={<ViewLoadingFallback label="Đang tải Sổ giao dịch…" />}>
+              <LazyTransactionsView />
+            </Suspense>
+          </ModuleChunkErrorBoundary>
         );
       case "accounts":
         return (
@@ -369,16 +333,20 @@ export default function HomePage() {
         return mobileViewport ? (
           <MobilePlanningView />
         ) : (
-          <Suspense fallback={<ViewLoadingFallback label="Đang tải Kế hoạch & Ngân sách…" />}>
-            <LazyPlanningView />
-          </Suspense>
+          <ModuleChunkErrorBoundary moduleName="Kế hoạch & Ngân sách">
+            <Suspense fallback={<ViewLoadingFallback label="Đang tải Kế hoạch & Ngân sách…" />}>
+              <LazyPlanningView />
+            </Suspense>
+          </ModuleChunkErrorBoundary>
         );
       case "debts_invest":
         return (
           <QuickAuthGate viewId="debts_invest">
-            <Suspense fallback={<ViewLoadingFallback label="Đang tải Công nợ & Đầu tư…" />}>
-              <LazyDebtsInvestView />
-            </Suspense>
+            <ModuleChunkErrorBoundary moduleName="Công nợ & Đầu tư">
+              <Suspense fallback={<ViewLoadingFallback label="Đang tải Công nợ & Đầu tư…" />}>
+                <LazyDebtsInvestView />
+              </Suspense>
+            </ModuleChunkErrorBoundary>
           </QuickAuthGate>
         );
       default:
@@ -505,15 +473,17 @@ export default function HomePage() {
         <div className="min-h-screen bg-[var(--background)] flex flex-col">
           {localOnlyBanner}
           <div className="flex-1">
-            <Suspense
-              fallback={
-                <div className="min-h-screen bg-[var(--background)] flex items-center justify-center p-6">
-                  <ViewLoadingFallback label="Đang mở Hệ sinh thái HOME MONI…" />
-                </div>
-              }
-            >
-              <LazyAppLauncherView onOpenBackupModal={() => setIsBackupModalOpen(true)} />
-            </Suspense>
+            <ModuleChunkErrorBoundary moduleName="Hệ sinh thái HOME MONI">
+              <Suspense
+                fallback={
+                  <div className="min-h-screen bg-[var(--background)] flex items-center justify-center p-6">
+                    <ViewLoadingFallback label="Đang mở Hệ sinh thái HOME MONI…" />
+                  </div>
+                }
+              >
+                <LazyAppLauncherView onOpenBackupModal={() => setIsBackupModalOpen(true)} />
+              </Suspense>
+            </ModuleChunkErrorBoundary>
           </div>
         </div>
       ) : !isMobileShell ? (
@@ -558,23 +528,35 @@ export default function HomePage() {
       {activeApp === "FINANCE" && (
         <>
           {isGlobalScannerOpen && (
-            <Suspense fallback={null}>
-              <LazyReceiptScannerModal
-                isOpen={isGlobalScannerOpen}
-                onClose={() => setIsGlobalScannerOpen(false)}
-                onApplyReceipt={handleApplyGlobalReceipt}
-                onApplyTransactions={(batch) => addTransactionsBatch(batch)}
-              />
-            </Suspense>
+            <ModuleChunkErrorBoundary
+              moduleName="Quét hóa đơn AI"
+              variant="modal"
+              onClose={() => setIsGlobalScannerOpen(false)}
+            >
+              <Suspense fallback={null}>
+                <LazyReceiptScannerModal
+                  isOpen={isGlobalScannerOpen}
+                  onClose={() => setIsGlobalScannerOpen(false)}
+                  onApplyReceipt={handleApplyGlobalReceipt}
+                  onApplyTransactions={(batch) => addTransactionsBatch(batch)}
+                />
+              </Suspense>
+            </ModuleChunkErrorBoundary>
           )}
 
           {isMobileNumpadOpen && (
-            <Suspense fallback={null}>
-              <LazyMobileNumpadSheet
-                isOpen={isMobileNumpadOpen}
-                onClose={() => setIsMobileNumpadOpen(false)}
-              />
-            </Suspense>
+            <ModuleChunkErrorBoundary
+              moduleName="Nhập nhanh giao dịch"
+              variant="modal"
+              onClose={() => setIsMobileNumpadOpen(false)}
+            >
+              <Suspense fallback={null}>
+                <LazyMobileNumpadSheet
+                  isOpen={isMobileNumpadOpen}
+                  onClose={() => setIsMobileNumpadOpen(false)}
+                />
+              </Suspense>
+            </ModuleChunkErrorBoundary>
           )}
 
           <TransactionFormModal
@@ -598,32 +580,46 @@ export default function HomePage() {
       />
 
       {systemHubState.isOpen && (
-        <Suspense fallback={null}>
-          <LazySystemHubModal
-            onOpenBackupModal={() => setIsBackupModalOpen(true)}
-            onOpenResetConfirm={() => setIsResetConfirmOpen(true)}
-          />
-        </Suspense>
+        <ModuleChunkErrorBoundary moduleName="Trung tâm Hệ thống" variant="modal">
+          <Suspense fallback={null}>
+            <LazySystemHubModal
+              onOpenBackupModal={() => setIsBackupModalOpen(true)}
+              onOpenResetConfirm={() => setIsResetConfirmOpen(true)}
+            />
+          </Suspense>
+        </ModuleChunkErrorBoundary>
       )}
 
       {isBackupModalOpen && (
-        <Suspense fallback={null}>
-          <LazyExportImportModal
-            isOpen={isBackupModalOpen}
-            onClose={() => setIsBackupModalOpen(false)}
-            onOpenResetDemo={() => setIsResetConfirmOpen(true)}
-            onOpenPdfReport={() => setIsPdfReportOpen(true)}
-          />
-        </Suspense>
+        <ModuleChunkErrorBoundary
+          moduleName="Sao lưu & Đồng bộ"
+          variant="modal"
+          onClose={() => setIsBackupModalOpen(false)}
+        >
+          <Suspense fallback={null}>
+            <LazyExportImportModal
+              isOpen={isBackupModalOpen}
+              onClose={() => setIsBackupModalOpen(false)}
+              onOpenResetDemo={() => setIsResetConfirmOpen(true)}
+              onOpenPdfReport={() => setIsPdfReportOpen(true)}
+            />
+          </Suspense>
+        </ModuleChunkErrorBoundary>
       )}
 
       {isPdfReportOpen && (
-        <Suspense fallback={null}>
-          <LazyMonthlyPdfReportModal
-            isOpen={isPdfReportOpen}
-            onClose={() => setIsPdfReportOpen(false)}
-          />
-        </Suspense>
+        <ModuleChunkErrorBoundary
+          moduleName="Báo cáo PDF tháng"
+          variant="modal"
+          onClose={() => setIsPdfReportOpen(false)}
+        >
+          <Suspense fallback={null}>
+            <LazyMonthlyPdfReportModal
+              isOpen={isPdfReportOpen}
+              onClose={() => setIsPdfReportOpen(false)}
+            />
+          </Suspense>
+        </ModuleChunkErrorBoundary>
       )}
 
       <ReleaseNotesModal />
