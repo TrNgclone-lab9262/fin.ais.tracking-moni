@@ -2,11 +2,11 @@
 
 import React from "react";
 import { Box, ClipboardList, ShieldCheck, CheckSquare } from "lucide-react";
-import { useFinance } from "@/context/FinanceContext";
+import { useFinanceShell } from "@/context/FinanceContext";
 import { UnifiedBottomNavBar } from "@/components/shell/UnifiedBottomNavBar";
 
 export function InteriorBottomNavBar() {
-  const { interiorTab, setInteriorTab } = useFinance();
+  const { interiorTab, setInteriorTab } = useFinanceShell();
 
   return (
     <UnifiedBottomNavBar

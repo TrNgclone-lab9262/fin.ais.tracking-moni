@@ -199,3 +199,32 @@ test('Production Express server app hard-locks /api/ai/session and /api/ai/* whe
     await srv.close();
   }
 });
+
+test('Express server emits and safely echoes X-Request-Id correlation header', async () => {
+  const srv = await startTestServer({
+    isProduction: false,
+    env: { NODE_ENV: 'development' },
+  });
+
+  try {
+    const autoRes = await fetch(`${srv.baseUrl}/api/health`);
+    const autoReqId = autoRes.headers.get('x-request-id');
+    assert.ok(autoReqId && autoReqId.length >= 8);
+
+    const customId = 'e2e-trace-01_ABC';
+    const echoRes = await fetch(`${srv.baseUrl}/api/health`, {
+      headers: { 'X-Request-Id': customId },
+    });
+    assert.equal(echoRes.headers.get('x-request-id'), customId);
+
+    const invalidId = 'bad id with spaces; DROP TABLE';
+    const sanitizedRes = await fetch(`${srv.baseUrl}/api/health`, {
+      headers: { 'X-Request-Id': invalidId },
+    });
+    const returnedId = sanitizedRes.headers.get('x-request-id');
+    assert.ok(returnedId && returnedId !== invalidId);
+    assert.match(returnedId, /^[a-zA-Z0-9._-]{8,64}$/);
+  } finally {
+    await srv.close();
+  }
+});

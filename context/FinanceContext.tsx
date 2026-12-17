@@ -28,14 +28,19 @@ import type {
   TransactionType,
 } from "@/types/finance";
 import type {
+  AnalyticsAlertsContextType,
   AuthGateStage,
   AutoPostNotice,
+  CloudSyncContextType,
   CreditCardInfo,
+  EcosystemDomainsContextType,
   FinanceContextType,
+  FinanceLedgerContextType,
   NavTab,
   OverviewSubTab,
   PerspectiveMode,
   QuickRecordUndoEntry,
+  ShellSecurityContextType,
   TransactionInput,
 } from "@/context/financeContextTypes";
 import { useCloudSyncDomain } from "@/context/useCloudSyncDomain";
@@ -69,6 +74,19 @@ export type {
   CreditCardInfo,
 };
 
+export type {
+  ShellSecurityContextType,
+  CloudSyncContextType,
+  FinanceLedgerContextType,
+  EcosystemDomainsContextType,
+  AnalyticsAlertsContextType,
+};
+
+const ShellSecurityContext = createContext<ShellSecurityContextType | undefined>(undefined);
+const CloudSyncContext = createContext<CloudSyncContextType | undefined>(undefined);
+const FinanceLedgerContext = createContext<FinanceLedgerContextType | undefined>(undefined);
+const EcosystemDomainsContext = createContext<EcosystemDomainsContextType | undefined>(undefined);
+const AnalyticsAlertsContext = createContext<AnalyticsAlertsContextType | undefined>(undefined);
 const FinanceContext = createContext<FinanceContextType | undefined>(undefined);
 
 export function FinanceProvider({ children }: { children: ReactNode }) {
@@ -394,7 +412,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     switchSubApp: securityAndShell.switchSubApp,
   });
 
-  const value = useMemo<FinanceContextType>(
+  const shellSecurityValue = useMemo<ShellSecurityContextType>(
     () => ({
       isLoaded,
       activeApp,
@@ -416,11 +434,39 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       setInteriorTab: securityAndShell.setInteriorTab,
       switchSubApp: securityAndShell.switchSubApp,
       openAppLauncher: securityAndShell.openAppLauncher,
-      getSkyOneLinkForTransaction: skyoneDomain.getSkyOneLinkForTransaction,
       systemHubState: securityAndShell.systemHubState,
       openSystemHub: securityAndShell.openSystemHub,
       closeSystemHub: securityAndShell.closeSystemHub,
       setSystemHubTab: securityAndShell.setSystemHubTab,
+      activePerspective,
+      setActivePerspective,
+      themeMode: securityAndShell.themeMode,
+      setThemeMode: securityAndShell.setThemeMode,
+      toggleThemeMode: securityAndShell.toggleThemeMode,
+      isPrivacyMode: securityAndShell.isPrivacyMode,
+      togglePrivacyMode: securityAndShell.togglePrivacyMode,
+      isAppLocked,
+      hasPasscodeProtection: securityAndShell.hasPasscodeProtection,
+      hasAuthCredential: securityAndShell.hasAuthCredential,
+      unlockedProtectedViews,
+      isViewProtectedByQuickAuth: securityAndShell.isViewProtectedByQuickAuth,
+      isViewUnlockedInSession: securityAndShell.isViewUnlockedInSession,
+      unlockProtectedView: securityAndShell.unlockProtectedView,
+      toggleQuickAuthView: securityAndShell.toggleQuickAuthView,
+      verifyMemberPasscode: securityAndShell.verifyMemberPasscode,
+      unlockWithPasscode: securityAndShell.unlockWithPasscode,
+      unlockWithBiometricSuccess: securityAndShell.unlockWithBiometricSuccess,
+      setMemberPasscode: securityAndShell.setMemberPasscode,
+      clearMemberPasscode: securityAndShell.clearMemberPasscode,
+      updateMemberAuthConfig: securityAndShell.updateMemberAuthConfig,
+      lockApp: securityAndShell.lockApp,
+      bypassLockForFirstSetup: securityAndShell.bypassLockForFirstSetup,
+    }),
+    [isLoaded, activeApp, activePerspective, isAppLocked, unlockedProtectedViews, securityAndShell]
+  );
+
+  const cloudSyncValue = useMemo<CloudSyncContextType>(
+    () => ({
       isSupabaseEnvReady: cloudSync.isSupabaseEnvReady,
       authGateStage: cloudSync.authGateStage,
       cloudUser: cloudSync.cloudUser,
@@ -460,29 +506,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       rotateHouseholdInviteCode: cloudSync.rotateHouseholdInviteCode,
       leaveCloudHousehold: cloudSync.leaveCloudHousehold,
       pushLocalStateToCloud: cloudSync.pushLocalStateToCloud,
-      activePerspective,
-      setActivePerspective,
-      themeMode: securityAndShell.themeMode,
-      setThemeMode: securityAndShell.setThemeMode,
-      toggleThemeMode: securityAndShell.toggleThemeMode,
-      isPrivacyMode: securityAndShell.isPrivacyMode,
-      togglePrivacyMode: securityAndShell.togglePrivacyMode,
-      isAppLocked,
-      hasPasscodeProtection: securityAndShell.hasPasscodeProtection,
-      hasAuthCredential: securityAndShell.hasAuthCredential,
-      unlockedProtectedViews,
-      isViewProtectedByQuickAuth: securityAndShell.isViewProtectedByQuickAuth,
-      isViewUnlockedInSession: securityAndShell.isViewUnlockedInSession,
-      unlockProtectedView: securityAndShell.unlockProtectedView,
-      toggleQuickAuthView: securityAndShell.toggleQuickAuthView,
-      verifyMemberPasscode: securityAndShell.verifyMemberPasscode,
-      unlockWithPasscode: securityAndShell.unlockWithPasscode,
-      unlockWithBiometricSuccess: securityAndShell.unlockWithBiometricSuccess,
-      setMemberPasscode: securityAndShell.setMemberPasscode,
-      clearMemberPasscode: securityAndShell.clearMemberPasscode,
-      updateMemberAuthConfig: securityAndShell.updateMemberAuthConfig,
-      lockApp: securityAndShell.lockApp,
-      bypassLockForFirstSetup: securityAndShell.bypassLockForFirstSetup,
+    }),
+    [cloudSync]
+  );
+
+  const ledgerValue = useMemo<FinanceLedgerContextType>(
+    () => ({
       categories,
       accounts,
       transactions,
@@ -493,7 +522,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       recurringRules,
       savingsChallenges,
       settings,
-      notifications: analyticsAndAlerts.notifications,
+      quickRecordUndo: ledger.quickRecordUndo,
+      quickApplyRecurringNotification: ledger.quickApplyRecurringNotification,
+      dismissQuickRecordUndo: ledger.dismissQuickRecordUndo,
       selectedMonth,
       selectedCategory,
       selectedType,
@@ -547,6 +578,38 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       recurringHistorySuggestions: ledger.recurringHistorySuggestions,
       acceptRecurringSuggestion: ledger.acceptRecurringSuggestion,
       dismissRecurringSuggestion: ledger.dismissRecurringSuggestion,
+      updateSettings: ledger.updateSettings,
+      resetToMockData: ledger.resetToMockData,
+      exportBackup: ledger.exportBackup,
+      exportCsvReport: ledger.exportCsvReport,
+      importBackup: ledger.importBackup,
+      getSyncBundleJson: ledger.getSyncBundleJson,
+      previewSyncBundle: ledger.previewSyncBundle,
+      importSyncBundle: ledger.importSyncBundle,
+    }),
+    [
+      categories,
+      accounts,
+      transactions,
+      budgets,
+      goals,
+      debts,
+      investments,
+      recurringRules,
+      savingsChallenges,
+      settings,
+      selectedMonth,
+      selectedCategory,
+      selectedType,
+      selectedAccount,
+      searchQuery,
+      ledger,
+    ]
+  );
+
+  const ecosystemValue = useMemo<EcosystemDomainsContextType>(
+    () => ({
+      getSkyOneLinkForTransaction: skyoneDomain.getSkyOneLinkForTransaction,
       skyoneLoan,
       skyoneAutoSyncedNotice: securityAndShell.skyoneAutoSyncedNotice,
       dismissSkyoneAutoSyncedNotice: securityAndShell.dismissSkyoneAutoSyncedNotice,
@@ -628,19 +691,34 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       canRedoInterior: interiorRedoStack.length > 0,
       updateInteriorTargetHandoverDate: interiorDomain.updateInteriorTargetHandoverDate,
       resetInteriorStudio: interiorDomain.resetInteriorStudio,
-      updateSettings: ledger.updateSettings,
-      markNotificationRead: analyticsAndAlerts.markNotificationRead,
+    }),
+    [
+      skyoneLoan,
+      goldPortfolio,
+      goldSimulatorPresetTarget,
+      interiorStudio,
+      interiorUndoStack.length,
+      interiorRedoStack.length,
+      securityAndShell.skyoneAutoSyncedNotice,
+      securityAndShell.dismissSkyoneAutoSyncedNotice,
+      skyoneDomain,
+      goldDomain,
+      interiorDomain,
+    ]
+  );
+
+  const analyticsValue = useMemo<AnalyticsAlertsContextType>(
+    () => ({
+      notifications: analyticsAndAlerts.notifications,
       unifiedDueReminders: analyticsAndAlerts.unifiedDueReminders,
       skyoneReminders: analyticsAndAlerts.skyoneReminders,
       floatingToastItems: analyticsAndAlerts.floatingToastItems,
       snoozedToastIds,
       snoozeFloatingToast: analyticsAndAlerts.snoozeFloatingToast,
       restoreSnoozedToasts: analyticsAndAlerts.restoreSnoozedToasts,
-      quickRecordUndo: ledger.quickRecordUndo,
-      quickApplyRecurringNotification: ledger.quickApplyRecurringNotification,
       quickPayInstallmentNotification: analyticsAndAlerts.quickPayInstallmentNotification,
       undoLastQuickRecord: analyticsAndAlerts.undoLastQuickRecord,
-      dismissQuickRecordUndo: ledger.dismissQuickRecordUndo,
+      markNotificationRead: analyticsAndAlerts.markNotificationRead,
       repayingCreditCardInfo: analyticsAndAlerts.repayingCreditCardInfo,
       openCreditCardRepayment: analyticsAndAlerts.openCreditCardRepayment,
       closeCreditCardRepayment: analyticsAndAlerts.closeCreditCardRepayment,
@@ -648,13 +726,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       browserNotifEnabled: analyticsAndAlerts.browserNotifEnabled,
       enableBrowserNotifications: analyticsAndAlerts.enableBrowserNotifications,
       disableBrowserNotifications: analyticsAndAlerts.disableBrowserNotifications,
-      resetToMockData: ledger.resetToMockData,
-      exportBackup: ledger.exportBackup,
-      exportCsvReport: ledger.exportCsvReport,
-      importBackup: ledger.importBackup,
-      getSyncBundleJson: ledger.getSyncBundleJson,
-      previewSyncBundle: ledger.previewSyncBundle,
-      importSyncBundle: ledger.importSyncBundle,
       availableMonths: analyticsAndAlerts.availableMonths,
       summary: analyticsAndAlerts.summary,
       budgetSummary: analyticsAndAlerts.budgetSummary,
@@ -672,45 +743,63 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       unifiedInbox: analyticsAndAlerts.unifiedInbox,
       navigateToEcosystemAlert: analyticsAndAlerts.navigateToEcosystemAlert,
     }),
-    [
-      isLoaded,
-      activeApp,
-      activePerspective,
-      isAppLocked,
-      unlockedProtectedViews,
-      categories,
-      accounts,
-      transactions,
-      budgets,
-      goals,
-      debts,
-      investments,
-      recurringRules,
-      savingsChallenges,
-      settings,
-      selectedMonth,
-      selectedCategory,
-      selectedType,
-      selectedAccount,
-      searchQuery,
-      skyoneLoan,
-      goldPortfolio,
-      goldSimulatorPresetTarget,
-      interiorStudio,
-      interiorUndoStack.length,
-      interiorRedoStack.length,
-      snoozedToastIds,
-      cloudSync,
-      securityAndShell,
-      ledger,
-      skyoneDomain,
-      goldDomain,
-      interiorDomain,
-      analyticsAndAlerts,
-    ]
+    [snoozedToastIds, analyticsAndAlerts]
   );
 
-  return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>;
+  const value = useMemo<FinanceContextType>(
+    () => ({
+      ...shellSecurityValue,
+      ...cloudSyncValue,
+      ...ledgerValue,
+      ...ecosystemValue,
+      ...analyticsValue,
+    }),
+    [shellSecurityValue, cloudSyncValue, ledgerValue, ecosystemValue, analyticsValue]
+  );
+
+  return (
+    <ShellSecurityContext.Provider value={shellSecurityValue}>
+      <CloudSyncContext.Provider value={cloudSyncValue}>
+        <FinanceLedgerContext.Provider value={ledgerValue}>
+          <EcosystemDomainsContext.Provider value={ecosystemValue}>
+            <AnalyticsAlertsContext.Provider value={analyticsValue}>
+              <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>
+            </AnalyticsAlertsContext.Provider>
+          </EcosystemDomainsContext.Provider>
+        </FinanceLedgerContext.Provider>
+      </CloudSyncContext.Provider>
+    </ShellSecurityContext.Provider>
+  );
+}
+
+export function useFinanceShell(): ShellSecurityContextType {
+  const ctx = useContext(ShellSecurityContext);
+  if (!ctx) throw new Error("useFinanceShell phải được sử dụng bên trong FinanceProvider");
+  return ctx;
+}
+
+export function useFinanceCloud(): CloudSyncContextType {
+  const ctx = useContext(CloudSyncContext);
+  if (!ctx) throw new Error("useFinanceCloud phải được sử dụng bên trong FinanceProvider");
+  return ctx;
+}
+
+export function useFinanceLedger(): FinanceLedgerContextType {
+  const ctx = useContext(FinanceLedgerContext);
+  if (!ctx) throw new Error("useFinanceLedger phải được sử dụng bên trong FinanceProvider");
+  return ctx;
+}
+
+export function useFinanceEcosystem(): EcosystemDomainsContextType {
+  const ctx = useContext(EcosystemDomainsContext);
+  if (!ctx) throw new Error("useFinanceEcosystem phải được sử dụng bên trong FinanceProvider");
+  return ctx;
+}
+
+export function useFinanceAnalytics(): AnalyticsAlertsContextType {
+  const ctx = useContext(AnalyticsAlertsContext);
+  if (!ctx) throw new Error("useFinanceAnalytics phải được sử dụng bên trong FinanceProvider");
+  return ctx;
 }
 
 export function useFinance() {

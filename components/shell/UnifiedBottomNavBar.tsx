@@ -41,6 +41,7 @@ export function UnifiedBottomNavBar({
             key={item.id}
             type="button"
             data-testid={item.testId}
+            aria-current={item.isActive ? "page" : undefined}
             onClick={() => {
               haptic.light();
               item.onClick();

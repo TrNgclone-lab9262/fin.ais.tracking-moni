@@ -2,7 +2,12 @@
 
 import React from "react";
 import { Plus, Calendar, RotateCcw, Camera } from "lucide-react";
-import { useFinance, NavTab } from "@/context/FinanceContext";
+import {
+  useFinanceAnalytics,
+  useFinanceLedger,
+  useFinanceShell,
+  NavTab,
+} from "@/context/FinanceContext";
 import { getCurrentMonthKey, getMonthDisplayLabel } from "@/lib/formatters";
 import { useHaptic } from "@/src/hooks/useHaptic";
 import { UnifiedTopBar } from "@/components/shell/UnifiedTopBar";
@@ -20,15 +25,9 @@ export function TopBar({
   onOpenResetConfirm,
   onOpenScanner,
 }: TopBarProps) {
-  const {
-    selectedMonth,
-    setSelectedMonth,
-    availableMonths,
-    activeTab,
-    activePerspective,
-    setActivePerspective,
-    settings,
-  } = useFinance();
+  const { activeTab, activePerspective, setActivePerspective } = useFinanceShell();
+  const { selectedMonth, setSelectedMonth, settings } = useFinanceLedger();
+  const { availableMonths } = useFinanceAnalytics();
 
   const haptic = useHaptic();
 

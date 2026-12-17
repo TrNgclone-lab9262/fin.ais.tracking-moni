@@ -8,7 +8,7 @@ import {
   LayoutGrid,
 } from "lucide-react";
 import { EcosystemAppId } from "@/lib/appRegistry";
-import { useFinance } from "@/context/FinanceContext";
+import { useFinanceShell } from "@/context/FinanceContext";
 import { usePWAUpdate } from "@/context/PWAUpdateContext";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { APP_VERSION } from "@/constants/appVersion";
@@ -53,7 +53,7 @@ export function UnifiedSidebar({
   groups,
   navAriaLabel,
 }: UnifiedSidebarProps) {
-  const { openSystemHub, openAppLauncher } = useFinance();
+  const { openSystemHub, openAppLauncher } = useFinanceShell();
   const { hasUpdate } = usePWAUpdate();
   const { isCompact } = useResponsive();
   const theme = SUB_APP_THEMES[appId];
@@ -167,6 +167,7 @@ export function UnifiedSidebar({
                     <button
                       type="button"
                       data-testid={item.testId}
+                      aria-current={item.isActive ? "page" : undefined}
                       onClick={item.onClick}
                       className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-[13px] font-semibold transition-colors duration-150 cursor-pointer ${
                         theme.focusRing

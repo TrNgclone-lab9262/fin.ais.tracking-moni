@@ -28,6 +28,17 @@ import {
   downloadAiContextMarkdown,
   generateAiContextMarkdown,
 } from "@/lib/contextExporter";
+import {
+  StorageQuotaDiagnostics,
+  formatBytesHuman,
+  inspectBrowserStorageQuota,
+} from "@/lib/storageDiagnostics";
+import {
+  CompactionReport,
+  inspectStorageCompaction,
+  runSafeStorageCompaction,
+} from "@/lib/storageCompaction";
+import { getOutboxCapacityInfo } from "@/lib/offlineOutbox";
 
 interface SystemGeneralSettingsTabProps {
   onOpenBackupModal: () => void;
@@ -49,11 +60,14 @@ export function SystemGeneralSettingsTab({
     investments,
     recurringRules,
     skyoneLoan,
+    interiorStudio,
     selectedMonth,
     settings,
     updateSettings,
     themeMode,
     setThemeMode,
+    outboxEntries,
+    openSystemHub,
   } = useFinance();
 
   const {
@@ -79,12 +93,63 @@ export function SystemGeneralSettingsTab({
   const [savedToast, setSavedToast] = useState<string | null>(null);
   const [showMobileUpdateGuide, setShowMobileUpdateGuide] = useState(false);
   const [maskContextSensitive, setMaskContextSensitive] = useState(true);
+  const [storageQuota, setStorageQuota] = useState<StorageQuotaDiagnostics>({
+    supported: false,
+    usageBytes: 0,
+    quotaBytes: 0,
+    usagePercent: 0,
+    level: "OK",
+  });
+  const [compactionReport, setCompactionReport] = useState<CompactionReport | null>(null);
+  const [isScanningCompaction, setIsScanningCompaction] = useState(false);
+  const [isRunningCompaction, setIsRunningCompaction] = useState(false);
 
   useEffect(() => {
     setHusbandName(settings.husbandName);
     setWifeName(settings.wifeName);
     setSplitRatio(settings.sharedSplitRatioHusband ?? 50);
   }, [settings]);
+
+  useEffect(() => {
+    let mounted = true;
+    void inspectBrowserStorageQuota().then((q) => {
+      if (mounted) setStorageQuota(q);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [outboxEntries.length]);
+
+  const handleInspectCompaction = async () => {
+    setIsScanningCompaction(true);
+    try {
+      const report = await inspectStorageCompaction(interiorStudio);
+      setCompactionReport(report);
+    } finally {
+      setIsScanningCompaction(false);
+    }
+  };
+
+  const handleRunCompaction = async () => {
+    setIsRunningCompaction(true);
+    try {
+      const result = await runSafeStorageCompaction(interiorStudio);
+      setCompactionReport(result.remainingReport);
+      const updatedQuota = await inspectBrowserStorageQuota();
+      setStorageQuota(updatedQuota);
+      flashSaved(
+        result.removedCount > 0
+          ? `Đã dọn sạch ${result.removedCount} mục rác (${formatBytesHuman(
+              result.reclaimedBytes
+            )}) mà vẫn giữ nguyên toàn bộ sổ thu chi.`
+          : "Bộ nhớ cục bộ đã sạch, không có tệp rác hay dữ liệu mồ côi."
+      );
+    } finally {
+      setIsRunningCompaction(false);
+    }
+  };
+
+  const outboxStats = getOutboxCapacityInfo(outboxEntries);
 
   const flashSaved = (msg: string) => {
     setSavedToast(msg);
@@ -682,13 +747,119 @@ export function SystemGeneralSettingsTab({
           </button>
         </div>
 
-        <div className="pt-3 border-t border-[#E9EEF5] dark:border-slate-800 flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-          <HardDrive className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          <Shield className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-          <span>
-            Mọi dữ liệu giao dịch và số dư được kiểm toán Event Sourcing trên thiết bị của{" "}
-            {settings.husbandName} &amp; {settings.wifeName}.
-          </span>
+        <div className="pt-3 border-t border-[#E9EEF5] dark:border-slate-800 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+            <span className="inline-flex items-center gap-1.5">
+              <HardDrive className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span>
+                Dung lượng trình duyệt:{" "}
+                {storageQuota.supported
+                  ? `${formatBytesHuman(storageQuota.usageBytes)} / ${formatBytesHuman(
+                      storageQuota.quotaBytes
+                    )} (${storageQuota.usagePercent}%)`
+                  : "Đang hoạt động bình thường"}
+              </span>
+            </span>
+
+            <div className="flex items-center gap-2">
+              <span
+                className={
+                  outboxStats.failed > 0 || outboxStats.pausedSchemaMismatch > 0
+                    ? "text-rose-600 dark:text-rose-400 font-bold"
+                    : outboxStats.pending > 0
+                    ? "text-amber-600 dark:text-amber-400 font-bold"
+                    : "text-emerald-600 dark:text-emerald-400"
+                }
+              >
+                Hàng đợi Outbox: {outboxStats.pending} chờ · {outboxStats.failed} lỗi
+              </span>
+              {(outboxStats.pending > 0 || outboxStats.failed > 0) && (
+                <button
+                  type="button"
+                  onClick={() => openSystemHub("data_admin")}
+                  className="text-blue-600 dark:text-blue-400 hover:underline font-bold cursor-pointer"
+                >
+                  Kiểm tra
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-[#E9EEF5] dark:border-slate-700 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                  Kiểm tra &amp; Dọn bộ nhớ rác an toàn
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Chỉ dọn ảnh nghiệm thu mồ côi, file 3D GLB không còn dùng, khóa V1–V3 cũ và nhật
+                  ký tạm ẩn quá hạn. Không chạm vào sổ thu chi hoặc Outbox.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  data-testid="settings-compaction-scan-btn"
+                  disabled={isScanningCompaction || isRunningCompaction}
+                  onClick={() => void handleInspectCompaction()}
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                >
+                  {isScanningCompaction ? "Đang quét..." : "Quét bộ nhớ"}
+                </button>
+                {compactionReport && compactionReport.totalCandidates > 0 && (
+                  <button
+                    type="button"
+                    data-testid="settings-compaction-run-btn"
+                    disabled={isRunningCompaction}
+                    onClick={() => void handleRunCompaction()}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                  >
+                    {isRunningCompaction
+                      ? "Đang dọn..."
+                      : `Dọn ${compactionReport.totalCandidates} mục (${formatBytesHuman(
+                          compactionReport.totalReclaimableBytes
+                        )})`}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {compactionReport && (
+              <div
+                data-testid="settings-compaction-report"
+                className="text-[11px] text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-x-2.5 gap-y-1 tabular-nums pt-1 border-t border-[#E9EEF5] dark:border-slate-700"
+              >
+                <span>
+                  Ảnh mồ côi: <strong>{compactionReport.orphanPhotoCount}</strong> (giữ{" "}
+                  {compactionReport.activePhotoCount})
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  GLB thừa: <strong>{compactionReport.orphanGlbCount}</strong> (giữ{" "}
+                  {compactionReport.activeGlbCount})
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  Khóa cũ / hết hạn:{" "}
+                  <strong>
+                    {compactionReport.legacyKeyCount + compactionReport.expiredSnoozeCount}
+                  </strong>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-bold text-blue-600 dark:text-blue-400">
+                  Có thể giải phóng: {formatBytesHuman(compactionReport.totalReclaimableBytes)}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+            <Shield className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <span>
+              Mọi dữ liệu giao dịch và số dư được kiểm toán Event Sourcing trên thiết bị của{" "}
+              {settings.husbandName} &amp; {settings.wifeName}.
+            </span>
+          </div>
         </div>
       </section>
     </div>

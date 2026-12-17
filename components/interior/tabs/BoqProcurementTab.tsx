@@ -24,10 +24,10 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { MotionDialog } from "@/components/common/MotionPrimitives";
-import { ModalFooter } from "@/components/common/ModalFooter";
 import { BoqItemSidePeek, BoqItemSidePeekPatch } from "@/components/interior/BoqItemSidePeek";
 import { InteriorBoqAiAndPaymentPanel } from "@/components/interior/InteriorBoqAiAndPaymentPanel";
+import { BoqMobileCardList } from "@/components/interior/boq/BoqMobileCardList";
+import { BoqModals, PendingDeleteBoqPayment } from "@/components/interior/boq/BoqModals";
 import {
   ActiveFilterChipItem,
   ActiveFilterChips,
@@ -56,7 +56,11 @@ import {
 } from "@/components/common/table";
 import { getScopedStorageKey } from "@/lib/storage";
 import { copyTextToClipboard } from "@/lib/rowClipboard";
-import { useFinance } from "@/context/FinanceContext";
+import {
+  useFinanceEcosystem,
+  useFinanceLedger,
+  useFinanceShell,
+} from "@/context/FinanceContext";
 import {
   FamilyMember,
   InteriorBoqGroup,
@@ -150,6 +154,8 @@ export function BoqProcurementTab({
   activeBoq,
   onRequestPrintSpecSheet,
 }: BoqProcurementTabProps) {
+  const { isPrivacyMode } = useFinanceShell();
+  const { accounts, settings } = useFinanceLedger();
   const {
     setActiveInteriorScenario,
     updateInteriorScenarioMeta,
@@ -162,12 +168,9 @@ export function BoqProcurementTab({
     bulkDeleteExtraBoqItems,
     recordBoqPaymentToFinance,
     deleteBoqPaymentRecord,
-    accounts,
     goldPortfolio,
     interiorStudio,
-    settings,
-    isPrivacyMode,
-  } = useFinance();
+  } = useFinanceEcosystem();
 
   const isScenarioLocked = Boolean(activeScenario.isLockedBaseline);
   const [boqGroupFilter, setBoqGroupFilter] = useState<InteriorBoqGroup | "ALL">("ALL");
@@ -187,15 +190,8 @@ export function BoqProcurementTab({
   const [activePeekRowKey, setActivePeekRowKey] = useState<string | null>(null);
   const [expandedPaymentsRowKey, setExpandedPaymentsRowKey] = useState<string | null>(null);
   const [pendingDeleteExtraRow, setPendingDeleteExtraRow] = useState<BoqUnifiedRow | null>(null);
-  const [pendingDeletePayment, setPendingDeletePayment] = useState<{
-    origin: "3D_ITEM" | "EXTRA_LINE";
-    itemId: string;
-    itemName: string;
-    paymentId: string;
-    amountVnd: number;
-    stageLabel: string;
-    hasLinkedTx: boolean;
-  } | null>(null);
+  const [pendingDeletePayment, setPendingDeletePayment] =
+    useState<PendingDeleteBoqPayment | null>(null);
   const [deleteLinkedWalletTx, setDeleteLinkedWalletTx] = useState<boolean>(true);
   const [isBulkDeleteBoqOpen, setIsBulkDeleteBoqOpen] = useState<boolean>(false);
   const [isAddExtraModalOpen, setIsAddExtraModalOpen] = useState<boolean>(false);
@@ -1120,257 +1116,35 @@ export function BoqProcurementTab({
         />
 
         {/* Mobile BOQ Dual-View Card List (< md) */}
-        <div className="md:hidden space-y-2.5">
-          {isMobileSelectMode && paginatedBoqRows.length > 0 && (
-            <div className="rounded-xl bg-teal-50/90 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-              <span className="font-bold text-teal-900 dark:text-teal-200 tabular-nums">
-                Đã chọn {validSelectedBoqRows.length}/{filteredRows.length} mục
-              </span>
-              <button
-                type="button"
-                onClick={toggleAllBoqVisible}
-                className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-teal-300 dark:border-teal-700 font-bold text-teal-800 dark:text-teal-200 cursor-pointer"
-              >
-                {allBoqSelected ? "Bỏ chọn trang" : "Chọn trang này"}
-              </button>
-            </div>
-          )}
-
-          {filteredRows.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-              <TableEmptyState
-                compact
-                accentTone="teal"
-                mode={isFilteredBoq ? "filtered" : "empty"}
-                title={
-                  isFilteredBoq
-                    ? "Không có hạng mục BOQ nào khớp bộ lọc"
-                    : "Phương án này chưa có hạng mục BOQ nào"
-                }
-                description={
-                  isFilteredBoq
-                    ? "Thử đổi nhóm hạng mục, giai đoạn thi công, trạng thái hoặc xóa từ khóa tìm kiếm."
-                    : "Thêm hạng mục nội thất hoặc gói hoàn thiện để bắt đầu lập dự toán chi tiết."
-                }
-                onResetFilters={isFilteredBoq ? handleResetAllBoqFilters : undefined}
-                primaryAction={
-                  !isScenarioLocked
-                    ? {
-                        label: "Thêm hạng mục BOQ",
-                        onClick: () => {
-                          setExtraError(null);
-                          setIsAddExtraModalOpen(true);
-                        },
-                      }
-                    : undefined
-                }
-              />
-            </div>
-          ) : (
-            <>
-              {paginatedBoqRows.map((row) => {
-                const rowKey = `${row.origin}_${row.id}`;
-                const isRowSelected = selectedBoqKeys.has(rowKey);
-                const isRowPeeking = activePeekRowKey === rowKey;
-                const isRowFlashed = isBoqCellFlashed(createSavedFlashKey(rowKey, "peek"));
-                const isPaymentsOpen = expandedPaymentsRowKey === rowKey;
-                const paidPct =
-                  row.totalPriceVnd > 0
-                    ? Math.min(100, Math.round((row.paidAmountVnd / row.totalPriceVnd) * 100))
-                    : 0;
-
-                return (
-                  <article
-                    key={`mobile-boq-${rowKey}`}
-                    className={`rounded-xl border p-3.5 space-y-2.5 transition-colors ${
-                      isRowFlashed
-                        ? "bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-700"
-                        : isRowPeeking || isRowSelected
-                          ? "bg-teal-50/70 dark:bg-teal-950/35 border-teal-400 dark:border-teal-600"
-                          : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2.5">
-                      <div className="flex items-start gap-2 min-w-0">
-                        {isMobileSelectMode && (
-                          <button
-                            type="button"
-                            onClick={(e) => toggleBoqRow(rowKey, e.shiftKey)}
-                            aria-label={`Chọn hạng mục ${row.name}`}
-                            aria-pressed={isRowSelected}
-                            className="w-9 h-9 min-w-[36px] min-h-[36px] -ml-1 rounded-lg flex items-center justify-center text-teal-600 dark:text-teal-400 cursor-pointer shrink-0"
-                          >
-                            {isRowSelected ? (
-                              <CheckSquare className="w-5 h-5" />
-                            ) : (
-                              <Square className="w-5 h-5 text-slate-400" />
-                            )}
-                          </button>
-                        )}
-                        <div className="min-w-0 space-y-0.5">
-                          <h4 className="text-sm font-extrabold text-slate-900 dark:text-white leading-snug">
-                            <HighlightText text={row.name} query={boqSearch} />
-                          </h4>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                            <HighlightText
-                              text={BOQ_GROUP_META[row.boqGroup].shortLabel}
-                              query={boqSearch}
-                            />
-                            {row.specLabel ? (
-                              <>
-                                {" · "}
-                                <HighlightText text={row.specLabel} query={boqSearch} />
-                              </>
-                            ) : null}
-                            {row.source !== "DEVELOPER_INCLUDED"
-                              ? ` · ${EXECUTION_PHASE_META[row.executionPhase].shortLabel}`
-                              : ""}
-                          </p>
-                          {row.vendorName && (
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                              NCC: <HighlightText text={row.vendorName} query={boqSearch} />
-                              {row.leadTimeDays ? ` · ${row.leadTimeDays} ngày` : ""}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="text-right shrink-0 tabular-nums space-y-0.5">
-                        <p className="text-sm font-black text-slate-900 dark:text-white">
-                          {row.totalPriceVnd === 0
-                            ? "0 đ"
-                            : formatShortVNDMasked(row.totalPriceVnd, isPrivacyMode)}
-                        </p>
-                        {row.source !== "DEVELOPER_INCLUDED" && (
-                          <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
-                            Đơn giá {formatShortVNDMasked(row.unitPriceVnd, isPrivacyMode)}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    {row.totalPriceVnd > 0 && (
-                      <div className="space-y-1 pt-1">
-                        <div className="flex items-center justify-between text-[11px] tabular-nums">
-                          <span className="font-bold text-emerald-700 dark:text-emerald-400">
-                            Đã chi {formatShortVNDMasked(row.paidAmountVnd, isPrivacyMode)} ({paidPct}%)
-                          </span>
-                          <span className="text-slate-500 dark:text-slate-400">
-                            Còn {formatShortVNDMasked(row.remainingAmountVnd, isPrivacyMode)}
-                          </span>
-                        </div>
-                        <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-teal-600 transition-all"
-                            style={{ width: `${paidPct}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <select
-                          value={row.procurementStatus}
-                          disabled={row.source === "DEVELOPER_INCLUDED"}
-                          onChange={(e) =>
-                            handleRowStatusChange(
-                              row,
-                              e.target.value as InteriorProcurementStatus
-                            )
-                          }
-                          aria-label={`Trạng thái mua sắm ${row.name}`}
-                          className={`min-h-[34px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-[11px] font-bold ${PROCUREMENT_STATUS_META[row.procurementStatus].colorClass}`}
-                        >
-                          <option value="PLANNED">Dự kiến</option>
-                          <option value="QUOTED">Đã báo giá</option>
-                          <option value="DEPOSITED">Đã đặt cọc</option>
-                          <option value="INSTALLED">Đã nghiệm thu</option>
-                        </select>
-                        {row.payments.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedPaymentsRowKey(isPaymentsOpen ? null : rowKey)
-                            }
-                            className={`min-h-[34px] inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                              isPaymentsOpen
-                                ? "bg-teal-600 text-white"
-                                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
-                            }`}
-                          >
-                            <History className="w-3 h-3" />
-                            <span>{row.payments.length} đợt</span>
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1.5 ml-auto">
-                        <button
-                          type="button"
-                          onClick={() => setActivePeekRowKey(rowKey)}
-                          className="min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
-                        >
-                          Chi tiết
-                        </button>
-                        {row.totalPriceVnd > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => handleOpenPayModal(row)}
-                            className="min-h-[36px] px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold cursor-pointer"
-                          >
-                            {row.payments.length > 0 ? "+ Đợt tiếp" : "Ghi chi"}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {isPaymentsOpen && row.payments.length > 0 && (
-                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
-                        {row.payments.map((pm) => (
-                          <div
-                            key={`mobile-pm-${pm.id}`}
-                            className="px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between gap-2 text-[11px] tabular-nums"
-                          >
-                            <span className="text-slate-600 dark:text-slate-300 truncate">
-                              {pm.date} · {BOQ_PAYMENT_STAGE_META[pm.stage].label}
-                            </span>
-                            <span className="font-black text-slate-900 dark:text-white shrink-0">
-                              {formatShortVNDMasked(pm.amountVnd, isPrivacyMode)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
-
-              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3.5 flex items-center justify-between gap-3 text-xs tabular-nums">
-                <div className="space-y-0.5">
-                  <p className="font-extrabold text-slate-900 dark:text-white">
-                    {isFilteredBoq
-                      ? `Tổng đang lọc (${filteredRows.length} mục)`
-                      : `Tổng BOQ (${activeBoq.rows.length} mục)`}
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Gồm dự phòng {activeScenario.contingencyPercent}%:{" "}
-                    {formatShortVNDMasked(activeBoq.grandTotalWithContingency, isPrivacyMode)}
-                  </p>
-                </div>
-                <div className="text-right space-y-0.5">
-                  <p className="font-black text-slate-900 dark:text-white">
-                    {formatShortVNDMasked(filteredBoqSummary.totalPriceVnd, isPrivacyMode)}
-                  </p>
-                  <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-                    Đã chi {formatShortVNDMasked(filteredBoqSummary.paidAmountVnd, isPrivacyMode)} · Còn{" "}
-                    {formatShortVNDMasked(filteredBoqSummary.remainingAmountVnd, isPrivacyMode)}
-                  </p>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
+        <BoqMobileCardList
+          isMobileSelectMode={isMobileSelectMode}
+          isScenarioLocked={isScenarioLocked}
+          isFilteredBoq={isFilteredBoq}
+          isPrivacyMode={isPrivacyMode}
+          boqSearch={boqSearch}
+          activeScenario={activeScenario}
+          activeBoq={activeBoq}
+          filteredRowsCount={filteredRows.length}
+          paginatedBoqRows={paginatedBoqRows}
+          validSelectedCount={validSelectedBoqRows.length}
+          allBoqSelected={allBoqSelected}
+          selectedBoqKeys={selectedBoqKeys}
+          activePeekRowKey={activePeekRowKey}
+          expandedPaymentsRowKey={expandedPaymentsRowKey}
+          filteredBoqSummary={filteredBoqSummary}
+          isBoqCellFlashed={isBoqCellFlashed}
+          onToggleAllBoqVisible={toggleAllBoqVisible}
+          onResetAllBoqFilters={handleResetAllBoqFilters}
+          onOpenAddExtraModal={() => {
+            setExtraError(null);
+            setIsAddExtraModalOpen(true);
+          }}
+          onToggleBoqRow={toggleBoqRow}
+          onRowStatusChange={handleRowStatusChange}
+          onToggleExpandedPayments={setExpandedPaymentsRowKey}
+          onOpenPeek={setActivePeekRowKey}
+          onOpenPayModal={handleOpenPayModal}
+        />
 
         {/* BOQ Table: Desktop (>= md) */}
         <div className="hidden md:block overflow-auto max-h-[600px] rounded-xl border border-slate-100 dark:border-slate-800">
@@ -2044,508 +1818,67 @@ export function BoqProcurementTab({
         />
       </div>
 
-      {/* Modal: Scenario Diff (PA-A vs PA-B) */}
-      <MotionDialog
-        isOpen={Boolean(isCompareModalOpen && compareTargetScenario && diffSummary)}
-        onClose={() => setIsCompareModalOpen(false)}
-        zIndexClass="z-[55]"
-        ariaLabelledBy="boq-compare-modal-title"
-        panelClassName="w-full max-w-2xl max-h-[85dvh] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden"
-      >
-        {compareTargetScenario && diffSummary && (
-          <>
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-              <div>
-                <h3 id="boq-compare-modal-title" className="text-sm font-black text-slate-900 dark:text-white">
-                  Đối chiếu Chênh lệch Phương án Thiết kế
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Đang so <strong>{activeScenario.shortLabel}</strong> với{" "}
-                  <select
-                    value={compareTargetScenario.id}
-                    onChange={(e) => setCompareTargetId(e.target.value)}
-                    className="ml-1 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold text-slate-800 dark:text-slate-100"
-                  >
-                    {allScenarioBoqs
-                      .filter((x) => x.scenario.id !== activeScenario.id)
-                      .map((x) => (
-                        <option key={x.scenario.id} value={x.scenario.id}>
-                          {x.scenario.shortLabel}
-                        </option>
-                      ))}
-                  </select>
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsCompareModalOpen(false)}
-                aria-label="Đóng đối chiếu phương án"
-                className="min-w-[36px] min-h-[36px] p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-5 overflow-y-auto space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs tabular-nums">
-                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/70">
-                  <span className="text-slate-500 block">{activeScenario.shortLabel}</span>
-                  <span className="text-sm font-black text-slate-900 dark:text-white block">
-                    {formatShortVNDMasked(diffSummary.baseTotalVnd, isPrivacyMode)}
-                  </span>
-                  <span className="text-[10px] text-slate-500 block mt-0.5">
-                    GĐ 1: {formatShortVNDMasked(diffSummary.basePhase1TotalVnd, isPrivacyMode)} · Công thái học {diffSummary.ergonomicPassCountA}/{diffSummary.ergonomicTotalChecks}
-                  </span>
-                </div>
-                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/70">
-                  <span className="text-slate-500 block">{compareTargetScenario.shortLabel}</span>
-                  <span className="text-sm font-black text-slate-900 dark:text-white block">
-                    {formatShortVNDMasked(diffSummary.compareTotalVnd, isPrivacyMode)}
-                  </span>
-                  <span className="text-[10px] text-slate-500 block mt-0.5">
-                    GĐ 1: {formatShortVNDMasked(diffSummary.comparePhase1TotalVnd, isPrivacyMode)} · Công thái học {diffSummary.ergonomicPassCountB}/{diffSummary.ergonomicTotalChecks}
-                  </span>
-                </div>
-                <div className="p-3 rounded-lg bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800">
-                  <span className="text-teal-700 dark:text-teal-300 block">Chênh lệch ròng (Trọn gói)</span>
-                  <span
-                    className={`text-sm font-black block ${
-                      diffSummary.netDeltaVnd > 0
-                        ? "text-rose-600 dark:text-rose-400"
-                        : "text-emerald-700 dark:text-emerald-300"
-                    }`}
-                  >
-                    {diffSummary.netDeltaVnd > 0 ? "+" : ""}
-                    {formatShortVNDMasked(diffSummary.netDeltaVnd, isPrivacyMode)}
-                  </span>
-                  <span className="text-[10px] text-teal-800 dark:text-teal-300 block mt-0.5">
-                    ≈ {formatChiWeight(Math.abs(diffSummary.netDeltaVnd) / nhanBidPerChi, isPrivacyMode)} vàng · GĐ 1: {diffSummary.phase1DeltaVnd > 0 ? "+" : ""}{formatShortVNDMasked(diffSummary.phase1DeltaVnd, isPrivacyMode)}
-                  </span>
-                </div>
-              </div>
-
-              {diffSummary.entries.length === 0 ? (
-                <p className="text-xs text-slate-500 text-center py-6">
-                  Hai phương án hiện có cấu trúc hạng mục & đơn giá giống hệt nhau.
-                </p>
-              ) : (
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead className="sticky top-0 z-10 bg-white dark:bg-slate-900">
-                    <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 uppercase">
-                      <th className="py-2 pr-2 text-left">Hạng mục khác biệt</th>
-                      <th className="py-2 px-2 text-right">{activeScenario.shortLabel}</th>
-                      <th className="py-2 px-2 text-right">{compareTargetScenario.shortLabel}</th>
-                      <th className="py-2 pl-2 text-right">Chênh lệch</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {diffSummary.entries.map((entry) => (
-                      <tr key={entry.key} className="align-top">
-                        <td className="py-2 pr-2">
-                          <p className="font-bold text-slate-900 dark:text-white">{entry.name}</p>
-                          <p className="text-[10px] text-slate-500">
-                            {entry.kind === "ONLY_IN_BASE"
-                              ? `Chỉ có ở ${activeScenario.shortLabel}`
-                              : entry.kind === "ONLY_IN_COMPARE"
-                                ? `Chỉ có ở ${compareTargetScenario.shortLabel}`
-                                : "Thay đổi kích thước / đơn giá"}
-                          </p>
-                        </td>
-                        <td className="py-2 px-2 text-right tabular-nums">
-                          {entry.baseCostVnd > 0
-                            ? formatShortVNDMasked(entry.baseCostVnd, isPrivacyMode)
-                            : "—"}
-                        </td>
-                        <td className="py-2 px-2 text-right tabular-nums">
-                          {entry.compareCostVnd > 0
-                            ? formatShortVNDMasked(entry.compareCostVnd, isPrivacyMode)
-                            : "—"}
-                        </td>
-                        <td
-                          className={`py-2 pl-2 text-right font-extrabold tabular-nums ${
-                            entry.deltaVnd > 0
-                              ? "text-rose-600 dark:text-rose-400"
-                              : "text-emerald-600 dark:text-emerald-400"
-                          }`}
-                        >
-                          {entry.deltaVnd > 0 ? "+" : ""}
-                          {formatShortVNDMasked(entry.deltaVnd, isPrivacyMode)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </>
-        )}
-      </MotionDialog>
-
-      {/* Modal: Add Extra BOQ Line */}
-      <MotionDialog
-        isOpen={isAddExtraModalOpen}
-        onClose={() => {
+      <BoqModals
+        activeScenario={activeScenario}
+        allScenarioBoqs={allScenarioBoqs}
+        accounts={accounts}
+        settings={settings}
+        isPrivacyMode={isPrivacyMode}
+        nhanBidPerChi={nhanBidPerChi}
+        isCompareModalOpen={isCompareModalOpen}
+        onCloseCompareModal={() => setIsCompareModalOpen(false)}
+        compareTargetScenario={compareTargetScenario}
+        diffSummary={diffSummary}
+        onChangeCompareTargetId={setCompareTargetId}
+        isAddExtraModalOpen={isAddExtraModalOpen}
+        onCloseAddExtraModal={() => {
           setExtraError(null);
           setIsAddExtraModalOpen(false);
         }}
-        zIndexClass="z-[55]"
-        ariaLabelledBy="boq-add-extra-modal-title"
-        panelClassName="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl"
-      >
-          <form onSubmit={handleCreateExtraBoq} className="space-y-3.5">
-            <div className="flex items-center justify-between">
-              <h3 id="boq-add-extra-modal-title" className="text-sm font-black text-slate-900 dark:text-white">
-                Thêm hạng mục BOQ ngoài 3D
-              </h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setExtraError(null);
-                  setIsAddExtraModalOpen(false);
-                }}
-                aria-label="Đóng hộp thoại thêm hạng mục BOQ"
-                className="min-w-[36px] min-h-[36px] p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            {extraError && (
-              <div
-                role="alert"
-                className="px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs font-bold text-rose-700 dark:text-rose-300"
-              >
-                {extraError}
-              </div>
-            )}
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                Tên hạng mục
-              </label>
-              <input
-                type="text"
-                required
-                value={extraName}
-                onChange={(e) => setExtraName(e.target.value)}
-                placeholder="VD: Robot hút bụi lau nhà / Lưới an toàn ban công"
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                  Nhóm chi phí
-                </label>
-                <select
-                  value={extraGroup}
-                  onChange={(e) => setExtraGroup(e.target.value as InteriorBoqGroup)}
-                  className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
-                >
-                  <option value="WOOD_FURNITURE">Nội thất gỗ</option>
-                  <option value="APPLIANCES">Điện máy</option>
-                  <option value="FINISHING_DECOR">Hoàn thiện & Decor</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                  Đơn vị & SL
-                </label>
-                <div className="flex gap-1.5">
-                  <input
-                    type="number"
-                    min={1}
-                    value={extraQty}
-                    onChange={(e) => setExtraQty(e.target.value)}
-                    className="w-16 px-2 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs tabular-nums"
-                  />
-                  <input
-                    type="text"
-                    value={extraUnit}
-                    onChange={(e) => setExtraUnit(e.target.value)}
-                    className="flex-1 px-2 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                Đơn giá (VNĐ)
-              </label>
-              <input
-                type="number"
-                min={0}
-                step={100000}
-                value={extraPrice}
-                onChange={(e) => setExtraPrice(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs tabular-nums"
-              />
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              <input
-                type="text"
-                value={extraVendor}
-                onChange={(e) => setExtraVendor(e.target.value)}
-                placeholder="NCC / Xưởng"
-                className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
-              />
-              <input
-                type="number"
-                min={0}
-                value={extraLeadDays}
-                onChange={(e) => setExtraLeadDays(e.target.value)}
-                placeholder="Ngày giao"
-                className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs tabular-nums"
-              />
-              <input
-                type="number"
-                min={0}
-                value={extraWarranty}
-                onChange={(e) => setExtraWarranty(e.target.value)}
-                placeholder="BH (tháng)"
-                className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs tabular-nums"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                Ghi chú (tùy chọn)
-              </label>
-              <input
-                type="text"
-                value={extraNote}
-                onChange={(e) => setExtraNote(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
-              />
-            </div>
-            <ModalFooter
-              onCancel={() => {
-                setExtraError(null);
-                setIsAddExtraModalOpen(false);
-              }}
-              confirmLabel="Lưu hạng mục"
-              tone="teal"
-            />
-          </form>
-      </MotionDialog>
-
-      {/* Modal: Multi-tranche BOQ Payment to Finance Ledger */}
-      <MotionDialog
-        isOpen={Boolean(payRow)}
-        onClose={() => {
+        extraError={extraError}
+        extraName={extraName}
+        onChangeExtraName={setExtraName}
+        extraGroup={extraGroup}
+        onChangeExtraGroup={setExtraGroup}
+        extraQty={extraQty}
+        onChangeExtraQty={setExtraQty}
+        extraUnit={extraUnit}
+        onChangeExtraUnit={setExtraUnit}
+        extraPrice={extraPrice}
+        onChangeExtraPrice={setExtraPrice}
+        extraVendor={extraVendor}
+        onChangeExtraVendor={setExtraVendor}
+        extraLeadDays={extraLeadDays}
+        onChangeExtraLeadDays={setExtraLeadDays}
+        extraWarranty={extraWarranty}
+        onChangeExtraWarranty={setExtraWarranty}
+        extraNote={extraNote}
+        onChangeExtraNote={setExtraNote}
+        onSubmitAddExtraBoq={handleCreateExtraBoq}
+        payRow={payRow}
+        onClosePayModal={() => {
           setPayError(null);
           setPayRow(null);
         }}
-        zIndexClass="z-[55]"
-        ariaLabelledBy="boq-payment-modal-title"
-        panelClassName="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl"
-      >
-        {payRow && (
-          <form onSubmit={handleConfirmBoqPayment} className="space-y-3.5">
-            <div className="flex items-center justify-between">
-              <h3 id="boq-payment-modal-title" className="text-sm font-black text-slate-900 dark:text-white">
-                Ghi chi theo đợt (40 / 40 / 20) sang Sổ Thu Chi
-              </h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setPayError(null);
-                  setPayRow(null);
-                }}
-                aria-label="Đóng hộp thoại thanh toán BOQ"
-                className="min-w-[36px] min-h-[36px] p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            {payError && (
-              <div
-                role="alert"
-                className="px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs font-bold text-rose-700 dark:text-rose-300"
-              >
-                {payError}
-              </div>
-            )}
-
-            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/70 text-xs space-y-1">
-              <p className="font-extrabold text-slate-900 dark:text-white">{payRow.name}</p>
-              <div className="flex justify-between text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-                <span>Tổng: {formatVNDMasked(payRow.totalPriceVnd, isPrivacyMode)}</span>
-                <span>Đã chi: {formatShortVNDMasked(payRow.paidAmountVnd, isPrivacyMode)}</span>
-                <span className="font-bold text-teal-700 dark:text-teal-300">
-                  Còn: {formatShortVNDMasked(payRow.remainingAmountVnd, isPrivacyMode)}
-                </span>
-              </div>
-              {payRow.payments.length > 0 && (
-                <div className="pt-1.5 mt-1.5 border-t border-slate-200 dark:border-slate-700 space-y-0.5 max-h-20 overflow-y-auto">
-                  {payRow.payments.map((p) => (
-                    <div
-                      key={p.id}
-                      className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400 tabular-nums"
-                    >
-                      <span>
-                        {p.date} · {BOQ_PAYMENT_STAGE_META[p.stage].shortLabel}
-                      </span>
-                      <span className="font-bold text-emerald-700 dark:text-emerald-400">
-                        {formatShortVNDMasked(p.amountVnd, isPrivacyMode)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Stage Selector + Quick % presets */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                Đợt thanh toán
-              </label>
-              <div className="grid grid-cols-4 gap-1.5">
-                {(["DEPOSIT", "DELIVERY", "ACCEPTANCE", "OTHER"] as InteriorBoqPaymentStage[]).map(
-                  (st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setPayStage(st)}
-                      className={`py-1.5 px-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                        payStage === st
-                          ? "bg-blue-600 border-blue-600 text-white"
-                          : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
-                      }`}
-                    >
-                      {BOQ_PAYMENT_STAGE_META[st].shortLabel}
-                    </button>
-                  )
-                )}
-              </div>
-              <div className="flex flex-wrap gap-1.5 pt-0.5">
-                {[
-                  { label: "40% cọc/giao", val: Math.round(payRow.totalPriceVnd * 0.4) },
-                  { label: "20% nghiệm thu", val: Math.round(payRow.totalPriceVnd * 0.2) },
-                  {
-                    label: "Thanh toán đủ phần còn lại",
-                    val: Math.max(10_000, payRow.remainingAmountVnd),
-                  },
-                ].map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => setPayAmount(String(preset.val))}
-                    className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-[10px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                  Số tiền đợt này (VNĐ)
-                </label>
-                <input
-                  type="number"
-                  min={10000}
-                  step={50000}
-                  required
-                  value={payAmount}
-                  onChange={(e) => setPayAmount(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold tabular-nums"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                  Ngày chi
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={payDate}
-                  onChange={(e) => setPayDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs tabular-nums"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                  Tài khoản chi
-                </label>
-                  {accounts.length === 0 ? (
-                    <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 py-1.5">
-                      Chưa có tài khoản ví trong FINANCE.
-                    </p>
-                  ) : (
-                    <select
-                      value={payAccountId}
-                      onChange={(e) => setPayAccountId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
-                    >
-                      {accounts.map((acc) => (
-                        <option key={acc.id} value={acc.id}>
-                          {acc.name}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                  Người chi
-                </label>
-                <select
-                  value={payMemberId}
-                  onChange={(e) => setPayMemberId(e.target.value as FamilyMember)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
-                >
-                  <option value="HUSBAND">{settings.husbandName}</option>
-                  <option value="WIFE">{settings.wifeName}</option>
-                  <option value="SHARED">Quỹ Chung</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                Ghi chú giao dịch (tùy chọn)
-              </label>
-              <input
-                type="text"
-                value={payNote}
-                onChange={(e) => setPayNote(e.target.value)}
-                placeholder="VD: Chuyển khoản cọc xưởng đợt 1"
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
-              />
-            </div>
-
-            <ModalFooter
-              onCancel={() => {
-                setPayError(null);
-                setPayRow(null);
-              }}
-              confirmLabel="Xác nhận ghi chi"
-              tone="primary"
-              disabled={accounts.length === 0}
-            />
-          </form>
-        )}
-      </MotionDialog>
-
-      <ConfirmDialog
-        isOpen={Boolean(pendingDeletePayment)}
-        title="Hủy đợt thanh toán BOQ?"
-        message={
-          pendingDeletePayment
-            ? `Bạn muốn hủy đợt "${pendingDeletePayment.stageLabel}" (${formatVNDMasked(
-                pendingDeletePayment.amountVnd,
-                isPrivacyMode
-              )}) của hạng mục "${pendingDeletePayment.itemName}"? Tiến độ thanh toán BOQ sẽ được tính lại tự động.`
-            : ""
-        }
-        confirmLabel="Xác nhận hủy đợt"
-        cancelLabel="Giữ lại"
-        isDanger
-        onCancel={() => setPendingDeletePayment(null)}
-        onConfirm={() => {
+        payError={payError}
+        payStage={payStage}
+        onChangePayStage={setPayStage}
+        payAmount={payAmount}
+        onChangePayAmount={setPayAmount}
+        payDate={payDate}
+        onChangePayDate={setPayDate}
+        payAccountId={payAccountId}
+        onChangePayAccountId={setPayAccountId}
+        payMemberId={payMemberId}
+        onChangePayMemberId={setPayMemberId}
+        payNote={payNote}
+        onChangePayNote={setPayNote}
+        onSubmitBoqPayment={handleConfirmBoqPayment}
+        pendingDeletePayment={pendingDeletePayment}
+        onCancelDeletePayment={() => setPendingDeletePayment(null)}
+        deleteLinkedWalletTx={deleteLinkedWalletTx}
+        onChangeDeleteLinkedWalletTx={setDeleteLinkedWalletTx}
+        onConfirmDeletePayment={() => {
           if (!pendingDeletePayment) return;
           const target = pendingDeletePayment;
           const deleteWalletTx = target.hasLinkedTx && deleteLinkedWalletTx;
@@ -2565,36 +1898,18 @@ export function BoqProcurementTab({
             );
           }
         }}
-      >
-        {pendingDeletePayment?.hasLinkedTx && (
-          <label className="mt-2 flex items-start gap-2.5 p-3 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-[#DCE4EE] dark:border-slate-700 cursor-pointer text-left">
-            <input
-              type="checkbox"
-              checked={deleteLinkedWalletTx}
-              onChange={(e) => setDeleteLinkedWalletTx(e.target.checked)}
-              className="mt-0.5 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
-            />
-            <span className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
-              <strong>Xóa kèm giao dịch chi tương ứng trong Sổ Thu Chi (FINANCE)</strong> để hoàn lại số dư ví. Bỏ chọn nếu bạn chỉ muốn chỉnh sửa lịch sử BOQ và giữ nguyên sao kê ví.
-            </span>
-          </label>
-        )}
-      </ConfirmDialog>
-
-      <ConfirmDialog
-        isOpen={isBulkDeleteBoqOpen}
-        title={`Xóa ${selectedBoqSummary.extraLineIds.length} hạng mục ngoài 3D đã chọn?`}
-        message={`Chỉ các hạng mục BOQ ngoài 3D mới có thể xóa từ bảng này (các hạng mục gắn trên mặt bằng 3D và gói CĐT bàn giao sẽ được giữ nguyên). Bạn có chắc muốn xóa ${selectedBoqSummary.extraLineIds.length} dòng đã chọn khỏi phương án "${activeScenario.shortLabel}"?`}
-        confirmLabel={`Xóa ${selectedBoqSummary.extraLineIds.length} dòng`}
-        cancelLabel="Giữ lại"
-        isDanger={true}
-        onCancel={() => setIsBulkDeleteBoqOpen(false)}
-        onConfirm={() => {
+        isBulkDeleteBoqOpen={isBulkDeleteBoqOpen}
+        extraLineIdsToDeleteCount={selectedBoqSummary.extraLineIds.length}
+        onCancelBulkDeleteBoq={() => setIsBulkDeleteBoqOpen(false)}
+        onConfirmBulkDeleteBoq={() => {
           const deleted = bulkDeleteExtraBoqItems(selectedBoqSummary.extraLineIds);
           clearBoqSelection();
           setIsBulkDeleteBoqOpen(false);
           if (deleted > 0) {
-            flashNotice(`Đã xóa ${deleted} hạng mục BOQ ngoài 3D khỏi "${activeScenario.shortLabel}" ✓`, 2600);
+            flashNotice(
+              `Đã xóa ${deleted} hạng mục BOQ ngoài 3D khỏi "${activeScenario.shortLabel}" ✓`,
+              2600
+            );
           }
         }}
       />

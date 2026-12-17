@@ -193,7 +193,18 @@ export function expressGlobalErrorHandler(
     return;
   }
 
-  console.error('[Express Unhandled Error]', err);
+  const requestId =
+    typeof res.locals?.requestId === 'string' ? res.locals.requestId : undefined;
+  console.error(
+    JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: 'error',
+      event: 'express_unhandled_error',
+      requestId,
+      status: 500,
+      message: errObj.message || (err instanceof Error ? err.message : 'Unknown error'),
+    })
+  );
   res.status(500).json(
     buildApiError(
       'INTERNAL_ERROR',

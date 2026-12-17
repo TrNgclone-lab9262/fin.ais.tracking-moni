@@ -7,7 +7,11 @@ import {
   EcosystemAppId,
   computeEcosystemAlertBadges,
 } from "@/lib/appRegistry";
-import { useFinance } from "@/context/FinanceContext";
+import {
+  useFinanceAnalytics,
+  useFinanceEcosystem,
+  useFinanceShell,
+} from "@/context/FinanceContext";
 import { ECOSYSTEM_APP_ICON_MAP } from "@/components/common/SubAppIcons";
 import { useHaptic } from "@/src/hooks/useHaptic";
 import { SUB_APP_THEMES } from "./subAppTheme";
@@ -23,13 +27,9 @@ export function EcosystemSwitcherList({
   variant,
   onAfterSelect,
 }: EcosystemSwitcherListProps) {
-  const {
-    switchSubApp,
-    skyoneLoan,
-    goldPortfolio,
-    interiorStudio,
-    budgetSummary,
-  } = useFinance();
+  const { switchSubApp } = useFinanceShell();
+  const { skyoneLoan, goldPortfolio, interiorStudio } = useFinanceEcosystem();
+  const { budgetSummary } = useFinanceAnalytics();
   const haptic = useHaptic();
   const theme = SUB_APP_THEMES[appId];
 

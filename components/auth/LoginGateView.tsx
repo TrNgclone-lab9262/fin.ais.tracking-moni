@@ -1042,6 +1042,7 @@ export function LoginGateView() {
                       max={16}
                       step={2}
                       value={wallpaperBlur}
+                      aria-label="Độ mờ hậu cảnh"
                       onChange={(e) =>
                         updateMemberAuthConfig(selectedMember, {
                           wallpaperBlur: parseInt(e.target.value, 10),
@@ -1062,6 +1063,7 @@ export function LoginGateView() {
                       max={80}
                       step={5}
                       value={wallpaperDim}
+                      aria-label="Độ tối lớp phủ dễ đọc"
                       onChange={(e) =>
                         updateMemberAuthConfig(selectedMember, {
                           wallpaperDim: parseInt(e.target.value, 10),

@@ -1264,6 +1264,10 @@ export function useCloudSyncDomain(params: UseCloudSyncDomainParams) {
           : hasAnyAppPasscode(localData.settings);
       setIsAppLocked(shouldLockOnStartup || isDirectLoginRoute);
 
+      const initialLocalOutbox = loadOutboxQueue();
+      setOutboxEntries(initialLocalOutbox);
+      setPendingOutboxCount(initialLocalOutbox.length);
+
       setAuthInitialized(true);
       return;
     }

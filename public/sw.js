@@ -6,7 +6,7 @@
  * - Bỏ qua cache cho `/api/*`, `/version.json`, `/sw.js` và dùng Network-First cho HTML điều hướng để tránh lỗi màn hình trắng sau khi nâng cấp.
  */
 
-const SW_VERSION = '1.9.2';
+const SW_VERSION = '2.0.0';
 const CACHE_PREFIX = 'homemoni-pwa-';
 const CACHE_NAME = `${CACHE_PREFIX}v${SW_VERSION}`;
 const STATIC_ASSETS = [

@@ -519,7 +519,11 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
       </header>
 
       {/* Main Unified Hub */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-7 flex flex-col justify-between sm:justify-center">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-7 flex flex-col justify-between sm:justify-center outline-none"
+      >
         <div className="space-y-3 sm:space-y-5">
           {/* Desktop/Tablet Title */}
           <div className="hidden sm:block text-center space-y-1">

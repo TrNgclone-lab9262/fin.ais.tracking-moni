@@ -76,6 +76,9 @@ import { ScheduleCompactHud } from "../schedule/ScheduleCompactHud";
 import { ScheduleSidePeek } from "../schedule/ScheduleSidePeek";
 import { ScheduleViewToolbar } from "../schedule/ScheduleViewToolbar";
 import { ScheduleBulkActionBar } from "../schedule/ScheduleBulkActionBar";
+import { ScheduleKpiStrip } from "../schedule/ScheduleKpiStrip";
+import { ScheduleYearlyTable } from "../schedule/ScheduleYearlyTable";
+import { ScheduleMobileCardList } from "../schedule/ScheduleMobileCardList";
 import {
   computeRangeSelection,
   HighlightText,
@@ -1714,287 +1717,52 @@ export function SkyOneScheduleTab({
     </div>
   );
 
-  // Mobile Touch Card Stack (Clean neutral surfaces, zero Chỉnh tay, actions via menu / click)
+  // Mobile Touch Card Stack
   const renderMobileCards = () => (
-    <div className="md:hidden space-y-2.5 overflow-y-auto pb-16">
-      {filteredRows.length > 0 && (
-        <div className="rounded-xl border border-[#DCE4EE] dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 px-3.5 py-2.5 text-[11px] tabular-nums flex flex-wrap items-center justify-between gap-2">
-          <span className="font-bold text-slate-700 dark:text-slate-200">
-            {selectedPeriods.length > 0
-              ? `Đang chọn ${calculateTargetRows.length} kỳ`
-              : `Tổng ${calculateTargetRows.length} kỳ lọc`}
-          </span>
-          <span className="font-extrabold text-slate-900 dark:text-slate-100">
-            {formatVNDMasked(
-              calculateTargetRows.reduce((s, r) => s + r.totalPayment, 0),
-              isPrivacyMode
-            )}
-          </span>
-        </div>
-      )}
-
-      {allOrderedFilteredRows.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800">
-          <TableEmptyState
-            mode={filters.length > 0 || searchQuery ? "filtered" : "empty"}
-            searchQuery={searchQuery}
-            title={
-              filters.length > 0 || searchQuery
-                ? "Không tìm thấy kỳ trả nợ phù hợp"
-                : "Chưa có dữ liệu lịch trả nợ"
-            }
-            onResetFilters={
-              filters.length > 0 || searchQuery ? handleClearAllFilters : undefined
-            }
-            accentTone="blue"
-            compact
-          />
-        </div>
-      ) : (
-        paginatedOrderedRows.map((row) => {
-          const isChecked = selectedPeriods.includes(row.period);
-          const isHighlighted = highlightedPeriod === row.period;
-          const hasPersonalNote = Boolean(periodNotes[row.period]?.trim());
-          return (
-            <div
-              key={row.period}
-              ref={(el) => {
-                rowRefs.current[row.period] = el;
-              }}
-              onClick={(e) => handleRowClickForPeek(e, row.period)}
-              className={`rounded-xl border p-3.5 space-y-2.5 bg-white dark:bg-slate-900 cursor-pointer ${
-                isHighlighted
-                  ? "border-blue-500 ring-2 ring-blue-200 dark:ring-blue-800"
-                  : "border-[#DCE4EE] dark:border-slate-800"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  {row.status !== "PAID" && (
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={() => togglePeriodSelection(row.period)}
-                      aria-label={`Chọn kỳ ${row.period}`}
-                      className="w-4 h-4 accent-blue-600"
-                    />
-                  )}
-                  <div>
-                    <span className="text-sm font-black text-slate-900 dark:text-slate-100 tabular-nums">
-                      Kỳ <HighlightText text={`#${row.period}`} query={searchQuery} /> ·{" "}
-                      <HighlightText text={formatDateVN(row.dueDate)} query={searchQuery} />
-                    </span>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                      <HighlightText
-                        text={row.stage === "FIXED" ? "Lãi cố định" : "Lãi thả nổi"}
-                        query={searchQuery}
-                      />{" "}
-                      · {row.appliedRate.toFixed(2)}%/năm
-                    </p>
-                  </div>
-                </div>
-                {renderStatusLabel(row)}
-              </div>
-
-              {row.disbursedInPeriod > 0 && (
-                <div className="text-[11px] font-bold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 rounded-lg px-2.5 py-1.5 tabular-nums">
-                  +Giải ngân trong kỳ: {formatVNDMasked(row.disbursedInPeriod, isPrivacyMode)}
-                </div>
-              )}
-
-              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-                <div>
-                  <span className="text-[10px] text-slate-400 block">Trả Gốc</span>
-                  <span className="font-bold text-blue-700 dark:text-blue-400 tabular-nums">
-                    {formatVNDMasked(row.principal, isPrivacyMode)}
-                  </span>
-                </div>
-                <div title={buildInterestFormulaTooltip(row)}>
-                  <span className="text-[10px] text-slate-400 block">Trả Lãi</span>
-                  <span className="font-bold text-amber-700 dark:text-amber-300 tabular-nums">
-                    {formatVNDMasked(row.interest, isPrivacyMode)}
-                  </span>
-                  <span className="block text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
-                    {row.dayCountUsed} ngày
-                  </span>
-                </div>
-                <div className="text-right">
-                  <span className="text-[10px] text-slate-400 block">Tổng đóng</span>
-                  <span className="font-black text-slate-900 dark:text-slate-100 tabular-nums">
-                    {formatVNDMasked(row.totalPayment, isPrivacyMode)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => openPeekForPeriod(row.period)}
-                  className="text-[11px] font-semibold text-blue-700 dark:text-blue-400 inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <PanelRightOpen className="w-3.5 h-3.5" />
-                  <span>
-                    Chi tiết · Dư cuối {formatShortVNDMasked(row.closingBalance, isPrivacyMode)}
-                  </span>
-                </button>
-                <RowActionMenu
-                  autoInlineThreshold={0}
-                  menuAriaLabel={`Thao tác cho kỳ #${row.period}`}
-                  menuItems={[
-                    row.status === "PAID"
-                      ? {
-                          id: "mobile-undo-period",
-                          label: `Hoàn tác đóng kỳ #${row.period}`,
-                          icon: Undo2,
-                          tone: "default",
-                          onClick: () => onUndoPeriod(row.period),
-                        }
-                      : {
-                          id: "mobile-confirm-period",
-                          label: `Xác nhận đóng kỳ #${row.period}`,
-                          icon: CheckCircle2,
-                          tone: "blue",
-                          onClick: () => onOpenConfirmPeriods([row.period]),
-                        },
-                    {
-                      id: "mobile-edit-note",
-                      label: hasPersonalNote
-                        ? "Sửa ghi chú cá nhân"
-                        : "Thêm ghi chú cá nhân",
-                      icon: FileText,
-                      separatorBefore: true,
-                      onClick: () => openPeekForPeriod(row.period, "note"),
-                    },
-                  ]}
-                />
-              </div>
-            </div>
-          );
-        })
-      )}
-      {allOrderedFilteredRows.length > 0 && (
-        <div className="rounded-xl border border-[#DCE4EE] dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-          <TablePagination
-            totalItems={allOrderedFilteredRows.length}
-            currentPage={currentPage}
-            totalPages={totalPages}
-            pageSize={pageSize}
-            onPageChange={setCurrentPage}
-            onPageSizeChange={setPageSize}
-            itemLabel="kỳ"
-            accentTone="blue"
-            ariaLabel="Phân trang lịch trả nợ di động"
-          />
-        </div>
-      )}
-    </div>
+    <ScheduleMobileCardList
+      filteredCount={filteredRows.length}
+      allOrderedFilteredCount={allOrderedFilteredRows.length}
+      paginatedOrderedRows={paginatedOrderedRows}
+      calculateTargetRows={calculateTargetRows}
+      selectedPeriods={selectedPeriods}
+      highlightedPeriod={highlightedPeriod}
+      periodNotes={periodNotes}
+      searchQuery={searchQuery}
+      hasActiveFilters={filters.length > 0 || Boolean(searchQuery)}
+      isPrivacyMode={isPrivacyMode}
+      currentPage={currentPage}
+      totalPages={totalPages}
+      pageSize={pageSize}
+      onPageChange={setCurrentPage}
+      onPageSizeChange={setPageSize}
+      onClearAllFilters={handleClearAllFilters}
+      onRowRef={(period, el) => {
+        rowRefs.current[period] = el;
+      }}
+      onRowClickForPeek={handleRowClickForPeek}
+      onTogglePeriodSelection={togglePeriodSelection}
+      onOpenPeekForPeriod={openPeekForPeriod}
+      onOpenConfirmPeriods={onOpenConfirmPeriods}
+      onUndoPeriod={onUndoPeriod}
+      buildInterestFormulaTooltip={buildInterestFormulaTooltip}
+      renderStatusLabel={renderStatusLabel}
+    />
   );
 
   // Yearly Table
   const renderYearlyTable = () => (
-    <div
-      className={`bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs overflow-hidden ${
-        prefs.isExpanded ? "flex-1 min-h-0 flex flex-col" : ""
-      }`}
-    >
-      <div className="overflow-auto flex-1">
-        <table className="w-full min-w-[760px] text-left border-collapse text-xs">
-          <thead className="sticky top-0 z-10">
-            <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold">
-              <th className="py-3 px-4">Năm vay</th>
-              <th className="py-3 px-3 text-right">Dư nợ đầu kỳ</th>
-              <th className="py-3 px-3 text-right">Gốc trả</th>
-              <th className="py-3 px-3 text-right">Lãi trả nợ</th>
-              <th className="py-3 px-3 text-right">Tổng đóng</th>
-              <th className="py-3 px-4 text-right">Dư nợ cuối kỳ &amp; Equity</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-            {schedule.yearlySummary.map((yr) => {
-              const isCurrentYear = milestones.currentYearIndex === yr.yearIndex;
-              const isFixedEndYear = milestones.fixedEndYearIndex === yr.yearIndex;
-              const isEquity50Year = milestones.equity50YearIndex === yr.yearIndex;
-              const disbursedAmt = disbursementByYear.get(yr.yearIndex) || 0;
-
-              const markers: string[] = [];
-              if (isCurrentYear) markers.push("Hiện tại");
-              if (disbursedAmt > 0) {
-                markers.push(
-                  `+Giải ngân ${formatShortVNDMasked(disbursedAmt, isPrivacyMode)}`
-                );
-              }
-              if (isFixedEndYear) markers.push("Hết ưu đãi 5,5%");
-              if (isEquity50Year) markers.push("Equity ≥50%");
-
-              return (
-                <tr
-                  key={yr.yearIndex}
-                  onClick={() => {
-                    setViewMode("MONTHLY");
-                    handleAddOrUpdateFilter("year", String(yr.yearIndex));
-                  }}
-                  title={`Xem chi tiết các tháng của ${yr.label}`}
-                  className={`transition-colors cursor-pointer hover:bg-slate-50/90 dark:hover:bg-slate-800/50 ${
-                    isCurrentYear ? "bg-blue-50/45 dark:bg-blue-950/30" : ""
-                  }`}
-                >
-                  <td className="py-3 px-4 align-middle">
-                    <div className="font-bold text-[#172B4D] dark:text-slate-100 whitespace-nowrap">
-                      {yr.label}
-                    </div>
-                    {markers.length > 0 && (
-                      <div className="text-[10px] font-semibold text-blue-700 dark:text-blue-300 mt-0.5 whitespace-nowrap">
-                        {markers.join(" · ")}
-                      </div>
-                    )}
-                  </td>
-                  <td className="py-3 px-3 text-right font-medium text-slate-700 dark:text-slate-300 tabular-nums whitespace-nowrap">
-                    {formatVNDMasked(yr.openingBalance, isPrivacyMode)}
-                  </td>
-                  <td className="py-3 px-3 text-right font-semibold text-[#2563EB] dark:text-blue-400 tabular-nums whitespace-nowrap">
-                    {formatVNDMasked(yr.principalPaid, isPrivacyMode)}
-                  </td>
-                  <td className="py-3 px-3 text-right font-semibold text-amber-700 dark:text-amber-300 tabular-nums whitespace-nowrap">
-                    {formatVNDMasked(yr.interestPaid, isPrivacyMode)}
-                  </td>
-                  <td className="py-3 px-3 text-right font-bold text-[#172B4D] dark:text-slate-100 tabular-nums whitespace-nowrap">
-                    {formatVNDMasked(yr.totalPaid, isPrivacyMode)}
-                  </td>
-                  <td className="py-3 px-4 text-right tabular-nums whitespace-nowrap">
-                    <div className="font-semibold text-[#A21CAF] dark:text-fuchsia-300">
-                      {formatVNDMasked(yr.endingBalance, isPrivacyMode)}
-                    </div>
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                      Equity {yr.equityPercent.toFixed(1)}%
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-          <tfoot className="sticky bottom-0 z-10">
-            <tr className="bg-slate-50 dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 font-bold text-xs tabular-nums">
-              <td className="py-3 px-4 text-[#172B4D] dark:text-slate-100 whitespace-nowrap">
-                Tổng cộng ({schedule.yearlySummary.length} năm)
-              </td>
-              <td className="py-3 px-3 text-right text-slate-400">—</td>
-              <td className="py-3 px-3 text-right text-[#2563EB] dark:text-blue-400 whitespace-nowrap">
-                {formatVNDMasked(yearlyTotals.principalPaid, isPrivacyMode)}
-              </td>
-              <td className="py-3 px-3 text-right text-amber-700 dark:text-amber-300 whitespace-nowrap">
-                {formatVNDMasked(yearlyTotals.interestPaid, isPrivacyMode)}
-              </td>
-              <td className="py-3 px-3 text-right text-[#172B4D] dark:text-slate-100 whitespace-nowrap">
-                {formatVNDMasked(yearlyTotals.totalPaid, isPrivacyMode)}
-              </td>
-              <td className="py-3 px-4 text-right text-[#A21CAF] dark:text-fuchsia-300 whitespace-nowrap">
-                {formatVNDMasked(yearlyTotals.endingBalance, isPrivacyMode)}
-              </td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-    </div>
+    <ScheduleYearlyTable
+      yearlySummary={schedule.yearlySummary}
+      isExpanded={prefs.isExpanded}
+      isPrivacyMode={isPrivacyMode}
+      milestones={milestones}
+      disbursementByYear={disbursementByYear}
+      yearlyTotals={yearlyTotals}
+      onDrillDownYear={(yearIndex) => {
+        setViewMode("MONTHLY");
+        handleAddOrUpdateFilter("year", String(yearIndex));
+      }}
+    />
   );
 
   const renderEmptyRecovery = () => (
@@ -2199,106 +1967,12 @@ export function SkyOneScheduleTab({
   return (
     <div className="space-y-4">
       {/* 4-KPI Strip */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
-            <span>Tiến độ thanh toán</span>
-            <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-              {schedule.paidCount} Đã đóng
-            </span>
-          </div>
-          <p className="text-lg sm:text-xl font-black text-[#0F172A] dark:text-slate-100 tabular-nums">
-            {schedule.paidCount}/{schedule.totalScheduledMonths} kỳ
-          </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            {schedule.paidCount} Đã đóng · Còn {schedule.unpaidCount} Chưa đến kỳ
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
-            <span>Tổng gốc &amp; lãi đã trả</span>
-            <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-              Thực tế
-            </span>
-          </div>
-          <p className="text-lg sm:text-xl font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
-            {formatVNDMasked(
-              schedule.totalPrincipalPaid + schedule.totalInterestPaid,
-              isPrivacyMode
-            )}
-          </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            Gốc {formatShortVNDMasked(schedule.totalPrincipalPaid, isPrivacyMode)} · Lãi{" "}
-            {formatShortVNDMasked(schedule.totalInterestPaid, isPrivacyMode)}
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
-            <span>Chi phí lãi toàn vòng đời</span>
-            <span className="text-[11px] font-bold text-blue-700 dark:text-blue-400 tabular-nums">
-              {tabMetrics.interestToPrincipalRatioPct}% / gốc
-            </span>
-          </div>
-          <p className="text-lg sm:text-xl font-black text-[#1E3A8A] dark:text-blue-300 tabular-nums">
-            {formatVNDMasked(schedule.totalProjectedInterest, isPrivacyMode)}
-          </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            {tabMetrics.principalExceedsInterestPeriod
-              ? `Gốc vượt lãi từ kỳ #${tabMetrics.principalExceedsInterestPeriod.period}`
-              : "Lãi lớn hơn gốc hàng kỳ"}
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
-            <span>
-              {schedule.nextUnpaidInstallment
-                ? `Kỳ đóng tiếp theo #${schedule.nextUnpaidInstallment.period}`
-                : "Trạng thái thanh toán"}
-            </span>
-            {schedule.nextUnpaidInstallment && (
-              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 tabular-nums">
-                {formatDateVN(schedule.nextUnpaidInstallment.dueDate)}
-              </span>
-            )}
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-lg sm:text-xl font-black text-[#0F172A] dark:text-slate-100 tabular-nums">
-              {schedule.nextUnpaidInstallment
-                ? formatVNDMasked(
-                    schedule.nextUnpaidInstallment.totalPayment,
-                    isPrivacyMode
-                  )
-                : "Hoàn tất 100%"}
-            </p>
-            {schedule.nextUnpaidInstallment && (
-              <button
-                type="button"
-                onClick={() =>
-                  onOpenConfirmPeriods([schedule.nextUnpaidInstallment!.period])
-                }
-                className="min-h-[30px] px-2.5 py-1 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Đóng kỳ #{schedule.nextUnpaidInstallment.period}</span>
-              </button>
-            )}
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-            {schedule.nextUnpaidInstallment
-              ? `Gốc ${formatShortVNDMasked(
-                  schedule.nextUnpaidInstallment.principal,
-                  isPrivacyMode
-                )} + Lãi ${formatShortVNDMasked(
-                  schedule.nextUnpaidInstallment.interest,
-                  isPrivacyMode
-                )}`
-              : "Toàn bộ các kỳ đã được thanh toán hoàn chỉnh"}
-          </p>
-        </div>
-      </section>
+      <ScheduleKpiStrip
+        schedule={schedule}
+        tabMetrics={tabMetrics}
+        isPrivacyMode={isPrivacyMode}
+        onOpenConfirmPeriods={onOpenConfirmPeriods}
+      />
 
       {/* Single-Row Icon-First Toolbar */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-3 space-y-2">

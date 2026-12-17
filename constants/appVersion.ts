@@ -13,11 +13,24 @@ export interface AppReleaseEntry {
   mandatory?: boolean;
 }
 
-export const APP_VERSION = '1.9.2';
-export const APP_BUILD_ID = 'v1.9.2-security-sync-hardening';
-export const APP_RELEASE_DATE = '2026-12-09';
+export const APP_VERSION = '2.0.0';
+export const APP_BUILD_ID = 'v2.0.0-arch-hardening-complete';
+export const APP_RELEASE_DATE = '2026-12-16';
 
 export const APP_CHANGELOG: AppReleaseEntry[] = [
+  {
+    version: '2.0.0',
+    buildId: 'v2.0.0-arch-hardening-complete',
+    releasedAt: '2026-12-16',
+    title: 'Hoàn thiện Toàn diện Kiến trúc Modular, Sao lưu Mã hóa AES-256-GCM & Chuẩn v2.0.0',
+    highlights: [
+      'Phân rã triệt để các màn hình lớn (Planning, DataAdmin, SkyOneAdvisor, Interior2DBlueprint), tầng Supabase Cloud Service (lib/supabase/*) và 4 lõi Domain Engines (gold, mortgage, interior floorplan/BOQ) giữ nguyên 100% tương thích ngược.',
+      'Bổ sung Sao lưu JSON mã hóa mật khẩu chuẩn Web Crypto (PBKDF2-SHA256 210.000 vòng + AES-256-GCM) khi xuất/chia sẻ và tự động nhận diện giải mã khi nhập/Smart Merge 2 máy.',
+      'Trang bị công cụ kiểm tra & dọn bộ nhớ rác an toàn (storageCompaction) cho ảnh Snag List mồ côi, file 3D GLB thừa, khóa V1–V3 cũ và nhật ký tạm ẩn quá hạn kèm bộ test đồng bộ Cloud CAS & Smart Merge.',
+      'Mở rộng kiểm thử Playwright E2E xuyên suốt cả 4 phân hệ (FINANCE, SKYONE, GOLD, INTERIOR + phục hồi WebGL + Mobile), Outbox DLQ và chốt cổng ngân sách Bundle + Security Audit trong CI.',
+    ],
+    mandatory: false,
+  },
   {
     version: '1.9.2',
     buildId: 'v1.9.2-security-sync-hardening',

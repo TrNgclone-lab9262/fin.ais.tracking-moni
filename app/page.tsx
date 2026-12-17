@@ -147,6 +147,7 @@ import { MobileNotificationSheet } from "@/components/mobile/sheets/MobileNotifi
 import { FloatingToastHost } from "@/components/notifications/FloatingToastHost";
 import { ActiveTaskCompactPill } from "@/components/shell/ActiveTaskCompactPill";
 import { LocalOnlyNoticeBanner } from "@/components/common/LocalOnlyNoticeBanner";
+import { OfflineStatusIndicator } from "@/components/common/OfflineStatusIndicator";
 import type { ParsedReceiptResult } from "@/lib/geminiReceiptService";
 
 export default function HomePage() {
@@ -465,12 +466,24 @@ export default function HomePage() {
       />
     ) : null;
 
+  const offlineStatusBanner = (
+    <OfflineStatusIndicator onOpenBackupModal={() => setIsBackupModalOpen(true)} />
+  );
+
   return (
     <>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[9999] focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-[#1E3A8A] focus:text-white focus:text-xs focus:font-bold focus:shadow-xl focus:outline-none focus:ring-2 focus:ring-white"
+      >
+        Chuyển nhanh tới nội dung chính
+      </a>
+
       {showUpdateBanner ? <PWAUpdateBanner /> : <PWAInstallBanner />}
 
       {activeApp === "LAUNCHER" ? (
         <div className="min-h-screen bg-[var(--background)] flex flex-col">
+          {offlineStatusBanner}
           {localOnlyBanner}
           <div className="flex-1">
             <ModuleChunkErrorBoundary moduleName="Hệ sinh thái HOME MONI">
@@ -492,8 +505,13 @@ export default function HomePage() {
           {renderDesktopSidebar()}
           <div className="flex-1 flex flex-col min-w-0">
             {renderDesktopTopBar()}
+            {offlineStatusBanner}
             {localOnlyBanner}
-            <main className="flex-1 w-full min-w-0 px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+            <main
+              id="main-content"
+              tabIndex={-1}
+              className="flex-1 w-full min-w-0 px-4 sm:px-6 lg:px-8 py-6 lg:py-8 outline-none"
+            >
               {renderMainView(false)}
             </main>
           </div>
@@ -502,9 +520,10 @@ export default function HomePage() {
         /* 2. UNIFIED MOBILE SHELL (< 768px) */
         <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] font-sans antialiased pb-safe-main transition-colors duration-200">
           {renderMobileHeader()}
+          {offlineStatusBanner}
           {localOnlyBanner}
 
-          <main className="p-3.5 space-y-4">
+          <main id="main-content" tabIndex={-1} className="p-3.5 space-y-4 outline-none">
             {renderMainView(true)}
           </main>
 

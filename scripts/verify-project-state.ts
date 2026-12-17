@@ -137,19 +137,110 @@ function verifyProjectState() {
     }
   }
 
+  // 4. Kiểm tra đồng bộ SSOT phiên bản & Service Worker (constants/appVersion.ts <-> public/*)
+  console.log('\n🔄 [4/4] Kiểm tra đồng bộ SW_VERSION & release metadata:');
+  const parityErrors: string[] = [];
+
+  const appVersionPath = path.join(ROOT_DIR, 'constants', 'appVersion.ts');
+  const versionJsonPath = path.join(ROOT_DIR, 'public', 'version.json');
+  const swJsPath = path.join(ROOT_DIR, 'public', 'sw.js');
+  const swBootstrapPath = path.join(ROOT_DIR, 'public', 'sw-bootstrap.js');
+
+  let ssotVersion = '';
+  if (fs.existsSync(appVersionPath)) {
+    const appVersionRaw = fs.readFileSync(appVersionPath, 'utf-8');
+    const ssotMatch = appVersionRaw.match(/export const APP_VERSION\s*=\s*['"]([^'"]+)['"]/);
+    if (ssotMatch) {
+      ssotVersion = ssotMatch[1].trim();
+      console.log(`   ✅ SSOT APP_VERSION: ${ssotVersion}`);
+    } else {
+      parityErrors.push('Không trích xuất được APP_VERSION từ constants/appVersion.ts');
+    }
+  } else {
+    parityErrors.push('Thiếu tệp constants/appVersion.ts');
+  }
+
+  if (ssotVersion) {
+    const safeToken = ssotVersion.replace(/[^a-zA-Z0-9]+/g, '_');
+
+    if (fs.existsSync(versionJsonPath)) {
+      try {
+        const parsedVersion = JSON.parse(fs.readFileSync(versionJsonPath, 'utf-8')) as {
+          version?: string;
+        };
+        if (parsedVersion.version !== ssotVersion) {
+          parityErrors.push(
+            `public/version.json (${parsedVersion.version ?? 'missing'}) != APP_VERSION (${ssotVersion})`
+          );
+        } else {
+          console.log(`   ✅ public/version.json khớp: ${parsedVersion.version}`);
+        }
+      } catch {
+        parityErrors.push('public/version.json không phải JSON hợp lệ');
+      }
+    } else {
+      parityErrors.push('Thiếu tệp public/version.json');
+    }
+
+    if (fs.existsSync(swJsPath)) {
+      const swRaw = fs.readFileSync(swJsPath, 'utf-8');
+      const swMatch = swRaw.match(/const SW_VERSION\s*=\s*['"]([^'"]+)['"]/);
+      if (!swMatch || swMatch[1] !== ssotVersion) {
+        parityErrors.push(
+          `public/sw.js SW_VERSION (${swMatch?.[1] ?? 'missing'}) != APP_VERSION (${ssotVersion})`
+        );
+      } else {
+        console.log(`   ✅ public/sw.js SW_VERSION khớp: ${swMatch[1]}`);
+      }
+    } else {
+      parityErrors.push('Thiếu tệp public/sw.js');
+    }
+
+    if (fs.existsSync(swBootstrapPath)) {
+      const bootstrapRaw = fs.readFileSync(swBootstrapPath, 'utf-8');
+      const cacheMatch = bootstrapRaw.match(/var CURRENT_CACHE\s*=\s*['"]([^'"]+)['"]/);
+      const evictMatch = bootstrapRaw.match(/var EVICT_FLAG\s*=\s*['"]([^'"]+)['"]/);
+      const expectedCache = `homemoni-pwa-v${ssotVersion}`;
+      const expectedEvict = `HOME_MONI_SW_EVICTED_${safeToken}`;
+
+      if (!cacheMatch || cacheMatch[1] !== expectedCache) {
+        parityErrors.push(
+          `public/sw-bootstrap.js CURRENT_CACHE (${cacheMatch?.[1] ?? 'missing'}) != ${expectedCache}`
+        );
+      } else if (!evictMatch || evictMatch[1] !== expectedEvict) {
+        parityErrors.push(
+          `public/sw-bootstrap.js EVICT_FLAG (${evictMatch?.[1] ?? 'missing'}) != ${expectedEvict}`
+        );
+      } else {
+        console.log(`   ✅ public/sw-bootstrap.js CURRENT_CACHE & EVICT_FLAG khớp: ${expectedCache}`);
+      }
+    } else {
+      parityErrors.push('Thiếu tệp public/sw-bootstrap.js');
+    }
+  }
+
+  if (parityErrors.length > 0) {
+    console.error('\n❌ LỖI ĐỒNG BỘ PHIÊN BẢN / SERVICE WORKER:');
+    for (const err of parityErrors) {
+      console.error(`   ❌ ${err}`);
+    }
+    console.error('   👉 Hãy chạy `npm run sync:version` để đồng bộ lại toàn bộ release metadata.');
+    errorCount += parityErrors.length;
+  }
+
   // Đánh giá kết quả cuối cùng
   const versionMatch = content.match(/Phiên bản:\*\* `([^`]+)`/);
   const currentVersion = versionMatch ? versionMatch[1] : 'v1.1.0-pwa';
 
   console.log('\n========================================================');
   if (errorCount === 0) {
-    console.log('🎉 XÁC THỰC THÀNH CÔNG: Tệp PROJECT_STATE.md đồng bộ 100% với mã nguồn!');
+    console.log('🎉 XÁC THỰC THÀNH CÔNG: Tệp PROJECT_STATE.md & SW_VERSION đồng bộ 100% với mã nguồn!');
     console.log(`   Phiên bản: ${currentVersion} (Core Invariants Guaranteed)`);
     console.log('========================================================\n');
     process.exit(0);
   } else {
-    console.warn(`❌ Có ${errorCount} tệp chưa được ghi danh trong Component Matrix.`);
-    console.warn('   Hãy bổ sung các tệp trên vào PROJECT_STATE.md để đảm bảo tính toàn vẹn SSOT.');
+    console.warn(`❌ Phát hiện ${errorCount} lỗi toàn vẹn SSOT / phiên bản.`);
+    console.warn('   Hãy cập nhật PROJECT_STATE.md và chạy `npm run sync:version` để đảm bảo tính toàn vẹn SSOT.');
     console.log('========================================================\n');
     process.exit(1);
   }

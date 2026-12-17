@@ -1,6 +1,7 @@
 "use client";
 
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { useReducedMotion } from "motion/react";
 import {
   Camera,
   Sun,
@@ -24,6 +25,7 @@ import {
   Sparkles,
   Bookmark,
   Plus,
+  RotateCcw,
   X,
 } from "lucide-react";
 import {
@@ -43,7 +45,7 @@ import {
   InteriorSceneController,
   InteriorTimeOfDay,
 } from "@/lib/three/interiorSceneController";
-import { useFinance } from "@/context/FinanceContext";
+import { useFinanceShell } from "@/context/FinanceContext";
 
 export interface Interior3DViewportHandle {
   captureSnapshotPng: () => string | null;
@@ -265,10 +267,12 @@ export const Interior3DViewport = forwardRef<Interior3DViewportHandle, Interior3
     },
     ref
   ) {
-    const { themeMode } = useFinance();
+    const { themeMode } = useFinanceShell();
+    const prefersReducedMotion = Boolean(useReducedMotion());
     const mountRef = useRef<HTMLDivElement | null>(null);
     const controllerRef = useRef<InteriorSceneController | null>(null);
     const lastRestoredScenarioIdRef = useRef<string | null>(null);
+    const lastValidCameraRef = useRef<InteriorCameraSnapshot | null>(initialCameraState);
     const callbacksRef = useRef({
       onSelectItem,
       onItemMoved,
@@ -282,6 +286,7 @@ export const Interior3DViewport = forwardRef<Interior3DViewportHandle, Interior3
       onCameraStateChange,
     };
 
+    const [sceneMountKey, setSceneMountKey] = useState(0);
     const [webglError, setWebglError] = useState<string | null>(null);
     const [activePreset, setActivePreset] = useState<InteriorCameraPreset>(
       initialCameraState?.preset ?? "DOLLHOUSE"
@@ -348,7 +353,7 @@ export const Interior3DViewport = forwardRef<Interior3DViewportHandle, Interior3
       []
     );
 
-    // Mount Three.js controller once
+    // Mount Three.js controller (re-mounts cleanly when user triggers Khôi phục khung cảnh 3D)
     useEffect(() => {
       const container = mountRef.current;
       if (!container) return;
@@ -363,22 +368,29 @@ export const Interior3DViewport = forwardRef<Interior3DViewportHandle, Interior3
               callbacksRef.current.onItemMoved(id, x, z, elevationCm),
             onSelectArchitecture: (target) =>
               callbacksRef.current.onSelectArchTarget?.(target),
-            onCameraChanged: (snapshot) =>
-              callbacksRef.current.onCameraStateChange?.(snapshot),
+            onCameraChanged: (snapshot) => {
+              lastValidCameraRef.current = snapshot;
+              callbacksRef.current.onCameraStateChange?.(snapshot);
+            },
             onMeasurementChange: (m) => setMeasurement3D(m),
             onContextLost: () => {
               setWebglError(
-                "Trình duyệt tạm giải phóng ngữ cảnh WebGL 3D. Bạn có thể chuyển sang Bản vẽ 2D CAD."
+                "Trình duyệt tạm giải phóng ngữ cảnh WebGL 3D. Bạn có thể khôi phục khung cảnh 3D hoặc chuyển sang Bản vẽ 2D CAD."
               );
             },
+            onContextRestored: () => {
+              setWebglError(null);
+            },
           },
-          isDarkMode
+          isDarkMode,
+          prefersReducedMotion
         );
         ctrl.setShowMepLayer(showMepLayer);
         ctrl.setInteractionMode(interactionMode);
         ctrl.setSelectedArchTarget(selectedArchTarget);
-        if (initialCameraState) {
-          ctrl.restoreCameraState(initialCameraState);
+        const cameraToRestore = lastValidCameraRef.current ?? initialCameraState;
+        if (cameraToRestore) {
+          ctrl.restoreCameraState(cameraToRestore);
         } else {
           ctrl.setCameraFov(cameraFov);
         }
@@ -397,7 +409,11 @@ export const Interior3DViewport = forwardRef<Interior3DViewportHandle, Interior3
         return undefined;
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [sceneMountKey]);
+
+    useEffect(() => {
+      controllerRef.current?.setReducedMotion(prefersReducedMotion);
+    }, [prefersReducedMotion]);
 
     useEffect(() => {
       controllerRef.current?.syncScenario(scenario);
@@ -1030,24 +1046,42 @@ export const Interior3DViewport = forwardRef<Interior3DViewportHandle, Interior3
           </div>
         )}
 
-        {/* WebGL Error Fallback */}
+        {/* WebGL Error Fallback & Recovery */}
         {webglError && (
-          <div className="absolute inset-0 bg-slate-50 dark:bg-slate-900 flex flex-col items-center justify-center p-6 text-center gap-3">
+          <div
+            role="alert"
+            data-testid="interior-webgl-fallback"
+            className="absolute inset-0 bg-slate-50 dark:bg-slate-900 flex flex-col items-center justify-center p-6 text-center gap-3.5"
+          >
             <div className="w-12 h-12 rounded-xl bg-amber-100 dark:bg-amber-900/40 flex items-center justify-center text-amber-700 dark:text-amber-300">
               <AlertTriangle className="w-6 h-6" />
             </div>
             <p className="text-sm font-bold text-slate-800 dark:text-slate-100 max-w-md">
               {webglError}
             </p>
-            {onFallbackTo2D && (
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
               <button
                 type="button"
-                onClick={onFallbackTo2D}
-                className="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold cursor-pointer"
+                data-testid="interior-webgl-recover-btn"
+                onClick={() => {
+                  setWebglError(null);
+                  setSceneMountKey((prev) => prev + 1);
+                }}
+                className="min-h-[40px] px-4 py-2 rounded-lg bg-[#0F766E] hover:bg-teal-800 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                Mở Bản vẽ 2D CAD chuẩn tỷ lệ
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                <span>Khôi phục khung cảnh 3D</span>
               </button>
-            )}
+              {onFallbackTo2D && (
+                <button
+                  type="button"
+                  onClick={onFallbackTo2D}
+                  className="min-h-[40px] px-4 py-2 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-[#DCE4EE] dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold cursor-pointer"
+                >
+                  Mở Bản vẽ 2D CAD chuẩn tỷ lệ
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>

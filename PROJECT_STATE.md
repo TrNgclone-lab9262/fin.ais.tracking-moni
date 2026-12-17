@@ -1,6 +1,6 @@
 # HOME MONI — MASTER LIVING PROJECT STATE (SSOT)
 > **Tệp Chủ Tối Thượng & Bản Đặc Tả Trạng Thái Dự Án (Single Source of Truth)**  
-> **Phiên bản:** `v1.9.2-security-sync-hardening` | **Ngày phát hành:** 2026-12-09 | **Môi trường:** Production Ready (Zero-Exposure Cloud RBAC · Local-Only Fallback Mode · Atomic State RPC & Keyed Outbox Sync · Modular Domain Hooks · Strict CSP & PWA)  
+> **Phiên bản:** `v2.0.0-arch-hardening-complete` | **Ngày phát hành:** 2026-12-16 | **Môi trường:** Production Ready (Zero-Exposure Cloud RBAC · Local-Only Fallback Mode · Modular Domain Hooks & Engines · Encrypted JSON Backup · Safe Storage Compaction · Bundle Budget & CI Security Audit · Strict CSP & PWA)  
 > **Tiêu chuẩn Thiết kế:** Calm Slate Fintech + Warm Architectural Studio | **Mô hình Kế toán:** Event Sourcing Dual-Member + Bank-Grade Micro-Chỉ Gold Ledger + Live BOQ
 
 ---
@@ -124,11 +124,18 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `lib/storage.test.ts` | Unit test tự động kiểm tra cơ chế lưu trữ, Smart Merge và cô lập phân vùng `localStorage` | **STABLE** |
 | `lib/financeEngine.ts` | Domain Engine thuần túy: hạn mức ngày, chu kỳ thẻ BIDV, đối soát 2 vợ chồng, heatmap, toàn vẹn Event Sourcing | **STABLE** |
 | `lib/financeEngine.test.ts` | Unit test tự động cho các phép tính tài chính trong `financeEngine.ts` | **STABLE** |
-| `lib/mortgageEngine.ts` | Engine vay căn hộ: dư nợ giảm dần không ân hạn gốc, 2 giai đoạn cố định/thả nổi, Equity/DTI/Stress-test & trả gốc trước hạn | **STABLE** |
+| `lib/mortgageEngine.ts` | Barrel tương thích ngược cho Engine vay căn hộ SKYONE (re-export lịch trả nợ, chỉ số & mô phỏng trả trước hạn) | **STABLE** |
+| `lib/mortgage/mortgageScheduleEngine.ts` | Bộ tính lịch trả nợ SKYONE từng kỳ: dư nợ giảm dần, cố định/thả nổi, giải ngân bổ sung & kỳ trả gốc trước hạn | **STABLE** |
+| `lib/mortgage/mortgageMetricsAndDefaults.ts` | Hằng số mặc định Zero-Exposure & bộ tính chỉ số Equity, LTV, DTI, ngưỡng an toàn và Stress-Test lãi suất | **STABLE** |
+| `lib/mortgage/mortgageAdvisorEngine.ts` | Bộ mô phỏng trả gốc trước hạn (rút ngắn kỳ hạn / giảm tiền hàng tháng) & khuyến nghị chiến lược | **STABLE** |
 | `lib/mortgageEngine.test.ts` | Unit test kiểm định lịch trả nợ, trạng thái khởi tạo rỗng Zero-Exposure, mô phỏng trả trước hạn & DTI | **STABLE** |
 | `lib/supabaseClient.ts` | Khởi tạo Supabase client an toàn với fallback khi chưa có biến môi trường | **STABLE** |
 | `lib/supabaseMappers.ts` | Bộ chuyển đổi qua lại giữa camelCase (Client) và snake_case (PostgreSQL DB) | **STABLE** |
-| `lib/supabaseService.ts` | Dịch vụ CRUD, Admin Approval RBAC, quản trị Tổ ấm và đồng bộ Realtime với Supabase Cloud | **STABLE** |
+| `lib/supabaseService.ts` | Facade tương thích ngược cho toàn bộ dịch vụ Supabase Auth, RBAC, Cloud Sync, Mutations & Realtime | **STABLE** |
+| `lib/supabase/shared.ts` | Hợp đồng kiểu chung, hằng số `CLOUD_SYNC_CHUNK_SIZE` và helper kiểm tra lỗi/lấy client cho phân hệ Supabase | **STABLE** |
+| `lib/supabase/authHouseholdService.ts` | Dịch vụ xác thực Supabase Auth, phiên người dùng, Tổ ấm (Household), mã mời & Admin Approval RBAC | **STABLE** |
+| `lib/supabase/cloudSyncService.ts` | Dịch vụ tải đầy đủ dữ liệu Tổ ấm, `fetchSingleTablePatch` tăng dần và `pushFullHouseholdState` nguyên tử | **STABLE** |
+| `lib/supabase/mutationRealtimeService.ts` | Dịch vụ CRUD từng thực thể, Compare-And-Swap (`CAS`) 3 bảng JSONB & đăng ký kênh Supabase Realtime | **STABLE** |
 | `lib/supabaseAuthRetry.ts` | Cơ chế retry an toàn khi gọi Supabase Auth chống lỗi mạng thoáng qua | **STABLE** |
 | `lib/supabaseAuthRetry.test.ts` | Unit test cho `supabaseAuthRetry.ts` | **STABLE** |
 | `src/lib/supabase.ts` | Cầu nối tương thích re-export Supabase client chuẩn hóa | **STABLE** |
@@ -151,6 +158,7 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `lib/cloudMutationQueue.test.ts` | Unit test kiểm định tuần tự hóa theo lane, song song khác lane và cô lập lỗi | **STABLE** |
 | `lib/jsonbCasSync.ts` | Đồng bộ Compare-And-Swap (CAS) chống ghi đè cho 3 bảng JSONB | **STABLE** |
 | `lib/jsonbCasSync.test.ts` | Unit test cho `jsonbCasSync.ts` | **STABLE** |
+| `lib/cloudSyncCas.test.ts` | Unit test chuyên sâu kiểm định giải quyết xung đột CAS 2 máy, fallback legacy & đẩy sang Outbox DLQ khi kiệt retry | **STABLE** |
 | `lib/apiSchemas.ts` | Zod request schemas cho `/api/ai/*`, unified error contract `{ ok: false, code, message }` & `SlidingWindowRateLimiter` | **STABLE** |
 | `lib/apiSchemas.test.ts` | Unit test kiểm định Zod API schemas, giới hạn base64, MIME allowlist & Rate Limiter | **STABLE** |
 | `lib/skyoneAiService.ts` | Client bridge gọi `POST /api/ai/scan-loan-statement` & `POST /api/ai/skyone-strategy` | **STABLE** |
@@ -159,12 +167,20 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `lib/unifiedAlertsEngine.test.ts` | Unit test kiểm định cảnh báo xuyên hệ sinh thái 4 Sub-App và thứ tự ưu tiên | **STABLE** |
 | `lib/snagPhotoVault.ts` | Lưu trữ Hybrid Local-First (IndexedDB) + Supabase Storage (`household-media`) đồng bộ ảnh Snag List | **STABLE** |
 | `lib/interiorGlbVault.ts` | Lưu trữ Hybrid Local-First (IndexedDB) + Supabase Storage (`household-media`) đồng bộ mô hình 3D GLB/GLTF | **STABLE** |
-| `lib/goldEngine.ts` | Engine Kho Tích Sản Vàng chuẩn Bank-Grade: micro-chỉ, kiểm toán bất biến sổ cái, WAC/FIFO/Specific-Lot & Bid Valuation | **STABLE** |
+| `lib/goldEngine.ts` | Barrel tương thích ngược cho Engine Kho Tích Sản Vàng (re-export đơn vị, định giá, kiểm toán & mô phỏng thanh khoản) | **STABLE** |
+| `lib/gold/goldUnitsAndValuation.ts` | Bộ quy đổi nguyên tỷ lệ micro-chỉ cho 6 đơn vị vàng, chuẩn hóa lô & định giá Bid/WAC | **STABLE** |
+| `lib/gold/goldAllocationAndAudit.ts` | Động cơ phân bổ bán FIFO/WAC/Specific-Lot & kiểm toán 7 bất biến sổ cái Kho Vàng | **STABLE** |
+| `lib/gold/goldAnalyticsAndExport.ts` | Phân tích chênh lệch XAU/USD, mô phỏng thanh khoản Q3/2027 & xuất CSV/JSON Kho Vàng | **STABLE** |
 | `lib/goldEngine.test.ts` | Unit test kiểm định chuyển đổi khứ hồi 6 đơn vị vàng, bất biến sổ cái & FIFO/Specific-Lot | **STABLE** |
 | `lib/goldFeedCache.ts` | Bộ đệm giá vàng tham chiếu server-side | **STABLE** |
 | `lib/goldFeedCache.test.ts` | Unit test cho `goldFeedCache.ts` | **STABLE** |
-| `lib/interiorFloorplan.ts` | Bản vẽ số hóa chuẩn tỷ lệ 1:1 (`1 unit = 1m`) 26 món danh mục & 2 phương án 3D (PA-A & PA-B) | **STABLE** |
-| `lib/interiorBoqEngine.ts` | Engine bóc tách dự toán BOQ thời gian thực, công thái học & cầu nối Sẵn sàng Bàn giao | **STABLE** |
+| `lib/interiorFloorplan.ts` | Barrel tương thích ngược cho dữ liệu mặt bằng số hóa, chất liệu, hình học & 2 phương án 3D (PA-A & PA-B) | **STABLE** |
+| `lib/interior/floorplanStylesAndMaterials.ts` | Hằng số kích thước căn hộ 1:1, bảng chất liệu PBR, danh mục đồ nội thất & nhãn tiếng Việt | **STABLE** |
+| `lib/interior/floorplanGeometry.ts` | Hàm kiểm tra hình học sàn/vùng chức năng, giới hạn biên tường & kiểm chứng cửa/lối đi | **STABLE** |
+| `lib/interior/floorplanCatalogAndDefaults.ts` | Danh mục 26 hạng mục nội thất chuẩn & cấu hình khởi tạo 2 phương án PA-A và PA-B | **STABLE** |
+| `lib/interiorBoqEngine.ts` | Barrel tương thích ngược cho Engine bóc tách dự toán BOQ, công thái học & cầu nối Bàn giao | **STABLE** |
+| `lib/interior/boqCalculation.ts` | Động cơ bóc tách hạng mục BOQ live 100–150tr, phát sinh ngoài & tổng hợp theo nhóm hạng mục | **STABLE** |
+| `lib/interior/boqAuditAndReadiness.ts` | Kiểm toán công thái học không gian, Checklist Snag & Cầu nối Sẵn sàng Bàn giao 4 phân hệ | **STABLE** |
 | `lib/interiorBoqEngine.test.ts` | Unit test kiểm định ngân sách BOQ PA-A/PA-B, Dual Growth Studio & Readiness Bridge | **STABLE** |
 | `lib/interiorCadEngine.ts` | Engine CAD 2D: snap tường, vùng clearances, va chạm & hướng dẫn khoảng cách | **STABLE** |
 | `lib/interiorCadEngine.test.ts` | Unit test cho `interiorCadEngine.ts` | **STABLE** |
@@ -203,9 +219,15 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `lib/viewport.test.ts` | Unit test cho `viewport.ts` | **STABLE** |
 | `lib/rowClipboard.ts` | Tiện ích sao chép giá trị ô/dòng giao dịch sang clipboard tuân thủ Privacy Mode | **STABLE** |
 | `lib/tableCsv.ts` | Bộ xuất CSV an toàn cho các bảng dữ liệu (Transactions, BOQ, SKYONE, Gold) | **STABLE** |
+| `lib/storageDiagnostics.ts` | Bộ chẩn đoán dung lượng lưu trữ trình duyệt (`StorageManager.estimate()`), ngưỡng 80%/95% & tóm tắt sức khỏe ngoại tuyến Outbox DLQ | **STABLE** |
+| `lib/storageDiagnostics.test.ts` | Unit test cho `storageDiagnostics.ts` kiểm định ngưỡng cảnh báo quota và fallback an toàn | **STABLE** |
+| `lib/backupCrypto.ts` | Mã hóa & giải mã sao lưu JSON bằng mật khẩu (Web Crypto `PBKDF2-SHA256` 210k vòng + `AES-256-GCM`) chuẩn `HOME_MONI_ENCRYPTED_BACKUP_V1` | **STABLE** |
+| `lib/backupCrypto.test.ts` | Unit test cho `backupCrypto.ts` kiểm định mã hóa khứ hồi UTF-8, mật khẩu sai, payload giả mạo & độ dài mật khẩu | **STABLE** |
+| `lib/storageCompaction.ts` | Tiện ích kiểm tra & dọn rác bộ nhớ trình duyệt an toàn (`localStorage` V1–V3 cũ, cache mồ côi & ảnh Snag/GLB mồ côi) | **STABLE** |
+| `lib/storageCompaction.test.ts` | Unit test cho `storageCompaction.ts` bảo đảm tuyệt đối không xóa dữ liệu đang hoạt động `HOME_MONI_DATA_V4::*` & `Outbox` | **STABLE** |
 | `lib/three/interiorMaterials.ts` | Bộ sinh chất liệu PBR procedural `CanvasTexture` tối ưu WebGL | **STABLE** |
 | `lib/three/interiorFurnitureFactory.ts` | Factory dựng mô hình nội thất 3D parametric đa chi tiết | **STABLE** |
-| `lib/three/interiorSceneController.ts` | Bộ điều khiển Three.js lõi: kiến trúc 8 phân khu, ánh nắng 4 mốc giờ, Orbit/Walkthrough, Auto-Cutaway & PNG | **STABLE** |
+| `lib/three/interiorSceneController.ts` | Bộ điều khiển Three.js lõi: kiến trúc 8 phân khu, ánh nắng 4 mốc giờ, Orbit/Walkthrough, Auto-Cutaway, reduced-motion, phục hồi WebGL & PNG | **STABLE** |
 
 ### 4.2. State Management & App Routing
 | Tệp mã nguồn | Trách nhiệm chính | Trạng thái |
@@ -230,6 +252,7 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `src/hooks/usePWAInstall.ts` | Hook quản trị trạng thái cài đặt PWA đa nền tảng (Android/Chromium & iOS Safari) | **STABLE** |
 | `src/hooks/useHaptic.ts` | Hook phản hồi xúc giác trong React UI | **STABLE** |
 | `src/hooks/useResponsive.ts` | Hook theo dõi breakpoint Desktop/Mobile thích ứng | **STABLE** |
+| `src/hooks/useOnlineStatus.ts` | Hook theo dõi trạng thái kết nối mạng (`online`/`offline`) thời gian thực trên trình duyệt | **STABLE** |
 | `src/hooks/useDialogA11y.ts` | Hook quản lý trợ năng hộp thoại (`Esc`, focus trap, khóa cuộn nền) dùng chung cho modal/drawer | **STABLE** |
 | `server.ts` | Entrypoint khởi chạy Express Server cổng 3000 & graceful shutdown gọi `createServerApp` | **STABLE** |
 | `server/app.ts` | Factory khởi tạo Express app tách rời để tái sử dụng cho runtime Dev/Prod và HTTP integration test | **STABLE** |
@@ -306,6 +329,7 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/common/table/tablePrimitives.test.ts` | Unit test cho HighlightText tiếng Việt, TableDensity, khóa flash hậu lưu, chọn dải `Shift+Click`, sắp xếp giao dịch toàn bộ dữ liệu và cấu hình mật độ SKYONE | **STABLE** |
 | `components/common/PWAInstallBanner.tsx` | Banner gợi ý cài đặt HOME MONI lên màn hình chính | **STABLE** |
 | `components/common/LocalOnlyNoticeBanner.tsx` | Banner cảnh báo chế độ cục bộ khi chưa cấu hình Supabase kèm nút sao lưu JSON & cấu hình Cloud | **STABLE** |
+| `components/common/OfflineStatusIndicator.tsx` | Thanh cảnh báo ngoại tuyến, hạn mức bộ nhớ trình duyệt (>= 80% / >= 95%) và hàng đợi Outbox DLQ lỗi | **STABLE** |
 | `components/common/PWAUpdateBanner.tsx` | Banner thông báo bản mới trên di động/desktop với nút Cập nhật ngay 1 chạm & toast xác nhận sau nâng cấp | **STABLE** |
 | `components/common/ReleaseNotesModal.tsx` | Hộp thoại/Sheet xem nhật ký phiên bản, tính năng mới và cam kết bảo toàn dữ liệu khi cập nhật | **STABLE** |
 | `components/common/IOSInstallModal.tsx` | Modal hướng dẫn chi tiết cách cài đặt lên màn hình chính cho iPhone/iPad Safari | **STABLE** |
@@ -316,6 +340,9 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/notifications/UnifiedNotificationCenter.tsx` | Chuông Thông báo Trung tâm hợp nhất 4 phân hệ dùng chung trên Desktop TopBar, hỗ trợ Privacy Mode & Hiện lại thẻ đã ẩn | **STABLE** |
 | `components/planning/ConcentricSavingsRings.tsx` | Vòng tròn đồng tâm hiển thị tiến độ thử thách tiết kiệm | **STABLE** |
 | `components/planning/SavingsChallengesSection.tsx` | Khu vực quản lý thử thách tiết kiệm hàng tháng | **STABLE** |
+| `components/planning/PlanningBudgetSection.tsx` | Phân khu quản lý hạn mức ngân sách 6 hũ & chi tiêu theo danh mục tách từ `PlanningView` | **STABLE** |
+| `components/planning/PlanningGoalsSection.tsx` | Phân khu quản lý mục tiêu tiết kiệm, nạp/rút quỹ & tiến độ tách từ `PlanningView` | **STABLE** |
+| `components/planning/PlanningRecurringSection.tsx` | Phân khu quản lý quy tắc thu/chi định kỳ & tự động ghi sổ tách từ `PlanningView` | **STABLE** |
 | `components/reports/MonthlyPdfReportModal.tsx` | Modal xem trước & xuất báo cáo PDF tài chính hàng tháng | **STABLE** |
 | `components/shell/ActiveTaskCompactPill.tsx` | Compact Pill nổi cạnh trên chỉ hiển thị duy nhất khi có tác vụ đang xử lý trực tiếp | **STABLE** |
 | `components/shell/EcosystemSwitcherList.tsx` | Danh sách 4 phân hệ cố định dùng chung giữa Desktop Sidebar và Mobile Drawer (`APP_ECOSYSTEM_REGISTRY`) | **STABLE** |
@@ -364,6 +391,9 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/skyone/SkyOneMobileHeader.tsx` | Header di động chuyên biệt cho Sub-App SKYONE | **STABLE** |
 | `components/skyone/SkyOneSidebar.tsx` | Sidebar Desktop chuyên biệt cho Sub-App SKYONE | **STABLE** |
 | `components/skyone/SkyOneTermReductionPanel.tsx` | Bảng mô phỏng rút ngắn kỳ hạn vay BĐS | **STABLE** |
+| `components/skyone/SkyOneDtiMilestonesPanel.tsx` | Bảng chỉ số DTI, cột mốc giảm dư nợ & điểm hòa vốn tách từ `SkyOneAdvisorView` | **STABLE** |
+| `components/skyone/SkyOneStrategyChartPanel.tsx` | Biểu đồ so sánh kịch bản lãi suất & chiến lược trả nợ tách từ `SkyOneAdvisorView` | **STABLE** |
+| `components/skyone/SkyOneComparisonRoadmapPanel.tsx` | Bảng đối chiếu lộ trình & khuyến nghị tối ưu khoản vay theo năm tách từ `SkyOneAdvisorView` | **STABLE** |
 | `components/skyone/SkyOneTopBar.tsx` | TopBar Desktop chuyên biệt cho Sub-App SKYONE | **STABLE** |
 | `components/skyone/tabs/SkyOneContractTab.tsx` | Tab cấu hình hợp đồng vay BĐS | **STABLE** |
 | `components/skyone/tabs/SkyOneOverviewTab.tsx` | Tab tổng quan khoản vay, Equity, LTV, DTI & Stress-test | **STABLE** |
@@ -374,6 +404,9 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/skyone/schedule/SchedulePropertiesPopover.tsx` | Popover ẩn/hiện & sắp xếp thứ tự cột Lịch trả nợ SKYONE | **STABLE** |
 | `components/skyone/schedule/ScheduleBulkActionBar.tsx` | Thanh thao tác hàng loạt nổi đáy bảng khi chọn nhiều kỳ trả nợ SKYONE | **STABLE** |
 | `components/skyone/schedule/ScheduleCompactHud.tsx` | Thanh HUD tóm tắt trạng thái kỳ vay & giải ngân bổ sung trên Lịch trả nợ SKYONE | **STABLE** |
+| `components/skyone/schedule/ScheduleKpiStrip.tsx` | Dải KPI tiến độ gốc/lãi & trạng thái kỳ vay SKYONE tách từ `SkyOneScheduleTab` | **STABLE** |
+| `components/skyone/schedule/ScheduleMobileCardList.tsx` | Danh sách thẻ lịch trả nợ SKYONE tối ưu trên màn hình di động | **STABLE** |
+| `components/skyone/schedule/ScheduleYearlyTable.tsx` | Bảng tổng hợp lịch trả nợ SKYONE theo từng năm vay | **STABLE** |
 | `components/skyone/schedule/ScheduleSidePeek.tsx` | Ngăn kéo chi tiết & ghi chú từng kỳ trả nợ SKYONE | **STABLE** |
 | `components/interior/InteriorBoqAiAndPaymentPanel.tsx` | Bộ công cụ AI & Quyết toán cho Sub-App INTERIOR: Quét báo giá nhà thầu & thanh toán đợt sang FINANCE | **STABLE** |
 | `components/interior/BoqItemSidePeek.tsx` | Ngăn kéo Side Peek xem nhanh & chỉnh sửa đầy đủ hạng mục BOQ, nhà cung cấp và lịch sử đợt chi | **STABLE** |
@@ -381,6 +414,8 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/interior/SnagListPrintPortal.tsx` | Cổng in biên bản kiểm tra lỗi bàn giao Snag List | **STABLE** |
 | `components/interior/tabs/ArchitectureEditorPanel.tsx` | Panel tùy chỉnh tường, cửa & sàn căn hộ | **STABLE** |
 | `components/interior/tabs/BoqProcurementTab.tsx` | Tab dự toán BOQ & theo dõi đặt hàng từng hạng mục | **STABLE** |
+| `components/interior/boq/BoqMobileCardList.tsx` | Danh sách thẻ BOQ nội thất tối ưu cho di động tách từ `BoqProcurementTab` | **STABLE** |
+| `components/interior/boq/BoqModals.tsx` | Hộp thoại thêm hạng mục ngoài & thanh toán đợt BOQ tách từ `BoqProcurementTab` | **STABLE** |
 | `components/interior/tabs/FurnitureInspectorPanel.tsx` | Panel điều chỉnh kích thước, chất liệu & vị trí nội thất | **STABLE** |
 | `components/interior/tabs/HandoverChecklistTab.tsx` | Tab checklist nghiệm thu bàn giao & ảnh Snag List | **STABLE** |
 | `components/interior/tabs/HandoverReadinessTab.tsx` | Tab cầu nối sẵn sàng tài chính bàn giao 4 phân hệ | **STABLE** |
@@ -418,12 +453,21 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/views/AccountsView.tsx` | Quản lý danh mục tài khoản ngân hàng, ví tiền mặt, thẻ tín dụng | **STABLE** |
 | `components/views/PlanningView.tsx` | Thiết lập ngân sách danh mục, quy tắc 6 hũ, tiến độ các mục tiêu tiết kiệm | **STABLE** |
 | `components/views/DebtsInvestView.tsx` | Theo dõi sổ nợ (Ai nợ mình / Mình nợ ai) và danh mục đầu tư (Vàng, Cổ phiếu, Tiết kiệm) | **STABLE** |
+| `components/debts-invest/debtsInvestConfig.ts` | Cấu hình cột, bộ lọc, mật độ và kiểu dữ liệu cho phân hệ Công nợ & Đầu tư | **STABLE** |
+| `components/debts-invest/DebtsSection.tsx` | Phân khu quản lý bảng Sổ nợ tách từ `DebtsInvestView` | **STABLE** |
+| `components/debts-invest/InvestmentsSection.tsx` | Phân khu quản lý bảng Danh mục Đầu tư tách từ `DebtsInvestView` | **STABLE** |
+| `components/debts-invest/DebtAndInvestModals.tsx` | Các hộp thoại thêm/sửa/trả nợ và giao dịch đầu tư tách từ `DebtsInvestView` | **STABLE** |
 | `components/views/SkyOneLoanView.tsx` | Tab chuyên biệt Khoản vay BĐS (5 phân khu: Tổng quan & Stress-Test, Lịch trả nợ, Trả gốc trước hạn, Hợp đồng & Lãi suất, Dòng tiền) | **STABLE** |
 | `components/views/SkyOneAdvisorView.tsx` | Màn hình Cố vấn chiến lược khoản vay chuyên sâu | **STABLE** |
 | `components/views/FamilyHub.tsx` | Trung tâm Tổ ấm, ghép đôi thành viên, đồng bộ Cloud & quản trị phê duyệt Admin | **STABLE** |
 | `components/views/GuideView.tsx` | Cẩm nang tài chính gia đình: Lời khuyên chi tiêu, hướng dẫn dùng thẻ tín dụng 45 ngày | **STABLE** |
 | `components/views/SettingsView.tsx` | Quản lý thành viên, Privacy Mode & PIN, quản lý danh mục, kiểm tra AI Server & sao lưu JSON | **STABLE** |
 | `components/views/DataAdminView.tsx` | Studio Quản trị Dữ liệu đa bảng với kiểm toán Event Sourcing | **STABLE** |
+| `components/data-admin/DataAdminCoreRegistryTables.tsx` | Bảng quản trị thực thể cốt lõi (Ngân sách, Mục tiêu, Khoản nợ, Đầu tư, Ví, Giao dịch) tách từ `DataAdminView` | **STABLE** |
+| `components/data-admin/DataAdminFinancePlanTables.tsx` | Bảng quản trị chi tiết kế hoạch tài chính (Ngân sách, Mục tiêu, Khoản nợ, Đầu tư, Ví, Giao dịch định kỳ) tách từ `DataAdminView` | **STABLE** |
+| `components/data-admin/DataAdminTransactionTable.tsx` | Bảng kiểm toán & sửa nhanh sổ giao dịch trong Data Studio tách từ `DataAdminView` | **STABLE** |
+| `components/data-admin/DataAdminEcosystemTables.tsx` | Bảng quản trị kiểm toán hệ sinh thái (SKYONE, Kho Vàng, Nội thất 3D, Outbox DLQ) tách từ `DataAdminView` | **STABLE** |
+| `components/data-admin/DataAdminModals.tsx` | Các modal thêm/sửa bản ghi Data Studio tách từ `DataAdminView` | **STABLE** |
 | `components/views/AppLauncherView.tsx` | Màn hình Điều phối Hệ sinh thái 4 Sub-app hiển thị KPI tổng hợp Gia sản, Khoản vay, Kho Vàng & BOQ Nội thất 3D | **STABLE** |
 | `components/views/GoldVaultView.tsx` | Sub-app `GOLD` (5 phân khu: Tổng quan, Sổ lô vàng, Bảng giá & XAU/USD, Kế hoạch DCA, Giả lập thanh khoản) | **STABLE** |
 | `components/gold/GoldSidebar.tsx` | Thanh điều hướng Desktop chuyên biệt cho Sub-app Kho Tích Sản Vàng | **STABLE** |
@@ -444,6 +488,8 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 | `components/views/InteriorStudioView.tsx` | Sub-app `INTERIOR` (lazy-loaded): Studio 3D/2D song hành, Dự toán BOQ, Sẵn sàng Bàn giao & Checklist | **STABLE** |
 | `components/interior/Interior3DViewport.tsx` | Khung nhìn Three.js 3D tương tác (Orbit/Walkthrough/Cutaway/Sun/PNG) | **STABLE** |
 | `components/interior/Interior2DBlueprint.tsx` | Trình chỉnh sửa mặt bằng CAD 2D SVG kèm lớp ảnh nền bảo mật qua API proxy | **STABLE** |
+| `components/interior/Interior2DToolbar.tsx` | Thanh công cụ điều khiển chế độ lớp ảnh, snap lưới, zoom & công cụ đo 2D tách từ `Interior2DBlueprint` | **STABLE** |
+| `components/interior/Interior2DCanvasLayers.tsx` | Lớp dựng SVG mặt bằng kiến trúc, vùng công năng, đồ nội thất & tia dẫn hướng tách từ `Interior2DBlueprint` | **STABLE** |
 | `components/interior/InteriorSidebar.tsx` | Thanh điều hướng Desktop chuyên biệt cho 3D Interior Studio | **STABLE** |
 | `components/interior/InteriorTopBar.tsx` | Thanh tiêu đề Desktop Studio Nội thất với bộ chuyển nhanh Phương án A/B & chế độ 3D/2D | **STABLE** |
 | `components/interior/InteriorMobileHeader.tsx` | Header cô đọng trên Mobile cho 3D Interior Studio | **STABLE** |
@@ -452,9 +498,13 @@ Bảng ma trận quản trị toàn bộ các tệp mã nguồn trong dự án H
 ### 4.8. Release Engineering & Developer Skills
 | Tệp mã nguồn | Trách nhiệm chính | Trạng thái |
 | :--- | :--- | :--- |
-| `scripts/verify-project-state.ts` | Công cụ tự động đối soát tính toàn vẹn giữa PROJECT_STATE.md và mã nguồn thực tế | **STABLE** |
+| `scripts/verify-project-state.ts` | Công cụ tự động đối soát tính toàn vẹn giữa PROJECT_STATE.md, mã nguồn thực tế và `SW_VERSION` parity | **STABLE** |
 | `scripts/sync-release-meta.mjs` | Script đồng bộ tự động số phiên bản SSOT từ `constants/appVersion.ts` sang `version.json`, `sw.js` và `sw-bootstrap.js` | **STABLE** |
 | `scripts/generate-release-meta.mjs` | Script sinh metadata phát hành, Conventional Commits song ngữ EN/VI và 2-5 điểm đặc trưng | **STABLE** |
+| `scripts/check-bundle-budget.ts` | Cổng kiểm soát ngân sách bundle Vite JS/CSS (từng chunk & tổng gzip) chạy trong CI và phát hành | **STABLE** |
+| `scripts/security-audit.ts` | Bộ kiểm toán bảo mật & chất lượng tĩnh tự động (Zero-Any, DOM/eval sinks, dialog cấm, secret scan & npm/bun audit) | **STABLE** |
+| `playwright.config.ts` | Cấu hình Playwright E2E chạy độc lập trên cổng 3100 cho Desktop (`1440x900`) & Mobile (`390x844`) | **STABLE** |
+| `e2e/app.spec.ts` | Bộ kiểm thử End-to-End xuyên suốt 4 Sub-App (FINANCE, SKYONE, GOLD, INTERIOR + WebGL recovery), Sao lưu mã hóa AES-GCM, Dọn bộ nhớ, Outbox DLQ, A11y & Mobile | **STABLE** |
 | `.agents/skills/home-moni-ais-git-release/SKILL.md` | Skill phát hành mã nguồn chuẩn quốc tế kết nối GitHub repo fin.ais.tracking-moni | **STABLE** |
 | `.gemini/rules/00-project-state-rule.md` | Quy tắc cưỡng chế AI Agent đọc và cập nhật PROJECT_STATE.md theo vòng đời | **STABLE** |
 | `public/manifest.webmanifest` | Web App Manifest định danh PWA cài đặt toàn màn hình | **STABLE** |
@@ -530,6 +580,9 @@ $$\text{SafeDailyLimit} = \frac{\text{RemainingBudget}}{D_{\text{remaining}}}$$
 └─────────────────────┴─────────────────────┴─────────────────────┴──────────────────────┘
 ```
 
+* **v2.0.0-arch-hardening-complete — Phase 4 Modular Engines, Encrypted Backup, Safe Compaction, Cross-App E2E & CI Budgets (2026-12-16 - Hoàn tất 100%):**
+  * Hoàn tất trọn vẹn lộ trình cải thiện 4 Giai đoạn: tách sạch các View lớn còn lại (`PlanningView`, `DataAdminView`, `SkyOneAdvisorView`, `Interior2DBlueprint`), `lib/supabaseService.ts` và 4 Domain Engine (`goldEngine`, `mortgageEngine`, `interiorFloorplan`, `interiorBoqEngine`) giữ nguyên tương thích ngược 100%.
+  * Bổ sung sao lưu JSON mã hóa mật khẩu chuẩn `PBKDF2-SHA256` (210k vòng) + `AES-256-GCM` (`lib/backupCrypto.ts`), tiện ích dọn rác bộ nhớ trình duyệt an toàn (`lib/storageCompaction.ts`), unit test xung đột CAS 2 máy (`lib/cloudSyncCas.test.ts`), bộ E2E Playwright bao phủ đủ 4 Sub-App + Outbox + Backup và cổng CI Bundle Budget + Security Audit.
 * **v1.0.0 — Foundation Core (2026-10-29 - Hoàn tất 100%):**
   * Xây dựng trọn vẹn kiến trúc Dual-Member, Event Sourcing accounting, Calm Slate Fintech UI, 8 widget Recharts và 3-Second Quick Numpad mobile sheet.
   * Thiết lập tệp chủ `PROJECT_STATE.md`, script đối soát `verify-project-state.ts`, và skill `home-moni-ais-git-release`.
@@ -571,6 +624,16 @@ Khi có bất kỳ thay đổi nào liên quan đến cấu trúc file, mô hìn
 4. **Bước 4:** Ghi nhận phiên bản và nội dung thay đổi vào Changelog bên dưới.
 
 ### Lịch Sử Phiên Bản (Living Changelog)
+* **v2.0.0-arch-hardening-complete — Phase 4 Domain Modularization, Encrypted Backup, Safe Compaction, Cross-App E2E & CI Gates (2026-12-16):**
+  * **Phase 4A — View, Service & Domain Engine Decomposition (`components/planning/*`, `components/data-admin/*`, `components/skyone/*`, `components/interior/*`, `lib/supabase/*`, `lib/gold/*`, `lib/mortgage/*`, `lib/interior/*`):** Phân rã `PlanningView`, `DataAdminView`, `SkyOneAdvisorView`, `Interior2DBlueprint`, `lib/supabaseService.ts` (4 module) và 4 Domain Engine lớn (`goldEngine`, `mortgageEngine`, `interiorFloorplan`, `interiorBoqEngine`) thành các module đơn trách nhiệm mà vẫn giữ 100% façade/barrel tương thích ngược.
+  * **Phase 4B — Password-Encrypted JSON Backup (`lib/backupCrypto.ts`, `lib/backupCrypto.test.ts`, `components/common/ExportImportModal.tsx`):** Triển khai sao lưu & khôi phục mã hóa mật khẩu Web Crypto (`PBKDF2-SHA256` 210.000 vòng + `AES-256-GCM`, envelope `HOME_MONI_ENCRYPTED_BACKUP_V1`, xác thực Zod), tự động nhận diện file mã hóa khi nhập và giữ nguyên tương thích 100% với bản sao lưu JSON thường + Smart Merge Diff.
+  * **Phase 4C — Safe Storage Compaction & CAS Conflict Tests (`lib/storageCompaction.ts`, `lib/snagPhotoVault.ts`, `lib/interiorGlbVault.ts`, `components/system/SystemGeneralSettingsTab.tsx`, `lib/cloudSyncCas.test.ts`):** Bổ sung tính năng Quét & Dọn rác bộ nhớ 1 chạm trong Cài đặt chung (bảo vệ tuyệt đối dữ liệu V4 đang dùng, Outbox và media hợp lệ) cùng bộ unit test CAS giải quyết xung đột đa thiết bị & chuyển tiếp Outbox DLQ.
+  * **Phase 4D — Expanded Cross-App E2E & CI Release Gates (`e2e/app.spec.ts`, `scripts/check-bundle-budget.ts`, `scripts/security-audit.ts`, `.github/workflows/ci.yml`, `constants/appVersion.ts`):** Mở rộng kiểm thử Playwright E2E qua đủ 4 phân hệ (FINANCE, SKYONE, GOLD, INTERIOR + WebGL loss/recovery), Outbox DLQ, Encrypted Backup, Storage Compaction & Mobile responsive; thiết lập cổng kiểm tra ngân sách bundle CI (`check:bundle`), kiểm toán bảo mật tĩnh (`audit:security`) và chốt phát hành **`v2.0.0` (`v2.0.0-arch-hardening-complete`)**.
+* **Phase 3 — Performance Slices, View Decomposition, A11y/PWA/3D Resilience, Observability & E2E (2026-12-16):**
+  * **Context Slice Decomposition & Lazy Tab Loading (`context/FinanceContext.tsx`, `components/system/SystemHubModal.tsx`):** Chia tách 5 slice hooks độc lập (`useFinanceShell`, `useFinanceCloud`, `useFinanceLedger`, `useFinanceEcosystem`, `useFinanceAnalytics`) giảm re-render chéo và lazy-load 5 tab trong `SystemHubModal`, vẫn giữ nguyên `useFinance()` façade tương thích ngược 100%.
+  * **Oversized View Decomposition (`components/debts-invest/*`, `components/skyone/schedule/*`, `components/interior/boq/*`, `components/data-admin/*`):** Phân rã 4 màn hình `> 2.000` dòng (`DebtsInvestView`, `SkyOneScheduleTab`, `BoqProcurementTab`, `DataAdminView`) thành các module chuyên trách nhỏ gọn, dễ kiểm thử và bảo trì.
+  * **Accessibility, WebGL Recovery & Offline Diagnostics (`src/index.css`, `app/page.tsx`, `lib/three/interiorSceneController.ts`, `components/interior/Interior3DViewport.tsx`, `lib/storageDiagnostics.ts`, `components/common/OfflineStatusIndicator.tsx`):** Chuẩn hóa `:focus-visible`, skip link `#main-content`, `aria-current="page"`, `@media (prefers-reduced-motion: reduce)` CSS & Three.js damping, phục hồi WebGL `webglcontextrestored` + nút khôi phục 3D thủ công, và chỉ báo ngoại tuyến / cảnh báo quota 80%-95% / Outbox DLQ.
+  * **Observability, SW Parity & Playwright E2E (`server/app.ts`, `scripts/verify-project-state.ts`, `playwright.config.ts`, `e2e/app.spec.ts`, `.github/workflows/ci.yml`):** Gắn `X-Request-Id` correlation + structured JSON log cho `/api/*`, kiểm định đồng bộ `SW_VERSION` 4 tệp trong `state:verify`, và thiết lập bộ Playwright E2E Desktop & Mobile tích hợp vào CI.
 * **Phase 2 — Modular Architecture, Strict TypeScript & Bundle Hardening (2026-12-16):**
   * **Backend Modularization (`server.ts`, `server/*.ts`, `server/serverApp.test.ts`):** Phân tách `server.ts` (~2.257 dòng) thành entrypoint gọn nhẹ kết hợp `server/app.ts` factory và 7 module chuyên biệt (`geminiService.ts`, `securityMiddleware.ts`, `goldRouter.ts`, `adminAssetsRouter.ts`, `aiVisionRouter.ts`, `aiAdvisoryRouter.ts`, `aiRouter.ts`) kèm HTTP integration tests kiểm định cổng bảo mật Dev/Prod, Zod validation và `/api/gold/reference-prices`.
   * **State & Context Decomposition (`context/FinanceContext.tsx`, `context/financeDomainHelpers.ts`, `context/use*.ts`):** Phân rã `FinanceContext` (>5.200 dòng) thành các domain hooks tách biệt (`useCloudSyncDomain.ts`, `useSecurityAndShellDomain.ts`, `useFinanceLedgerDomain.ts`, `useFinanceAnalyticsAndAlerts.ts`) và tầng hàm thuần túy (`financeDomainHelpers.ts` + `financeDomainHelpers.test.ts`), giữ nguyên `useFinance()` façade tương thích ngược 100%.

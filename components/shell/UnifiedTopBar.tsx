@@ -11,7 +11,7 @@ import {
   EyeOff,
   Lock,
 } from "lucide-react";
-import { useFinance } from "@/context/FinanceContext";
+import { useFinanceCloud, useFinanceShell } from "@/context/FinanceContext";
 import { EcosystemAppId } from "@/lib/appRegistry";
 import { CloudAuthModal } from "@/components/auth/CloudAuthModal";
 import { UnifiedNotificationCenter } from "@/components/notifications/UnifiedNotificationCenter";
@@ -46,6 +46,8 @@ export function UnifiedTopBar({
     lastSyncedAt,
     pendingOutboxCount,
     syncWithCloud,
+  } = useFinanceCloud();
+  const {
     themeMode,
     toggleThemeMode,
     isPrivacyMode,
@@ -53,7 +55,7 @@ export function UnifiedTopBar({
     hasPasscodeProtection,
     lockApp,
     openSystemHub,
-  } = useFinance();
+  } = useFinanceShell();
 
   const [isCloudAuthOpen, setIsCloudAuthOpen] = useState(false);
   const theme = SUB_APP_THEMES[appId];

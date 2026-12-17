@@ -1,6 +1,6 @@
 # HOME MONI — CI Pipeline (Chuẩn GitHub Actions Quốc Tế)
 # Tự động kích hoạt khi push lên các nhánh tính năng hoặc tạo Pull Request vào main
-name: CI — Lint & Build
+name: CI — Lint, Security, Bundle & E2E
 
 on:
   push:
@@ -15,7 +15,7 @@ on:
 
 jobs:
   ci:
-    name: TypeScript Check & Production Build
+    name: TypeScript, Security Audit, Bundle Budget, Unit & E2E
     runs-on: ubuntu-latest
 
     steps:
@@ -31,17 +31,29 @@ jobs:
       - name: 📦 Cài đặt dependencies
         run: npm ci
 
+      - name: 🔄 Đồng bộ Release Metadata SSOT (sync:version)
+        run: npm run sync:version
+
       - name: 🔍 Kiểm tra tính toàn vẹn trạng thái dự án (PROJECT_STATE.md)
         run: npm run state:verify
 
       - name: 🛡️ TypeScript Type-Check (npm run lint)
         run: npm run lint
 
-      - name: 🧪 Unit & Security Tests (npm test)
+      - name: 🧪 Unit, Crypto, Compaction, CAS & Server Tests (npm test)
         run: npm test
 
       - name: 🏗️ Production Build (npm run build)
         run: npm run build
 
+      - name: 📊 Kiểm soát ngân sách dung lượng Bundle (check:bundle)
+        run: npm run check:bundle
+
+      - name: 🔒 Audit Bảo mật Mã nguồn & Dependencies (audit:security)
+        run: npm run audit:security
+
+      - name: 🎭 Cài đặt Chromium & Chạy Playwright E2E Tests
+        run: npx playwright install --with-deps chromium && npm run test:e2e
+
       - name: 🟢 Báo cáo kết quả
-        run: echo "🎉 CI Pipeline hoàn tất xuất sắc: 0 errors, sẵn sàng Merge vào main!"
+        run: echo "🎉 CI Pipeline hoàn tất xuất sắc: 0 errors, đạt toàn bộ cổng chất lượng v2.0.0!"

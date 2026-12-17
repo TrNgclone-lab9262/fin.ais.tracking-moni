@@ -2,7 +2,7 @@
 
 import React from "react";
 import { Home, ArrowLeftRight, CreditCard, Target, Plus } from "lucide-react";
-import { useFinance, NavTab } from "@/context/FinanceContext";
+import { useFinanceShell, NavTab } from "@/context/FinanceContext";
 import { useHaptic } from "@/src/hooks/useHaptic";
 import { SUB_APP_THEMES } from "@/components/shell/subAppTheme";
 
@@ -11,7 +11,7 @@ interface BottomNavBarProps {
 }
 
 export function BottomNavBar({ onOpenAddModal }: BottomNavBarProps) {
-  const { activeTab, setActiveTab } = useFinance();
+  const { activeTab, setActiveTab } = useFinanceShell();
   const haptic = useHaptic();
   const theme = SUB_APP_THEMES.FINANCE;
 
@@ -36,6 +36,7 @@ export function BottomNavBar({ onOpenAddModal }: BottomNavBarProps) {
       <button
         key={item.id}
         type="button"
+        aria-current={isActive ? "page" : undefined}
         onClick={() => {
           haptic.light();
           setActiveTab(item.id);

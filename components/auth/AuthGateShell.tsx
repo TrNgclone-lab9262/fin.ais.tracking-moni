@@ -75,6 +75,12 @@ export function AuthGateShell({
           : "bg-gradient-to-br from-[#F1F5F9] via-[#E8EFF8] to-[#DCE8FA] dark:from-[#0B1120] dark:via-[#0F172A] dark:to-[#172554] text-[#172B4D] dark:text-slate-100"
       }`}
     >
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[9999] focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-[#1E3A8A] focus:text-white focus:text-xs focus:font-bold focus:shadow-xl focus:outline-none focus:ring-2 focus:ring-white"
+      >
+        Chuyển nhanh tới nội dung chính
+      </a>
       {customBackground ? (
         customBackground
       ) : (
@@ -113,7 +119,11 @@ export function AuthGateShell({
 
         {mobileContextStrip}
 
-        <main className="flex-1 md:flex-none flex flex-col justify-start md:block">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 md:flex-none flex flex-col justify-start md:block outline-none"
+        >
           {children}
         </main>
 

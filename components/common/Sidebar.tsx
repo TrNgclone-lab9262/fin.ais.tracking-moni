@@ -8,7 +8,11 @@ import {
   Target,
   Coins,
 } from "lucide-react";
-import { useFinance } from "@/context/FinanceContext";
+import {
+  useFinanceAnalytics,
+  useFinanceLedger,
+  useFinanceShell,
+} from "@/context/FinanceContext";
 import { formatShortVNDMasked } from "@/lib/formatters";
 import {
   UnifiedSidebar,
@@ -16,16 +20,9 @@ import {
 } from "@/components/shell/UnifiedSidebar";
 
 export function Sidebar() {
-  const {
-    activeTab,
-    setActiveTab,
-    summary,
-    isPrivacyMode,
-    husbandCreditCard,
-    wifeCreditCard,
-    budgetSummary,
-    debts,
-  } = useFinance();
+  const { activeTab, setActiveTab, isPrivacyMode } = useFinanceShell();
+  const { debts } = useFinanceLedger();
+  const { summary, husbandCreditCard, wifeCreditCard, budgetSummary } = useFinanceAnalytics();
 
   const creditCardWarning =
     (husbandCreditCard && husbandCreditCard.usagePercentage > 30) ||

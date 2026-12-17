@@ -148,7 +148,7 @@ export interface BudgetSummary {
 
 export type CreditCardInfo = CreditCardCycleStatus;
 
-export interface FinanceContextType {
+export interface ShellSecurityContextType {
   isLoaded: boolean;
   activeApp: SubAppId;
   activeTab: NavTab;
@@ -185,7 +185,6 @@ export interface FinanceContextType {
     }
   ) => void;
   openAppLauncher: () => void;
-  getSkyOneLinkForTransaction: (txId: string) => SkyOneTransactionLink | undefined;
   systemHubState: {
     isOpen: boolean;
     activeTab: SystemHubTabId;
@@ -200,8 +199,36 @@ export interface FinanceContextType {
     tab: SystemHubTabId,
     options?: { collection?: DataAdminCollectionKey }
   ) => void;
+  activePerspective: PerspectiveMode;
+  setActivePerspective: (mode: PerspectiveMode) => void;
+  themeMode: ThemeMode;
+  setThemeMode: (mode: ThemeMode, event?: ThemeTransitionTriggerEvent) => void;
+  toggleThemeMode: (event?: ThemeTransitionTriggerEvent) => void;
+  isPrivacyMode: boolean;
+  togglePrivacyMode: () => void;
+  isAppLocked: boolean;
+  hasPasscodeProtection: boolean;
+  hasAuthCredential: boolean;
+  unlockedProtectedViews: QuickAuthViewId[];
+  isViewProtectedByQuickAuth: (view: QuickAuthViewId) => boolean;
+  isViewUnlockedInSession: (view: QuickAuthViewId) => boolean;
+  unlockProtectedView: (view: QuickAuthViewId) => void;
+  toggleQuickAuthView: (view: QuickAuthViewId, enabled: boolean) => void;
+  verifyMemberPasscode: (member: AuthMemberId, code: string) => Promise<boolean>;
+  unlockWithPasscode: (member: AuthMemberId, code: string) => Promise<boolean>;
+  unlockWithBiometricSuccess: (member: AuthMemberId, switchPerspective?: boolean) => void;
+  setMemberPasscode: (
+    member: AuthMemberId,
+    newCode: string,
+    options?: { enableEntryLock?: boolean }
+  ) => Promise<void>;
+  clearMemberPasscode: (member: AuthMemberId) => void;
+  updateMemberAuthConfig: (member: AuthMemberId, patch: Partial<MemberAuthConfig>) => void;
+  lockApp: () => void;
+  bypassLockForFirstSetup: (member: AuthMemberId) => void;
+}
 
-  // Trạng thái Cloud Database, Phê duyệt RBAC, Tổ ấm & Realtime
+export interface CloudSyncContextType {
   isSupabaseEnvReady: boolean;
   authGateStage: AuthGateStage;
   cloudUser: CloudUser | null;
@@ -251,38 +278,9 @@ export interface FinanceContextType {
   rotateHouseholdInviteCode: () => Promise<string | null>;
   leaveCloudHousehold: () => Promise<boolean>;
   pushLocalStateToCloud: () => Promise<boolean>;
+}
 
-  // Góc nhìn thành viên (Cả nhà / Chồng / Vợ)
-  activePerspective: PerspectiveMode;
-  setActivePerspective: (mode: PerspectiveMode) => void;
-
-  // Chế độ sáng/tối & Riêng tư, /login & Khóa bảo mật đa thành viên
-  themeMode: ThemeMode;
-  setThemeMode: (mode: ThemeMode, event?: ThemeTransitionTriggerEvent) => void;
-  toggleThemeMode: (event?: ThemeTransitionTriggerEvent) => void;
-  isPrivacyMode: boolean;
-  togglePrivacyMode: () => void;
-  isAppLocked: boolean;
-  hasPasscodeProtection: boolean;
-  hasAuthCredential: boolean;
-  unlockedProtectedViews: QuickAuthViewId[];
-  isViewProtectedByQuickAuth: (view: QuickAuthViewId) => boolean;
-  isViewUnlockedInSession: (view: QuickAuthViewId) => boolean;
-  unlockProtectedView: (view: QuickAuthViewId) => void;
-  toggleQuickAuthView: (view: QuickAuthViewId, enabled: boolean) => void;
-  verifyMemberPasscode: (member: AuthMemberId, code: string) => Promise<boolean>;
-  unlockWithPasscode: (member: AuthMemberId, code: string) => Promise<boolean>;
-  unlockWithBiometricSuccess: (member: AuthMemberId, switchPerspective?: boolean) => void;
-  setMemberPasscode: (
-    member: AuthMemberId,
-    newCode: string,
-    options?: { enableEntryLock?: boolean }
-  ) => Promise<void>;
-  clearMemberPasscode: (member: AuthMemberId) => void;
-  updateMemberAuthConfig: (member: AuthMemberId, patch: Partial<MemberAuthConfig>) => void;
-  lockApp: () => void;
-  bypassLockForFirstSetup: (member: AuthMemberId) => void;
-
+export interface FinanceLedgerContextType {
   categories: Category[];
   accounts: Account[];
   transactions: Transaction[];
@@ -293,49 +291,24 @@ export interface FinanceContextType {
   recurringRules: RecurringRule[];
   savingsChallenges: SavingsChallenge[];
   settings: AppSettings;
-  notifications: AppNotification[];
-  unifiedDueReminders: UnifiedDueReminder[];
-  skyoneReminders: SkyOneReminderItem[];
-  floatingToastItems: FloatingToastItem[];
-  snoozedToastIds: string[];
-  snoozeFloatingToast: (toastId: string) => void;
-  restoreSnoozedToasts: () => void;
   quickRecordUndo: QuickRecordUndoEntry | null;
   quickApplyRecurringNotification: (ruleId: string, monthKey?: string) => Transaction | null;
-  quickPayInstallmentNotification: (period: number) => boolean;
-  undoLastQuickRecord: () => boolean;
   dismissQuickRecordUndo: () => void;
-  repayingCreditCardInfo: CreditCardInfo | null;
-  openCreditCardRepayment: (accountId: string) => void;
-  closeCreditCardRepayment: () => void;
-
-  // Browser Notifications (>80% hạn mức ngân sách tháng)
-  browserNotifStatus: BrowserNotificationStatus;
-  browserNotifEnabled: boolean;
-  enableBrowserNotifications: () => Promise<boolean>;
-  disableBrowserNotifications: () => void;
-
-  // Bộ lọc
   selectedMonth: string;
   selectedCategory: string;
   selectedType: "ALL" | TransactionType;
   selectedAccount: string;
   searchQuery: string;
-
   setSelectedMonth: (month: string) => void;
   setSelectedCategory: (catId: string) => void;
   setSelectedType: (type: "ALL" | TransactionType) => void;
   setSelectedAccount: (accId: string) => void;
   setSearchQuery: (query: string) => void;
-
-  // CRUD Danh mục
   addCategory: (cat: Omit<Category, "id">) => Category;
   updateCategory: (id: string, cat: Partial<Category>) => void;
   deleteCategory: (id: string) => { ok: boolean; error?: string };
   toggleCategoryVisibility: (id: string) => void;
   restoreDefaultCategories: () => number;
-
-  // CRUD Giao dịch
   addTransaction: (data: TransactionInput) => Transaction;
   addTransactionsBatch: (items: TransactionInput[]) => Transaction[];
   updateTransaction: (id: string, data: Partial<TransactionInput>) => void;
@@ -345,13 +318,9 @@ export interface FinanceContextType {
   ) => number;
   deleteTransaction: (id: string) => void;
   deleteTransactionsBatch: (ids: string[]) => void;
-
-  // Quản lý Tài khoản (Ví)
   addAccount: (acc: Omit<Account, "id" | "currentBalance">) => void;
   updateAccount: (id: string, acc: Partial<Account>) => void;
   deleteAccount: (id: string) => { ok: boolean; error?: string };
-
-  // Quản lý Ngân sách & Mục tiêu
   setCategoryBudget: (categoryId: string, limitAmount: number, month?: string) => void;
   deleteBudget: (categoryId: string, month?: string) => void;
   copyBudgetsFromMonth: (fromMonth: string, toMonth: string) => number;
@@ -365,18 +334,13 @@ export interface FinanceContextType {
   updateSavingsChallenge: (id: string, patch: Partial<SavingsChallenge>) => void;
   deleteSavingsChallenge: (id: string) => void;
   contributeSavingsChallenge: (id: string, deltaAmount: number) => void;
-
-  // Quản lý Nợ & Đầu tư
   addDebt: (debt: Omit<DebtItem, "id">) => void;
   updateDebt: (id: string, debt: Partial<DebtItem>) => void;
   payDebt: (id: string, amount: number, sourceAccountId?: string) => void;
   deleteDebt: (id: string) => void;
-
   addInvestment: (inv: Omit<InvestmentItem, "id">) => void;
   updateInvestment: (id: string, inv: Partial<InvestmentItem>) => void;
   deleteInvestment: (id: string) => void;
-
-  // Quản lý Giao dịch Định kỳ & Tự động ghi sổ
   addRecurringRule: (rule: Omit<RecurringRule, "id">) => void;
   updateRecurringRule: (id: string, rule: Partial<RecurringRule>) => void;
   deleteRecurringRule: (id: string) => void;
@@ -391,8 +355,26 @@ export interface FinanceContextType {
     options?: { autoPost?: boolean }
   ) => RecurringRule;
   dismissRecurringSuggestion: (signature: string) => void;
+  updateSettings: (settings: Partial<AppSettings>) => void;
+  resetToMockData: () => void;
+  exportBackup: () => void;
+  exportCsvReport: () => void;
+  importBackup: (file: File) => Promise<{ success: boolean; error?: string }>;
+  getSyncBundleJson: () => string;
+  previewSyncBundle: (rawText: string) => {
+    success: boolean;
+    preview?: MergeDiffPreview;
+    parsedState?: StoredAppStateV3;
+    error?: string;
+  };
+  importSyncBundle: (
+    incoming: StoredAppStateV3,
+    options: MergeOptions
+  ) => { success: boolean; diff: MergeDiffPreview };
+}
 
-  // Quản lý Vay căn hộ Phú Đông SKYONE
+export interface EcosystemDomainsContextType {
+  getSkyOneLinkForTransaction: (txId: string) => SkyOneTransactionLink | undefined;
   skyoneLoan: MortgageContract;
   skyoneAutoSyncedNotice: string | null;
   dismissSkyoneAutoSyncedNotice: () => void;
@@ -420,8 +402,6 @@ export interface FinanceContextType {
   }) => void;
   toggleSkyOnePinkBook5Pct: (enabled?: boolean) => void;
   resetSkyOneLoan: () => void;
-
-  // Quản lý Kho Tích Sản Vàng (GOLD Sub-App)
   goldPortfolio: GoldPortfolioState;
   addGoldLot: (
     lot: Omit<GoldLot, "id" | "remainingChi" | "status" | "createdAt" | "updatedAt">,
@@ -488,8 +468,6 @@ export interface FinanceContextType {
     remainingIssuesCount: number;
   };
   resetGoldPortfolio: () => void;
-
-  // Quản lý Thiết kế Nội thất 3D & Dự toán BOQ (INTERIOR Sub-App)
   interiorStudio: InteriorStudioState;
   setActiveInteriorScenario: (scenarioId: string) => void;
   updateInteriorScenarioMeta: (
@@ -509,7 +487,10 @@ export interface FinanceContextType {
     >,
     options?: { skipUndoHistory?: boolean }
   ) => void;
-  duplicateInteriorScenario: (sourceScenarioId: string, newName?: string) => InteriorDesignScenario | null;
+  duplicateInteriorScenario: (
+    sourceScenarioId: string,
+    newName?: string
+  ) => InteriorDesignScenario | null;
   deleteInteriorScenario: (scenarioId: string) => boolean;
   toggleInteriorScenarioBaselineLock: (scenarioId: string) => void;
   addInteriorCameraBookmark: (
@@ -600,27 +581,26 @@ export interface FinanceContextType {
   canRedoInterior: boolean;
   updateInteriorTargetHandoverDate: (targetHandoverDate: string) => void;
   resetInteriorStudio: () => void;
+}
 
-  // Cài đặt & Sao lưu
-  updateSettings: (settings: Partial<AppSettings>) => void;
+export interface AnalyticsAlertsContextType {
+  notifications: AppNotification[];
+  unifiedDueReminders: UnifiedDueReminder[];
+  skyoneReminders: SkyOneReminderItem[];
+  floatingToastItems: FloatingToastItem[];
+  snoozedToastIds: string[];
+  snoozeFloatingToast: (toastId: string) => void;
+  restoreSnoozedToasts: () => void;
+  quickPayInstallmentNotification: (period: number) => boolean;
+  undoLastQuickRecord: () => boolean;
   markNotificationRead: (id: string, secondaryId?: string) => void;
-  resetToMockData: () => void;
-  exportBackup: () => void;
-  exportCsvReport: () => void;
-  importBackup: (file: File) => Promise<{ success: boolean; error?: string }>;
-  getSyncBundleJson: () => string;
-  previewSyncBundle: (rawText: string) => {
-    success: boolean;
-    preview?: MergeDiffPreview;
-    parsedState?: StoredAppStateV3;
-    error?: string;
-  };
-  importSyncBundle: (
-    incoming: StoredAppStateV3,
-    options: MergeOptions
-  ) => { success: boolean; diff: MergeDiffPreview };
-
-  // Dữ liệu tính toán & Helpers
+  repayingCreditCardInfo: CreditCardInfo | null;
+  openCreditCardRepayment: (accountId: string) => void;
+  closeCreditCardRepayment: () => void;
+  browserNotifStatus: BrowserNotificationStatus;
+  browserNotifEnabled: boolean;
+  enableBrowserNotifications: () => Promise<boolean>;
+  disableBrowserNotifications: () => void;
   availableMonths: string[];
   summary: FinancialSummary;
   budgetSummary: BudgetSummary;
@@ -631,17 +611,19 @@ export interface FinanceContextType {
   monthlyTrendData: MonthlyTrendItem[];
   getCategoryById: (id: string) => Category | undefined;
   getAccountById: (id: string) => Account | undefined;
-
-  // Thông tin 2 thẻ BIDV Credit
   husbandCreditCard: CreditCardInfo | null;
   wifeCreditCard: CreditCardInfo | null;
-
-  // Hệ sinh thái hợp nhất 4 Sub-App (Wave 4)
   unifiedNetWorth: UnifiedHouseholdNetWorth;
   unifiedEcosystemAlerts: UnifiedEcosystemAlert[];
   unifiedInbox: UnifiedInboxSummary;
   navigateToEcosystemAlert: (alert: UnifiedEcosystemAlert) => void;
 }
+
+export type FinanceContextType = ShellSecurityContextType &
+  CloudSyncContextType &
+  FinanceLedgerContextType &
+  EcosystemDomainsContextType &
+  AnalyticsAlertsContextType;
 
 export function createEntityId(prefix: string): string {
   const rand =

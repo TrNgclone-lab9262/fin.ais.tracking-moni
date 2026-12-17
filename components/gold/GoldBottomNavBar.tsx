@@ -2,11 +2,11 @@
 
 import React from "react";
 import { Coins, Layers, TrendingUp, Target, Scale } from "lucide-react";
-import { useFinance } from "@/context/FinanceContext";
+import { useFinanceShell } from "@/context/FinanceContext";
 import { UnifiedBottomNavBar } from "@/components/shell/UnifiedBottomNavBar";
 
 export function GoldBottomNavBar() {
-  const { goldTab, setGoldTab } = useFinance();
+  const { goldTab, setGoldTab } = useFinanceShell();
 
   return (
     <UnifiedBottomNavBar

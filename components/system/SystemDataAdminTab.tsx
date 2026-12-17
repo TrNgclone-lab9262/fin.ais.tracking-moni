@@ -1,19 +1,29 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, lazy, useState } from "react";
 import { Database, Tags, Check } from "lucide-react";
-import { useFinance } from "@/context/FinanceContext";
+import { useFinanceShell } from "@/context/FinanceContext";
 import { DataAdminCollectionKey } from "@/types/finance";
 import { QuickAuthGate } from "@/components/auth/QuickAuthGate";
-import { DataAdminView } from "@/components/views/DataAdminView";
-import { CategoryManagerSection } from "@/components/categories/CategoryManagerSection";
+import { ModuleChunkErrorBoundary } from "@/components/common/ModuleChunkErrorBoundary";
+
+const LazyDataAdminView = lazy(() =>
+  import("@/components/views/DataAdminView").then((m) => ({
+    default: m.DataAdminView,
+  }))
+);
+const LazyCategoryManagerSection = lazy(() =>
+  import("@/components/categories/CategoryManagerSection").then((m) => ({
+    default: m.CategoryManagerSection,
+  }))
+);
 
 interface SystemDataAdminTabProps {
   initialCollection?: DataAdminCollectionKey;
 }
 
 export function SystemDataAdminTab({ initialCollection }: SystemDataAdminTabProps) {
-  const { setSystemHubTab } = useFinance();
+  const { setSystemHubTab } = useFinanceShell();
   const [subMode, setSubMode] = useState<"database" | "categories">(
     initialCollection === "categories" ? "categories" : "database"
   );
@@ -77,9 +87,29 @@ export function SystemDataAdminTab({ initialCollection }: SystemDataAdminTabProp
         )}
 
         {subMode === "database" ? (
-          <DataAdminView embeddedMode initialCollection={initialCollection} />
+          <ModuleChunkErrorBoundary moduleName="Cơ sở Dữ liệu 12 bảng">
+            <Suspense
+              fallback={
+                <div className="h-72 rounded-xl bg-slate-200/45 dark:bg-slate-800/45 animate-pulse flex items-center justify-center text-xs font-semibold text-slate-500">
+                  Đang tải bảng quản trị dữ liệu…
+                </div>
+              }
+            >
+              <LazyDataAdminView embeddedMode initialCollection={initialCollection} />
+            </Suspense>
+          </ModuleChunkErrorBoundary>
         ) : (
-          <CategoryManagerSection compact onStatusMessage={handleCategoryStatus} />
+          <ModuleChunkErrorBoundary moduleName="Danh mục Thu Chi">
+            <Suspense
+              fallback={
+                <div className="h-56 rounded-xl bg-slate-200/45 dark:bg-slate-800/45 animate-pulse flex items-center justify-center text-xs font-semibold text-slate-500">
+                  Đang tải trình quản lý danh mục…
+                </div>
+              }
+            >
+              <LazyCategoryManagerSection compact onStatusMessage={handleCategoryStatus} />
+            </Suspense>
+          </ModuleChunkErrorBoundary>
         )}
       </div>
     </QuickAuthGate>

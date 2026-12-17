@@ -5,8 +5,8 @@
       host === 'localhost' ||
       host === '127.0.0.1' ||
       host.indexOf('ais-dev-') === 0;
-    var CURRENT_CACHE = 'homemoni-pwa-v1.9.2';
-    var EVICT_FLAG = 'HOME_MONI_SW_EVICTED_1_9_2';
+    var CURRENT_CACHE = 'homemoni-pwa-v2.0.0';
+    var EVICT_FLAG = 'HOME_MONI_SW_EVICTED_2_0_0';
 
     if (isDevOrigin) {
       var hadController = Boolean(

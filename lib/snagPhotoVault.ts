@@ -474,3 +474,68 @@ export async function clearAllSnagPhotos(): Promise<void> {
     }
   }
 }
+
+export interface SnagPhotoEntry {
+  key: string;
+  sizeBytes: number;
+  createdAt?: string;
+  storage: "indexeddb" | "localstorage";
+}
+
+export async function listSnagPhotoEntries(): Promise<SnagPhotoEntry[]> {
+  const entries = new Map<string, SnagPhotoEntry>();
+
+  const db = await openSnagPhotoDb();
+  if (db) {
+    try {
+      const records = await new Promise<StoredSnagPhoto[]>((resolve) => {
+        try {
+          const tx = db.transaction(STORE_NAME, "readonly");
+          const req = tx.objectStore(STORE_NAME).getAll();
+          req.onsuccess = () =>
+            resolve(Array.isArray(req.result) ? (req.result as StoredSnagPhoto[]) : []);
+          req.onerror = () => resolve([]);
+        } catch {
+          resolve([]);
+        }
+      });
+      for (const rec of records) {
+        if (!rec?.key) continue;
+        entries.set(rec.key, {
+          key: rec.key,
+          sizeBytes: rec.sizeBytes || (rec.dataUrl ? estimateDataUrlBytes(rec.dataUrl) : 0),
+          createdAt: rec.createdAt,
+          storage: "indexeddb",
+        });
+      }
+    } finally {
+      try {
+        db.close();
+      } catch {
+        // ignore close errors
+      }
+    }
+  }
+
+  try {
+    if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") {
+      for (let i = 0; i < window.localStorage.length; i += 1) {
+        const lsKey = window.localStorage.key(i);
+        if (!lsKey || !lsKey.startsWith(FALLBACK_LS_PREFIX)) continue;
+        const photoKey = lsKey.slice(FALLBACK_LS_PREFIX.length);
+        if (!photoKey || entries.has(photoKey)) continue;
+        const val = window.localStorage.getItem(lsKey) || "";
+        entries.set(photoKey, {
+          key: photoKey,
+          sizeBytes: estimateDataUrlBytes(val),
+          storage: "localstorage",
+        });
+      }
+    }
+  } catch {
+    // ignore storage read errors
+  }
+
+  return Array.from(entries.values());
+}
+

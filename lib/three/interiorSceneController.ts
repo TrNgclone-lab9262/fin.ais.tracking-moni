@@ -141,6 +141,7 @@ export interface InteriorSceneCallbacks {
   onCameraChanged?: (snapshot: InteriorCameraSnapshot) => void;
   onMeasurementChange?: (measurement: Interior3DMeasurement | null) => void;
   onContextLost?: () => void;
+  onContextRestored?: () => void;
 }
 
 function disposeObjectTree(root: THREE.Object3D, keepSharedMaterials = true): void {
@@ -209,6 +210,7 @@ export class InteriorSceneController {
   private materialLib: InteriorMaterialLibrary;
   private isSoftwareGl: boolean;
   private isDarkMode = false;
+  private reducedMotion = false;
   private disposed = false;
 
   // Groups
@@ -312,11 +314,13 @@ export class InteriorSceneController {
     container: HTMLElement,
     initialScenario: InteriorDesignScenario,
     callbacks: InteriorSceneCallbacks,
-    isDarkMode = false
+    isDarkMode = false,
+    reducedMotion = false
   ) {
     this.container = container;
     this.callbacks = callbacks;
     this.isDarkMode = isDarkMode;
+    this.reducedMotion = reducedMotion;
 
     const width = Math.max(320, container.clientWidth);
     const height = Math.max(260, container.clientHeight);
@@ -359,7 +363,7 @@ export class InteriorSceneController {
     this.camera.position.set(...CAMERA_PRESETS.DOLLHOUSE.pos);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = !this.isSoftwareGl;
+    this.controls.enableDamping = !this.isSoftwareGl && !this.reducedMotion;
     this.controls.dampingFactor = 0.08;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
     this.controls.minDistance = 1.3;
@@ -436,6 +440,7 @@ export class InteriorSceneController {
     dom.addEventListener("pointermove", this.handlePointerMove);
     dom.addEventListener("pointerup", this.handlePointerUp);
     dom.addEventListener("webglcontextlost", this.handleContextLost, false);
+    dom.addEventListener("webglcontextrestored", this.handleContextRestored, false);
     window.addEventListener("keydown", this.handleKeyDown);
     window.addEventListener("keyup", this.handleKeyUp);
 
@@ -731,6 +736,21 @@ export class InteriorSceneController {
   public setDarkMode(dark: boolean): void {
     this.isDarkMode = dark;
     this.applySceneBackdrop();
+    this.requestRender();
+  }
+
+  public setReducedMotion(enabled: boolean): void {
+    this.reducedMotion = enabled;
+    this.controls.enableDamping = !this.isSoftwareGl && !this.reducedMotion;
+    if (this.reducedMotion && this.animTargetPos && this.animTargetLook) {
+      this.camera.position.copy(this.animTargetPos);
+      this.controls.target.copy(this.animTargetLook);
+      this.animTargetPos = null;
+      this.animTargetLook = null;
+      this.controls.update();
+      this.updateAutoCutaway();
+      this.updateCeilingAndSkyVisibility();
+    }
     this.requestRender();
   }
 
@@ -1889,7 +1909,7 @@ export class InteriorSceneController {
     this.skyDomeMat.map = this.materialLib.skyDomeTextures[tod];
     this.skyDomeMat.needsUpdate = true;
 
-    if (immediate || this.isSoftwareGl) {
+    if (immediate || this.isSoftwareGl || this.reducedMotion) {
       this.lightingAnimating = false;
       this.sunLight.position.copy(this.targetSunPos);
       this.sunLight.color.copy(this.targetSunColor);
@@ -1968,6 +1988,18 @@ export class InteriorSceneController {
       this.scheduleCameraEmit();
       return;
     }
+    if (this.reducedMotion) {
+      this.animTargetPos = null;
+      this.animTargetLook = null;
+      this.camera.position.set(...cfg.pos);
+      this.controls.target.set(...cfg.target);
+      this.controls.update();
+      this.updateAutoCutaway();
+      this.updateCeilingAndSkyVisibility();
+      this.requestRender();
+      this.scheduleCameraEmit();
+      return;
+    }
     this.animTargetPos = new THREE.Vector3(...cfg.pos);
     this.animTargetLook = new THREE.Vector3(...cfg.target);
     this.lastFrameTime = performance.now();
@@ -1990,6 +2022,18 @@ export class InteriorSceneController {
         this.walkPitch = THREE.MathUtils.clamp(Math.asin(dir.y), -0.65, 0.55);
       }
       this.applyWalkCameraOrientation();
+      this.updateCeilingAndSkyVisibility();
+      this.requestRender();
+      this.scheduleCameraEmit();
+      return;
+    }
+    if (this.reducedMotion) {
+      this.animTargetPos = null;
+      this.animTargetLook = null;
+      this.camera.position.set(...pos);
+      this.controls.target.set(...target);
+      this.controls.update();
+      this.updateAutoCutaway();
       this.updateCeilingAndSkyVisibility();
       this.requestRender();
       this.scheduleCameraEmit();
@@ -2283,7 +2327,29 @@ export class InteriorSceneController {
 
   private handleContextLost = (e: Event): void => {
     e.preventDefault();
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.renderScheduled = false;
     this.callbacks.onContextLost?.();
+  };
+
+  private handleContextRestored = (): void => {
+    if (this.disposed) return;
+    try {
+      this.envRenderTarget.dispose();
+      this.pmrem.dispose();
+      this.pmrem = new THREE.PMREMGenerator(this.renderer);
+      const roomEnv = new RoomEnvironment();
+      this.envRenderTarget = this.pmrem.fromScene(roomEnv, 0.04);
+      this.scene.environment = this.envRenderTarget.texture;
+      roomEnv.dispose();
+      this.requestRender();
+      this.callbacks.onContextRestored?.();
+    } catch {
+      this.callbacks.onContextLost?.();
+    }
   };
 
   private updateAutoCutaway(): void {
@@ -2374,6 +2440,7 @@ export class InteriorSceneController {
     dom.removeEventListener("pointermove", this.handlePointerMove);
     dom.removeEventListener("pointerup", this.handlePointerUp);
     dom.removeEventListener("webglcontextlost", this.handleContextLost);
+    dom.removeEventListener("webglcontextrestored", this.handleContextRestored);
     window.removeEventListener("keydown", this.handleKeyDown);
     window.removeEventListener("keyup", this.handleKeyUp);
 

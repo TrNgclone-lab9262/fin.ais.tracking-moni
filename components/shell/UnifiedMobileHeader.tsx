@@ -2,7 +2,11 @@
 
 import React, { useState } from "react";
 import { Menu, RefreshCw, Bell, CloudOff } from "lucide-react";
-import { useFinance } from "@/context/FinanceContext";
+import {
+  useFinanceAnalytics,
+  useFinanceCloud,
+  useFinanceShell,
+} from "@/context/FinanceContext";
 import { usePWAUpdate } from "@/context/PWAUpdateContext";
 import { EcosystemAppId } from "@/lib/appRegistry";
 import { AppSwitcherWaffle } from "@/components/common/AppSwitcherWaffle";
@@ -39,9 +43,9 @@ export function UnifiedMobileHeader({
     lastSyncedAt,
     pendingOutboxCount,
     syncWithCloud,
-    openSystemHub,
-    unifiedInbox,
-  } = useFinance();
+  } = useFinanceCloud();
+  const { openSystemHub } = useFinanceShell();
+  const { unifiedInbox } = useFinanceAnalytics();
 
   const [isCloudAuthOpen, setIsCloudAuthOpen] = useState(false);
   const totalAlertCount = unifiedInbox.actionableCount;

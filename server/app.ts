@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import express from 'express';
 import type http from 'node:http';
 import os from 'node:os';
@@ -36,6 +37,15 @@ export interface CreateServerAppOptions {
   env?: NodeJS.ProcessEnv;
 }
 
+function sanitizeIncomingRequestId(rawHeader: string | undefined): string {
+  if (!rawHeader) return crypto.randomUUID();
+  const trimmed = rawHeader.trim();
+  if (/^[a-zA-Z0-9._-]{1,64}$/.test(trimmed)) {
+    return trimmed;
+  }
+  return crypto.randomUUID();
+}
+
 export async function createServerApp(options: CreateServerAppOptions) {
   const {
     projectRoot,
@@ -49,6 +59,39 @@ export async function createServerApp(options: CreateServerAppOptions) {
   const serverStartedAt = Date.now();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+
+  app.use((req, res, next) => {
+    const requestId = sanitizeIncomingRequestId(req.header('x-request-id'));
+    res.locals.requestId = requestId;
+    res.setHeader('X-Request-Id', requestId);
+
+    const requestPath = (req.originalUrl || req.url || '').split('?')[0];
+    if (requestPath.startsWith('/api/')) {
+      const startNs = process.hrtime.bigint();
+      res.on('finish', () => {
+        const durationMs = Number(process.hrtime.bigint() - startNs) / 1_000_000;
+        const level = res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info';
+        const logEntry = {
+          timestamp: new Date().toISOString(),
+          level,
+          event: 'api_request',
+          requestId,
+          method: req.method,
+          path: requestPath,
+          status: res.statusCode,
+          durationMs: Math.round(durationMs * 100) / 100,
+        };
+        if (level === 'error') {
+          console.error(JSON.stringify(logEntry));
+        } else {
+          console.info(JSON.stringify(logEntry));
+        }
+      });
+    }
+
+    next();
+  });
+
   // 16mb: đủ khoảng đệm thoải mái cho ảnh/PDF Base64 tối đa 14M ký tự + metadata JSON
   app.use(express.json({ limit: '16mb' }));
 

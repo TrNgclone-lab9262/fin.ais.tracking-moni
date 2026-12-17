@@ -41,6 +41,14 @@ export default defineConfig(() => {
         output: {
           manualChunks(id: string): string | undefined {
             if (!id.includes('node_modules')) return undefined;
+            if (
+              id.includes('/node_modules/react/') ||
+              id.includes('/node_modules/react-dom/') ||
+              id.includes('/node_modules/scheduler/')
+            ) {
+              return 'vendor-react';
+            }
+            if (id.includes('/node_modules/zod/')) return 'vendor-zod';
             if (id.includes('/node_modules/three/')) return 'vendor-three';
             if (id.includes('/node_modules/recharts/') || id.includes('/node_modules/d3-')) {
               return 'vendor-charts';

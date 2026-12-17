@@ -369,3 +369,46 @@ export async function clearAllCustomGlbBuffers(): Promise<void> {
     }
   }
 }
+
+export interface CustomGlbEntry {
+  id: string;
+  fileName: string;
+  sizeBytes: number;
+  createdAt?: string;
+}
+
+export async function listCustomGlbEntries(): Promise<CustomGlbEntry[]> {
+  const db = await openVaultDb();
+  if (!db) return [];
+  try {
+    const records = await new Promise<StoredGlbRecord[]>((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, "readonly");
+        const req = tx.objectStore(STORE_NAME).getAll();
+        req.onsuccess = () =>
+          resolve(Array.isArray(req.result) ? (req.result as StoredGlbRecord[]) : []);
+        req.onerror = () => resolve([]);
+      } catch {
+        resolve([]);
+      }
+    });
+    return records
+      .filter((rec): rec is StoredGlbRecord => Boolean(rec && typeof rec.id === "string"))
+      .map((rec) => ({
+        id: rec.id,
+        fileName: rec.fileName || `${rec.id}.glb`,
+        sizeBytes:
+          typeof rec.sizeBytes === "number" && Number.isFinite(rec.sizeBytes)
+            ? rec.sizeBytes
+            : rec.buffer?.byteLength || 0,
+        createdAt: rec.createdAt,
+      }));
+  } finally {
+    try {
+      db.close();
+    } catch {
+      // ignore close errors
+    }
+  }
+}
+

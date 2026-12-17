@@ -4,7 +4,7 @@ import React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Check, Loader2 } from "lucide-react";
 import { ActiveTaskTone, useActiveTasks } from "@/context/ActiveTaskContext";
-import { useFinance } from "@/context/FinanceContext";
+import { useFinanceCloud, useFinanceShell } from "@/context/FinanceContext";
 import { usePWAUpdate } from "@/context/PWAUpdateContext";
 
 const TONE_DOT_CLASS: Record<ActiveTaskTone, string> = {
@@ -16,7 +16,8 @@ const TONE_DOT_CLASS: Record<ActiveTaskTone, string> = {
 };
 
 export function ActiveTaskCompactPill() {
-  const { isLoaded, authGateStage, isAppLocked, isSyncing, pendingOutboxCount } = useFinance();
+  const { isLoaded, isAppLocked } = useFinanceShell();
+  const { authGateStage, isSyncing, pendingOutboxCount } = useFinanceCloud();
   const { status: pwaStatus } = usePWAUpdate();
   const { tasks, completionFlash } = useActiveTasks();
   const prefersReducedMotion = useReducedMotion();

@@ -8,11 +8,11 @@ import {
   Calculator,
   SlidersHorizontal,
 } from "lucide-react";
-import { useFinance } from "@/context/FinanceContext";
+import { useFinanceShell } from "@/context/FinanceContext";
 import { UnifiedBottomNavBar } from "@/components/shell/UnifiedBottomNavBar";
 
 export function SkyOneBottomNavBar() {
-  const { skyoneTab, setSkyoneTab } = useFinance();
+  const { skyoneTab, setSkyoneTab } = useFinanceShell();
 
   return (
     <UnifiedBottomNavBar
