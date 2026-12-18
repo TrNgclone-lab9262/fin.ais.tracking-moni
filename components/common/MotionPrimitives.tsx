@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useDialogA11y } from "@/src/hooks/useDialogA11y";
 
@@ -243,5 +243,219 @@ export function MotionDrawer({
         </div>
       )}
     </AnimatePresence>
+  );
+}
+
+/**
+ * Tính hướng chuyển tab (+1 tiến sang phải, -1 lùi sang trái, 0 giữ nguyên)
+ * dựa trên thứ tự tab trong thanh điều hướng.
+ */
+export function useTabDirection(order: readonly string[], activeKey: string): number {
+  const prevKeyRef = useRef<string>(activeKey);
+  const prevIdx = order.indexOf(prevKeyRef.current);
+  const nextIdx = order.indexOf(activeKey);
+  const direction =
+    prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx
+      ? nextIdx > prevIdx
+        ? 1
+        : -1
+      : 0;
+
+  useEffect(() => {
+    prevKeyRef.current = activeKey;
+  }, [activeKey]);
+
+  return direction;
+}
+
+const DIRECTIONAL_TAB_VARIANTS = {
+  enter: (dir: number) => ({
+    opacity: 0,
+    x: dir === 0 ? 0 : dir > 0 ? 16 : -16,
+  }),
+  center: {
+    opacity: 1,
+    x: 0,
+  },
+  exit: (dir: number) => ({
+    opacity: 0,
+    x: dir === 0 ? 0 : dir > 0 ? -10 : 10,
+  }),
+};
+
+interface MotionDirectionalTabPanelProps {
+  tabKey: string;
+  direction: number;
+  className?: string;
+  role?: React.AriaRole;
+  ariaLabel?: string;
+  children: React.ReactNode;
+}
+
+export function MotionDirectionalTabPanel({
+  tabKey,
+  direction,
+  className,
+  role,
+  ariaLabel,
+  children,
+}: MotionDirectionalTabPanelProps) {
+  const prefersReducedMotion = useReducedMotion();
+
+  return (
+    <AnimatePresence mode="wait" initial={false} custom={direction}>
+      <motion.div
+        key={tabKey}
+        custom={direction}
+        role={role}
+        aria-label={ariaLabel}
+        variants={
+          prefersReducedMotion
+            ? {
+                enter: { opacity: 0 },
+                center: { opacity: 1 },
+                exit: { opacity: 0 },
+              }
+            : DIRECTIONAL_TAB_VARIANTS
+        }
+        initial="enter"
+        animate="center"
+        exit="exit"
+        transition={{
+          opacity: { duration: prefersReducedMotion ? 0 : 0.14, ease: EASE_STANDARD },
+          x: { duration: prefersReducedMotion ? 0 : 0.16, ease: EASE_STANDARD },
+        }}
+        className={className}
+      >
+        {children}
+      </motion.div>
+    </AnimatePresence>
+  );
+}
+
+interface HorizontalCardCarouselProps {
+  itemCount: number;
+  ariaLabel: string;
+  slideLabels?: string[];
+  className?: string;
+  trackClassName?: string;
+  dotsClassName?: string;
+  dotVariant?: "default" | "onDark";
+  children: React.ReactNode;
+}
+
+export function HorizontalCardCarousel({
+  itemCount,
+  ariaLabel,
+  slideLabels,
+  className = "",
+  trackClassName = "",
+  dotsClassName = "",
+  dotVariant = "default",
+  children,
+}: HorizontalCardCarouselProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const prefersReducedMotion = useReducedMotion();
+
+  const handleScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el || itemCount <= 1) return;
+
+    const kids = Array.from(el.children) as HTMLElement[];
+    if (kids.length === 0) return;
+
+    // Nếu đã cuộn tới mép cuối bên phải thì chọn slide cuối
+    if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 6) {
+      setActiveIndex(kids.length - 1);
+      return;
+    }
+
+    const viewportCenter = el.scrollLeft + el.clientWidth / 2;
+    let bestIdx = 0;
+    let bestDist = Number.POSITIVE_INFINITY;
+
+    kids.forEach((child, idx) => {
+      const childCenter = child.offsetLeft + child.offsetWidth / 2;
+      const dist = Math.abs(childCenter - viewportCenter);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = idx;
+      }
+    });
+
+    setActiveIndex(bestIdx);
+  }, [itemCount]);
+
+  useEffect(() => {
+    if (activeIndex >= itemCount && itemCount > 0) {
+      setActiveIndex(0);
+    }
+  }, [activeIndex, itemCount]);
+
+  const scrollToSlide = (idx: number) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const child = el.children[idx] as HTMLElement | undefined;
+    if (!child) return;
+
+    el.scrollTo({
+      left: Math.max(0, child.offsetLeft - 4),
+      behavior: prefersReducedMotion ? "auto" : "smooth",
+    });
+    setActiveIndex(idx);
+  };
+
+  return (
+    <div
+      role="region"
+      aria-roledescription="carousel"
+      aria-label={ariaLabel}
+      className={className}
+    >
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        className={`flex gap-2.5 overflow-x-auto snap-x snap-mandatory no-scrollbar scroll-smooth pb-0.5 ${trackClassName}`}
+      >
+        {children}
+      </div>
+
+      {itemCount > 1 && (
+        <div
+          className={`flex items-center justify-center gap-0.5 pt-1.5 ${dotsClassName}`}
+          aria-label={`Chỉ báo trang ${ariaLabel}`}
+        >
+          {Array.from({ length: itemCount }).map((_, idx) => {
+            const isActive = idx === activeIndex;
+            const label = slideLabels?.[idx]
+              ? `Xem ${slideLabels[idx]}`
+              : `Chuyển tới thẻ ${idx + 1}`;
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => scrollToSlide(idx)}
+                aria-label={label}
+                aria-current={isActive ? "true" : undefined}
+                className="min-w-[26px] min-h-[24px] flex items-center justify-center cursor-pointer tap-spring"
+              >
+                <span
+                  className={`h-1.5 rounded-full transition-all duration-200 ${
+                    isActive
+                      ? dotVariant === "onDark"
+                        ? "w-5 bg-emerald-400"
+                        : "w-5 bg-blue-600 dark:bg-blue-400"
+                      : dotVariant === "onDark"
+                        ? "w-1.5 bg-white/30 hover:bg-white/50"
+                        : "w-1.5 bg-slate-300 dark:bg-slate-600 hover:bg-slate-400"
+                  }`}
+                />
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }

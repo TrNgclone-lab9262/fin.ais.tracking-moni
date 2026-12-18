@@ -13,6 +13,7 @@ import { CreditCardInfo, useFinance } from "@/context/FinanceContext";
 import { formatVNDMasked } from "@/lib/formatters";
 import { MotionSheet } from "@/components/common/MotionPrimitives";
 import { MobileBottomPicker } from "@/components/common/MobileBottomPicker";
+import { useHaptic } from "@/src/hooks/useHaptic";
 
 interface CreditCardRepaymentSheetProps {
   cardInfo: CreditCardInfo | null;
@@ -28,6 +29,7 @@ export function CreditCardRepaymentSheet({
   onSuccess,
 }: CreditCardRepaymentSheetProps) {
   const { accounts, addTransaction, isPrivacyMode } = useFinance();
+  const haptic = useHaptic();
 
   const [paymentOption, setPaymentOption] = useState<"FULL" | "MINIMUM">("FULL");
   const [sourceAccountId, setSourceAccountId] = useState<string>("");
@@ -103,16 +105,19 @@ export function CreditCardRepaymentSheet({
     if (!cardInfo) return;
 
     if (selectedAmount <= 0) {
+      haptic.error();
       setError("Thẻ này hiện không có dư nợ cần thanh toán!");
       return;
     }
 
     if (!selectedSourceAccount) {
+      haptic.error();
       setError("Vui lòng chọn tài khoản nguồn trích tiền!");
       return;
     }
 
     if (selectedSourceAccount.currentBalance < selectedAmount) {
+      haptic.error();
       setError(
         `Số dư ${selectedSourceAccount.name} (${formatVNDMasked(
           selectedSourceAccount.currentBalance,
@@ -137,10 +142,12 @@ export function CreditCardRepaymentSheet({
         tag: "DEBT",
       });
 
+      haptic.success();
       setIsSubmitting(false);
       if (onSuccess) onSuccess();
       onClose();
     } catch {
+      haptic.error();
       setIsSubmitting(false);
       setError("Đã xảy ra lỗi trong quá trình ghi nhận thanh toán thẻ!");
     }
@@ -234,7 +241,7 @@ export function CreditCardRepaymentSheet({
           <button
             type="button"
             onClick={() => setPaymentOption("FULL")}
-            className={`w-full text-left min-h-[56px] p-3 rounded-lg border flex items-center justify-between gap-2 cursor-pointer transition-all ${
+            className={`w-full text-left min-h-[56px] p-3 rounded-lg border flex items-center justify-between gap-2 cursor-pointer tap-spring ${
               paymentOption === "FULL"
                 ? "bg-[#EFF6FF] dark:bg-blue-500/15 border-[#3B82F6] ring-1 ring-blue-500/30 shadow-xs"
                 : "bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -266,7 +273,7 @@ export function CreditCardRepaymentSheet({
           <button
             type="button"
             onClick={() => setPaymentOption("MINIMUM")}
-            className={`w-full text-left min-h-[56px] p-3 rounded-lg border flex items-center justify-between gap-2 cursor-pointer transition-all ${
+            className={`w-full text-left min-h-[56px] p-3 rounded-lg border flex items-center justify-between gap-2 cursor-pointer tap-spring ${
               paymentOption === "MINIMUM"
                 ? "bg-[#EFF6FF] dark:bg-blue-500/15 border-[#3B82F6] ring-1 ring-blue-500/30 shadow-xs"
                 : "bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -330,7 +337,7 @@ export function CreditCardRepaymentSheet({
           type="button"
           onClick={handleConfirmRepayment}
           disabled={isSubmitting || fullAmount <= 0 || eligibleSourceAccounts.length === 0}
-          className="w-full h-12 rounded-xl bg-[#1D4ED8] hover:bg-blue-800 disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-colors cursor-pointer"
+          className="w-full h-12 rounded-xl bg-[#1D4ED8] hover:bg-blue-800 disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md tap-spring cursor-pointer"
         >
           <CreditCard className="w-4 h-4" />
           <span>

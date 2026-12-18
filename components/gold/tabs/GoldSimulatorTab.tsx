@@ -40,6 +40,7 @@ import { TableStickyFooter } from "@/components/common/table";
 import { MotionDialog } from "@/components/common/MotionPrimitives";
 import { ModalFooter } from "@/components/common/ModalFooter";
 import { MobileBottomPicker } from "@/components/common/MobileBottomPicker";
+import { useHaptic } from "@/src/hooks/useHaptic";
 import { GoldSellPrefill } from "./GoldSellModal";
 
 interface GoldSimulatorTabProps {
@@ -102,6 +103,7 @@ export function GoldSimulatorTab({
   onExecuteBatchSale,
   onPrintVaultAudit,
 }: GoldSimulatorTabProps) {
+  const haptic = useHaptic();
   const [simStrategy, setSimStrategy] =
     useState<GoldLiquidationStrategy>("MIN_SPREAD_FIRST");
   const [expectedGoldGrowthPct, setExpectedGoldGrowthPct] = useState<number>(9.5);
@@ -169,10 +171,12 @@ export function GoldSimulatorTab({
     });
 
     if (!res.ok) {
+      haptic.error();
       setBatchError(res.error || "Không thể chốt bán hàng loạt.");
       return;
     }
 
+    haptic.success();
     setIsBatchModalOpen(false);
     setBatchSuccessMsg(
       `Đã chốt bán thành công ${simulation.steps.length} lô (${simulation.totalSellChi} chỉ) theo kế hoạch mô phỏng.`

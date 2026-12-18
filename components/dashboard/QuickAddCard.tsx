@@ -180,7 +180,6 @@ export function QuickAddCard({ compact = false, onOpenFullForm }: QuickAddCardPr
   };
 
   const handleAddChip = (delta: number) => {
-    haptic.light();
     const next = numericAmount + delta;
     if (next <= 99_999_999_999) {
       setAmountInput(String(next));
@@ -189,7 +188,6 @@ export function QuickAddCard({ compact = false, onOpenFullForm }: QuickAddCardPr
   };
 
   const handleMultiplyThousand = () => {
-    haptic.light();
     if (numericAmount <= 0) return;
     const next = numericAmount * 1000;
     if (next <= 99_999_999_999) {
@@ -199,7 +197,6 @@ export function QuickAddCard({ compact = false, onOpenFullForm }: QuickAddCardPr
   };
 
   const handleToggleMember = () => {
-    haptic.light();
     const nextMember: FamilyMember =
       memberId === "HUSBAND" ? "WIFE" : memberId === "WIFE" ? "SHARED" : "HUSBAND";
     setMemberId(nextMember);
@@ -208,14 +205,12 @@ export function QuickAddCard({ compact = false, onOpenFullForm }: QuickAddCardPr
 
   const handleCycleAccount = () => {
     if (orderedAccounts.length <= 1) return;
-    haptic.light();
     const currentIdx = orderedAccounts.findIndex((a) => a.id === selectedAccount?.id);
     const nextIdx = currentIdx >= 0 ? (currentIdx + 1) % orderedAccounts.length : 0;
     setAccountId(orderedAccounts[nextIdx].id);
   };
 
   const handleToggleScope = () => {
-    haptic.light();
     setScope((prev) => (prev === "FAMILY" ? "PERSONAL" : "FAMILY"));
   };
 
@@ -404,7 +399,7 @@ export function QuickAddCard({ compact = false, onOpenFullForm }: QuickAddCardPr
           <button
             type="submit"
             data-testid="quick-add-submit"
-            className={`w-full min-h-[46px] px-4 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm text-white shadow-xs transition-all active:scale-[0.98] whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`w-full min-h-[46px] px-4 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm text-white shadow-xs transition-all tap-spring whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 cursor-pointer ${
               isExpense
                 ? "bg-[#1E3A8A] hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700"
                 : "bg-emerald-600 hover:bg-emerald-700"
@@ -510,7 +505,6 @@ export function QuickAddCard({ compact = false, onOpenFullForm }: QuickAddCardPr
             <button
               type="button"
               onClick={() => {
-                haptic.light();
                 setIsCategoriesExpanded((prev) => !prev);
               }}
               aria-expanded={isCategoriesExpanded}
@@ -547,7 +541,6 @@ export function QuickAddCard({ compact = false, onOpenFullForm }: QuickAddCardPr
                 key={cat.id}
                 type="button"
                 onClick={() => {
-                  haptic.light();
                   setCategoryId(cat.id);
                 }}
                 data-testid={`quick-add-cat-${cat.id}`}

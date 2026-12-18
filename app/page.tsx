@@ -148,7 +148,19 @@ import { FloatingToastHost } from "@/components/notifications/FloatingToastHost"
 import { ActiveTaskCompactPill } from "@/components/shell/ActiveTaskCompactPill";
 import { LocalOnlyNoticeBanner } from "@/components/common/LocalOnlyNoticeBanner";
 import { OfflineStatusIndicator } from "@/components/common/OfflineStatusIndicator";
+import {
+  MotionDirectionalTabPanel,
+  useTabDirection,
+} from "@/components/common/MotionPrimitives";
 import type { ParsedReceiptResult } from "@/lib/geminiReceiptService";
+
+const FINANCE_MOBILE_TAB_ORDER = [
+  "overview",
+  "transactions",
+  "accounts",
+  "planning",
+  "debts_invest",
+] as const;
 
 export default function HomePage() {
   const {
@@ -190,6 +202,10 @@ export default function HomePage() {
   const [isPdfReportOpen, setIsPdfReportOpen] = useState(false);
 
   const { isMobileShell } = useResponsive();
+  const financeTabDirection = useTabDirection(
+    FINANCE_MOBILE_TAB_ORDER,
+    activeApp === "FINANCE" ? activeTab : "overview"
+  );
 
   const isWorkspaceAccessible =
     authGateStage === "READY" || authGateStage === "LOCAL_ONLY_MODE";
@@ -301,68 +317,80 @@ export default function HomePage() {
       );
     }
 
-    switch (activeTab) {
-      case "overview":
-        return mobileViewport ? (
-          <MobileOverviewView
-            onOpenPdfReport={() => setIsPdfReportOpen(true)}
-            onOpenNumpad={() => setIsMobileNumpadOpen(true)}
-          />
-        ) : (
-          <OverviewView
-            onOpenPdfReport={() => setIsPdfReportOpen(true)}
-            onOpenAddModal={() => openAddTransactionModal()}
-          />
-        );
-      case "transactions":
-        return mobileViewport ? (
-          <MobileTransactionsView onOpenAddModal={() => setIsMobileNumpadOpen(true)} />
-        ) : (
-          <ModuleChunkErrorBoundary moduleName="Sổ giao dịch">
-            <Suspense fallback={<ViewLoadingFallback label="Đang tải Sổ giao dịch…" />}>
-              <LazyTransactionsView />
-            </Suspense>
-          </ModuleChunkErrorBoundary>
-        );
-      case "accounts":
-        return (
-          <QuickAuthGate viewId="accounts">
-            {mobileViewport ? <MobileAccountsView /> : <AccountsView />}
-          </QuickAuthGate>
-        );
-      case "planning":
-        return mobileViewport ? (
-          <MobilePlanningView />
-        ) : (
-          <ModuleChunkErrorBoundary moduleName="Kế hoạch & Ngân sách">
-            <Suspense fallback={<ViewLoadingFallback label="Đang tải Kế hoạch & Ngân sách…" />}>
-              <LazyPlanningView />
-            </Suspense>
-          </ModuleChunkErrorBoundary>
-        );
-      case "debts_invest":
-        return (
-          <QuickAuthGate viewId="debts_invest">
-            <ModuleChunkErrorBoundary moduleName="Công nợ & Đầu tư">
-              <Suspense fallback={<ViewLoadingFallback label="Đang tải Công nợ & Đầu tư…" />}>
-                <LazyDebtsInvestView />
+    const financeView = (() => {
+      switch (activeTab) {
+        case "overview":
+          return mobileViewport ? (
+            <MobileOverviewView
+              onOpenPdfReport={() => setIsPdfReportOpen(true)}
+              onOpenNumpad={() => setIsMobileNumpadOpen(true)}
+            />
+          ) : (
+            <OverviewView
+              onOpenPdfReport={() => setIsPdfReportOpen(true)}
+              onOpenAddModal={() => openAddTransactionModal()}
+            />
+          );
+        case "transactions":
+          return mobileViewport ? (
+            <MobileTransactionsView onOpenAddModal={() => setIsMobileNumpadOpen(true)} />
+          ) : (
+            <ModuleChunkErrorBoundary moduleName="Sổ giao dịch">
+              <Suspense fallback={<ViewLoadingFallback label="Đang tải Sổ giao dịch…" />}>
+                <LazyTransactionsView />
               </Suspense>
             </ModuleChunkErrorBoundary>
-          </QuickAuthGate>
-        );
-      default:
-        return mobileViewport ? (
-          <MobileOverviewView
-            onOpenPdfReport={() => setIsPdfReportOpen(true)}
-            onOpenNumpad={() => setIsMobileNumpadOpen(true)}
-          />
-        ) : (
-          <OverviewView
-            onOpenPdfReport={() => setIsPdfReportOpen(true)}
-            onOpenAddModal={() => openAddTransactionModal()}
-          />
-        );
+          );
+        case "accounts":
+          return (
+            <QuickAuthGate viewId="accounts">
+              {mobileViewport ? <MobileAccountsView /> : <AccountsView />}
+            </QuickAuthGate>
+          );
+        case "planning":
+          return mobileViewport ? (
+            <MobilePlanningView />
+          ) : (
+            <ModuleChunkErrorBoundary moduleName="Kế hoạch & Ngân sách">
+              <Suspense fallback={<ViewLoadingFallback label="Đang tải Kế hoạch & Ngân sách…" />}>
+                <LazyPlanningView />
+              </Suspense>
+            </ModuleChunkErrorBoundary>
+          );
+        case "debts_invest":
+          return (
+            <QuickAuthGate viewId="debts_invest">
+              <ModuleChunkErrorBoundary moduleName="Công nợ & Đầu tư">
+                <Suspense fallback={<ViewLoadingFallback label="Đang tải Công nợ & Đầu tư…" />}>
+                  <LazyDebtsInvestView />
+                </Suspense>
+              </ModuleChunkErrorBoundary>
+            </QuickAuthGate>
+          );
+        default:
+          return mobileViewport ? (
+            <MobileOverviewView
+              onOpenPdfReport={() => setIsPdfReportOpen(true)}
+              onOpenNumpad={() => setIsMobileNumpadOpen(true)}
+            />
+          ) : (
+            <OverviewView
+              onOpenPdfReport={() => setIsPdfReportOpen(true)}
+              onOpenAddModal={() => openAddTransactionModal()}
+            />
+          );
+      }
+    })();
+
+    if (mobileViewport) {
+      return (
+        <MotionDirectionalTabPanel tabKey={activeTab} direction={financeTabDirection}>
+          {financeView}
+        </MotionDirectionalTabPanel>
+      );
     }
+
+    return financeView;
   };
 
   const handleApplyGlobalReceipt = (receipt: ParsedReceiptResult) => {

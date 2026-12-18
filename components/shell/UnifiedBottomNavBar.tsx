@@ -2,7 +2,6 @@
 
 import React from "react";
 import { EcosystemAppId } from "@/lib/appRegistry";
-import { useHaptic } from "@/src/hooks/useHaptic";
 import { SUB_APP_THEMES } from "./subAppTheme";
 
 export interface UnifiedBottomNavItem {
@@ -25,7 +24,6 @@ export function UnifiedBottomNavBar({
   ariaLabel,
   items,
 }: UnifiedBottomNavBarProps) {
-  const haptic = useHaptic();
   const theme = SUB_APP_THEMES[appId];
   const gridColsClass = items.length === 4 ? "grid-cols-4" : "grid-cols-5";
 
@@ -42,11 +40,8 @@ export function UnifiedBottomNavBar({
             type="button"
             data-testid={item.testId}
             aria-current={item.isActive ? "page" : undefined}
-            onClick={() => {
-              haptic.light();
-              item.onClick();
-            }}
-            className={`flex flex-col items-center justify-center gap-0.5 py-1 px-1 rounded-lg min-h-[44px] transition-all active:scale-95 cursor-pointer ${
+            onClick={item.onClick}
+            className={`flex flex-col items-center justify-center gap-0.5 py-1 px-1 rounded-lg min-h-[44px] tap-spring cursor-pointer ${
               item.isActive
                 ? theme.mobileBottomActiveText
                 : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-semibold"

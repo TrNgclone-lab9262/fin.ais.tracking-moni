@@ -33,7 +33,6 @@ import { useFinance, NavTab } from "@/context/FinanceContext";
 import { usePWAUpdate } from "@/context/PWAUpdateContext";
 import { APP_VERSION } from "@/constants/appVersion";
 import { GoldRouteTab, InteriorRouteTab, SkyOneRouteTab } from "@/types/finance";
-import { useHaptic } from "@/src/hooks/useHaptic";
 import { EcosystemAppId } from "@/lib/appRegistry";
 import { EcosystemSwitcherList } from "@/components/shell/EcosystemSwitcherList";
 import { SUB_APP_THEMES } from "@/components/shell/subAppTheme";
@@ -72,7 +71,6 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
   } = useFinance();
 
   const { hasUpdate } = usePWAUpdate();
-  const haptic = useHaptic();
 
   const resolvedAppId: EcosystemAppId =
     activeApp === "SKYONE" || activeApp === "GOLD" || activeApp === "INTERIOR"
@@ -154,7 +152,6 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
           ...i,
           isActive: skyoneTab === i.id,
           onSelect: () => {
-            haptic.light();
             setSkyoneTab(i.id);
             onClose();
           },
@@ -166,7 +163,6 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
             ...i,
             isActive: goldTab === i.id,
             onSelect: () => {
-              haptic.light();
               setGoldTab(i.id);
               onClose();
             },
@@ -178,7 +174,6 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
               ...i,
               isActive: interiorTab === i.id,
               onSelect: () => {
-                haptic.light();
                 setInteriorTab(i.id);
                 onClose();
               },
@@ -189,14 +184,12 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
               ...i,
               isActive: activeTab === i.id,
               onSelect: () => {
-                haptic.light();
                 setActiveTab(i.id);
                 onClose();
               },
             }));
 
   const handleOpenSettings = () => {
-    haptic.light();
     onClose();
     openSystemHub("settings");
   };
@@ -232,10 +225,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
 
             <button
               type="button"
-              onClick={() => {
-                haptic.light();
-                onClose();
-              }}
+              onClick={onClose}
               aria-label="Đóng menu"
               className="w-11 h-11 rounded-lg text-white/80 hover:text-white hover:bg-white/15 flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
@@ -269,11 +259,8 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
                   <button
                     key={p.id}
                     type="button"
-                    onClick={() => {
-                      haptic.light();
-                      setActivePerspective(p.id);
-                    }}
-                    className={`min-h-[38px] py-1.5 px-1 rounded-md truncate transition-all active:scale-95 cursor-pointer ${
+                    onClick={() => setActivePerspective(p.id)}
+                    className={`min-h-[38px] py-1.5 px-1 rounded-md truncate tap-spring cursor-pointer ${
                       isSelected ? theme.drawerSwitchActive : theme.drawerSwitchInactive
                     }`}
                   >
@@ -288,12 +275,9 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
               <button
                 type="button"
                 data-testid="mobile-theme-toggle"
-                onClick={(e) => {
-                  haptic.light();
-                  toggleThemeMode(e);
-                }}
+                onClick={(e) => toggleThemeMode(e)}
                 aria-label={themeMode === "dark" ? "Chuyển sang Light Mode" : "Chuyển sang Dark Mode"}
-                className="min-h-[40px] px-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                className="min-h-[40px] px-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 tap-spring cursor-pointer"
               >
                 {themeMode === "dark" ? (
                   <Sun className="w-3.5 h-3.5 text-amber-300 shrink-0" />
@@ -305,12 +289,9 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
 
               <button
                 type="button"
-                onClick={() => {
-                  haptic.light();
-                  togglePrivacyMode();
-                }}
+                onClick={togglePrivacyMode}
                 aria-label={isPrivacyMode ? "Hiện số tiền" : "Ẩn số tiền nhạy cảm"}
-                className={`min-h-[40px] px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                className={`min-h-[40px] px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 tap-spring cursor-pointer ${
                   isPrivacyMode
                     ? "bg-amber-400/25 text-amber-200 border border-amber-300/40"
                     : "bg-white/10 hover:bg-white/20 text-white"
@@ -327,7 +308,6 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
               <button
                 type="button"
                 onClick={() => {
-                  haptic.medium();
                   onClose();
                   lockApp();
                 }}
@@ -391,7 +371,6 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
             <button
               type="button"
               onClick={() => {
-                haptic.light();
                 onClose();
                 openAppLauncher();
               }}

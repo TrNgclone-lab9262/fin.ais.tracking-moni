@@ -189,7 +189,6 @@ export function MobileNumpadSheet({
   );
 
   const handleDigit = (digit: string) => {
-    haptic.light();
     if (error) setError(null);
     if (numericAmount === 0) {
       setNumericAmount(parseInt(digit, 10));
@@ -202,7 +201,6 @@ export function MobileNumpadSheet({
   };
 
   const handleBackspace = () => {
-    haptic.light();
     const s = numericAmount.toString();
     if (s.length <= 1) {
       setNumericAmount(0);
@@ -212,12 +210,10 @@ export function MobileNumpadSheet({
   };
 
   const handleClear = () => {
-    haptic.light();
     setNumericAmount(0);
   };
 
   const handleAppendZeros = () => {
-    haptic.light();
     if (numericAmount > 0) {
       const next = numericAmount * 1000;
       if (next.toString().length <= 12) {
@@ -227,7 +223,6 @@ export function MobileNumpadSheet({
   };
 
   const handleAddQuick = (delta: number) => {
-    haptic.light();
     if (error) setError(null);
     setNumericAmount((prev) => prev + delta);
   };
@@ -319,7 +314,7 @@ export function MobileNumpadSheet({
           <button
             type="button"
             onClick={handleSave}
-            className="min-h-[44px] text-xs font-extrabold bg-[#2563EB] text-white px-4 py-2 rounded-xl shadow-sm hover:bg-blue-700 transition-all active:scale-95 cursor-pointer shrink-0"
+            className="min-h-[44px] text-xs font-extrabold bg-[#2563EB] text-white px-4 py-2 rounded-xl shadow-sm hover:bg-blue-700 transition-all tap-spring cursor-pointer shrink-0"
           >
             Lưu GD
           </button>

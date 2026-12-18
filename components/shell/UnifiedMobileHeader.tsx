@@ -11,7 +11,6 @@ import { usePWAUpdate } from "@/context/PWAUpdateContext";
 import { EcosystemAppId } from "@/lib/appRegistry";
 import { AppSwitcherWaffle } from "@/components/common/AppSwitcherWaffle";
 import { CloudAuthModal } from "@/components/auth/CloudAuthModal";
-import { useHaptic } from "@/src/hooks/useHaptic";
 import { SUB_APP_THEMES } from "./subAppTheme";
 
 interface UnifiedMobileHeaderProps {
@@ -50,12 +49,10 @@ export function UnifiedMobileHeader({
   const [isCloudAuthOpen, setIsCloudAuthOpen] = useState(false);
   const totalAlertCount = unifiedInbox.actionableCount;
   const { hasUpdate } = usePWAUpdate();
-  const haptic = useHaptic();
   const theme = SUB_APP_THEMES[appId];
   const BrandIconSvg = theme.IconSvg;
 
   const handleSyncTap = () => {
-    haptic.light();
     if (isCloudConnected) {
       void syncWithCloud();
     } else if (isSupabaseEnvReady) {
@@ -87,12 +84,9 @@ export function UnifiedMobileHeader({
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
             <button
               type="button"
-              onClick={() => {
-                haptic.light();
-                onOpenDrawer();
-              }}
+              onClick={onOpenDrawer}
               aria-label={hasUpdate ? "Mở menu ứng dụng (Có bản cập nhật mới)" : "Mở menu ứng dụng"}
-              className="relative w-10 h-10 min-w-[40px] min-h-[40px] rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-[var(--border-subtle)] text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
+              className="relative w-10 h-10 min-w-[40px] min-h-[40px] rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-[var(--border-subtle)] text-slate-700 dark:text-slate-200 flex items-center justify-center tap-spring cursor-pointer shrink-0"
             >
               <Menu className="w-4 h-4" />
               {hasUpdate && (
@@ -141,13 +135,10 @@ export function UnifiedMobileHeader({
               <button
                 type="button"
                 data-testid="mobile-unified-notification-bell-btn"
-                onClick={() => {
-                  haptic.light();
-                  onOpenNotifications();
-                }}
+                onClick={onOpenNotifications}
                 aria-label="Trung tâm thông báo"
                 title="Trung tâm thông báo 4 phân hệ"
-                className="relative w-9 h-9 min-w-[36px] min-h-[36px] sm:w-10 sm:h-10 sm:min-w-[40px] sm:min-h-[40px] rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-[var(--border-subtle)] flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
+                className="relative w-9 h-9 min-w-[36px] min-h-[36px] sm:w-10 sm:h-10 sm:min-w-[40px] sm:min-h-[40px] rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-[var(--border-subtle)] flex items-center justify-center tap-spring cursor-pointer shrink-0"
               >
                 <Bell className="w-4 h-4" />
                 {totalAlertCount > 0 && (

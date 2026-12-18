@@ -259,7 +259,6 @@ export function LoginGateView() {
   const handleDigitPress = useCallback(
     (digit: string) => {
       if (lockoutRemaining > 0 || isSubmitting) return;
-      haptic.light();
       setAuthError(null);
       setCodeInput((prev) => {
         if (prev.length >= 6) return prev;
@@ -268,7 +267,7 @@ export function LoginGateView() {
         return next;
       });
     },
-    [haptic, isSubmitting, lockoutRemaining]
+    [isSubmitting, lockoutRemaining]
   );
 
   const handleBackspace = useCallback(() => {

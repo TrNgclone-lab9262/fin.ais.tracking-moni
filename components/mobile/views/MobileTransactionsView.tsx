@@ -16,7 +16,6 @@ import { formatVNDMasked, formatDateVN } from "@/lib/formatters";
 import { Transaction } from "@/types/finance";
 import { MobileMonthSelector } from "@/components/mobile/MobileMonthSelector";
 import { TransactionDetailSheet } from "@/components/mobile/sheets/TransactionDetailSheet";
-import { useHaptic } from "@/src/hooks/useHaptic";
 
 interface MobileTransactionsViewProps {
   onOpenAddModal: () => void;
@@ -38,7 +37,6 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
     getSkyOneLinkForTransaction,
     switchSubApp,
   } = useFinance();
-  const haptic = useHaptic();
 
   const [quickFilter, setQuickFilter] = useState<QuickFilter>("ALL");
   const [search, setSearch] = useState("");
@@ -97,11 +95,8 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
         </div>
         <button
           type="button"
-          onClick={() => {
-            haptic.light();
-            onOpenAddModal();
-          }}
-          className="min-h-[44px] px-3.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-xs shrink-0 transition-all active:scale-95 cursor-pointer"
+          onClick={onOpenAddModal}
+          className="min-h-[44px] px-3.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-xs shrink-0 transition-all tap-spring cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
           <span>Ghi 3s</span>
@@ -209,11 +204,8 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
 
           <button
             type="button"
-            onClick={() => {
-              haptic.light();
-              onOpenAddModal();
-            }}
-            className="w-full max-w-xs mx-auto min-h-[44px] py-3 bg-[#2563EB] hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
+            onClick={onOpenAddModal}
+            className="w-full max-w-xs mx-auto min-h-[44px] py-3 bg-[#2563EB] hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md tap-spring transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
             <span>GHI CHÉP GIAO DỊCH (3S)</span>

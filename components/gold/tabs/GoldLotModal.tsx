@@ -20,6 +20,7 @@ import {
 import { MotionDialog } from "@/components/common/MotionPrimitives";
 import { ModalFooter } from "@/components/common/ModalFooter";
 import { MobileBottomPicker } from "@/components/common/MobileBottomPicker";
+import { useHaptic } from "@/src/hooks/useHaptic";
 import {
   BRAND_SUGGESTIONS,
   GOLD_CATEGORIES,
@@ -65,6 +66,7 @@ export function GoldLotModal({
   onAddLot,
   onUpdateLot,
 }: GoldLotModalProps) {
+  const haptic = useHaptic();
   const [lotCategory, setLotCategory] = useState<GoldCategory>("NHAN_9999");
   const [lotBrand, setLotBrand] = useState("PNJ 9999");
   const [lotUnit, setLotUnit] = useState<"CHI" | "LUONG">("CHI");
@@ -350,6 +352,7 @@ export function GoldLotModal({
     const buyPrice = parseDots(lotBuyPriceInput);
     const makingFee = Math.max(0, parseDots(lotMakingFeeInput));
     if (!Number.isFinite(rawQty) || rawQty <= 0 || !Number.isFinite(buyPrice) || buyPrice <= 0) {
+      haptic.error();
       setFormError("Số lượng và giá mua mỗi chỉ phải lớn hơn 0.");
       return;
     }
@@ -406,6 +409,7 @@ export function GoldLotModal({
       );
     }
 
+    haptic.success();
     onClose();
   };
 

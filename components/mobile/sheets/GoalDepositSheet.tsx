@@ -16,6 +16,7 @@ import { formatVNDMasked } from "@/lib/formatters";
 import { useFinance } from "@/context/FinanceContext";
 import { MotionSheet } from "@/components/common/MotionPrimitives";
 import { MobileBottomPicker } from "@/components/common/MobileBottomPicker";
+import { useHaptic } from "@/src/hooks/useHaptic";
 
 interface GoalDepositSheetProps {
   goal: SavingsGoal | null;
@@ -39,6 +40,7 @@ export function GoalDepositSheet({
   onSuccess,
 }: GoalDepositSheetProps) {
   const { accounts, depositGoal, isPrivacyMode } = useFinance();
+  const haptic = useHaptic();
 
   const [amount, setAmount] = useState<number>(5000000);
   const [sourceAccountId, setSourceAccountId] = useState<string>("");
@@ -124,11 +126,13 @@ export function GoalDepositSheet({
     if (!goal) return;
 
     if (amount <= 0) {
+      haptic.error();
       setError("Vui lòng chọn số tiền nạp lớn hơn 0!");
       return;
     }
 
     if (selectedSourceAccount && selectedSourceAccount.currentBalance < amount) {
+      haptic.error();
       setError(
         `Số dư ${selectedSourceAccount.name} (${formatVNDMasked(
           selectedSourceAccount.currentBalance,
@@ -141,10 +145,12 @@ export function GoalDepositSheet({
     setIsSubmitting(true);
     try {
       depositGoal(goal.id, amount, sourceAccountId || undefined);
+      haptic.success();
       setIsSubmitting(false);
       if (onSuccess) onSuccess();
       onClose();
     } catch {
+      haptic.error();
       setIsSubmitting(false);
       setError("Đã xảy ra lỗi khi nạp tiền vào mục tiêu!");
     }
@@ -239,7 +245,7 @@ export function GoalDepositSheet({
                 key={chip.value}
                 type="button"
                 onClick={() => setAmount(chip.value)}
-                className={`min-h-[44px] h-11 rounded-lg text-xs font-bold transition-all flex items-center justify-center border cursor-pointer tabular-nums ${
+                className={`min-h-[44px] h-11 rounded-lg text-xs font-bold tap-spring flex items-center justify-center border cursor-pointer tabular-nums ${
                   isActive
                     ? "bg-[#4F46E5] border-[#4338CA] text-white shadow-xs"
                     : "bg-[#F1F5F9] dark:bg-slate-800 border-[#E2E8F0] dark:border-slate-700 text-[#334155] dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
@@ -291,7 +297,7 @@ export function GoalDepositSheet({
           type="button"
           onClick={handleConfirmDeposit}
           disabled={isSubmitting || amount <= 0}
-          className="w-full h-12 rounded-xl bg-[#4F46E5] hover:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-colors cursor-pointer"
+          className="w-full h-12 rounded-xl bg-[#4F46E5] hover:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md tap-spring cursor-pointer"
         >
           <Sparkles className="w-4 h-4" />
           <span>

@@ -109,18 +109,15 @@ export function FloatingToastHost({ onOpenNotifications }: FloatingToastHostProp
       return;
     }
     if (action.kind === "OPEN_CREDIT_REPAYMENT") {
-      haptic.light();
       openCreditCardRepayment(action.accountId);
       return;
     }
     if (action.kind === "GOTO_FINANCE_ACCOUNTS") {
-      haptic.light();
       switchSubApp("FINANCE", { financeTab: "accounts" });
       snoozeFloatingToast(toastId);
       return;
     }
     if (action.kind === "GOTO_SKYONE_PERIOD") {
-      haptic.light();
       switchSubApp("SKYONE", {
         skyoneTab: "SCHEDULE",
         highlightPeriod: action.period,
@@ -129,13 +126,11 @@ export function FloatingToastHost({ onOpenNotifications }: FloatingToastHostProp
       return;
     }
     if (action.kind === "GOTO_SKYONE_PREPAYMENT") {
-      haptic.light();
       switchSubApp("SKYONE", { skyoneTab: "PREPAYMENT" });
       snoozeFloatingToast(toastId);
       return;
     }
     if (action.kind === "GOTO_FINANCE_PLANNING") {
-      haptic.light();
       switchSubApp("FINANCE", { financeTab: "planning" });
       snoozeFloatingToast(toastId);
     }
@@ -189,7 +184,6 @@ export function FloatingToastHost({ onOpenNotifications }: FloatingToastHostProp
         dragElastic={0.35}
         onDragEnd={(_, info) => {
           if (Math.abs(info.offset.x) > 75 || Math.abs(info.velocity.x) > 350) {
-            haptic.light();
             snoozeFloatingToast(item.id);
           }
         }}
@@ -255,7 +249,6 @@ export function FloatingToastHost({ onOpenNotifications }: FloatingToastHostProp
             type="button"
             data-testid={`floating-toast-close-${item.id}`}
             onClick={() => {
-              haptic.light();
               snoozeFloatingToast(item.id);
             }}
             aria-label="Tạm ẩn thông báo trong phiên này"
@@ -348,8 +341,7 @@ export function FloatingToastHost({ onOpenNotifications }: FloatingToastHostProp
                       type="button"
                       data-testid="quick-record-undo-btn"
                       onClick={() => {
-                        const ok = undoLastQuickRecord();
-                        if (ok) haptic.light();
+                        undoLastQuickRecord();
                       }}
                       className="min-h-[36px] sm:min-h-0 sm:h-7 px-2.5 rounded-lg bg-white text-emerald-800 hover:bg-emerald-50 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                     >
@@ -434,7 +426,6 @@ export function FloatingToastHost({ onOpenNotifications }: FloatingToastHostProp
                 type="button"
                 data-testid="floating-toast-overflow-btn"
                 onClick={() => {
-                  haptic.light();
                   onOpenNotifications();
                 }}
                 className="self-end inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-[var(--border-subtle)] shadow-sm text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-[var(--heading)] cursor-pointer transition-colors tabular-nums"

@@ -13,7 +13,6 @@ import {
   useFinanceShell,
 } from "@/context/FinanceContext";
 import { ECOSYSTEM_APP_ICON_MAP } from "@/components/common/SubAppIcons";
-import { useHaptic } from "@/src/hooks/useHaptic";
 import { SUB_APP_THEMES } from "./subAppTheme";
 
 interface EcosystemSwitcherListProps {
@@ -30,7 +29,6 @@ export function EcosystemSwitcherList({
   const { switchSubApp } = useFinanceShell();
   const { skyoneLoan, goldPortfolio, interiorStudio } = useFinanceEcosystem();
   const { budgetSummary } = useFinanceAnalytics();
-  const haptic = useHaptic();
   const theme = SUB_APP_THEMES[appId];
 
   const ecosystemBadges = useMemo(
@@ -47,9 +45,6 @@ export function EcosystemSwitcherList({
   const isDrawer = variant === "drawer";
 
   const handleSelectApp = (targetId: EcosystemAppId, isActive: boolean) => {
-    if (isDrawer) {
-      haptic.light();
-    }
     if (!isActive) {
       switchSubApp(targetId, { restoreLastTab: true });
     }

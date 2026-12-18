@@ -21,6 +21,7 @@ import { formatDateVN, formatShortVNDMasked, formatVND, formatVNDMasked } from "
 import { MotionDialog } from "@/components/common/MotionPrimitives";
 import { ModalFooter } from "@/components/common/ModalFooter";
 import { MobileBottomPicker } from "@/components/common/MobileBottomPicker";
+import { useHaptic } from "@/src/hooks/useHaptic";
 import { GOLD_CATEGORIES, SALE_PURPOSE_LABELS } from "./goldConstants";
 
 function formatDots(val: number | string): string {
@@ -74,6 +75,7 @@ export function GoldSellModal({
   onClose,
   onRecordSale,
 }: GoldSellModalProps) {
+  const haptic = useHaptic();
   const [sellCategory, setSellCategory] = useState<GoldCategory>("NHAN_9999");
   const [sellMode, setSellMode] = useState<GoldSaleAllocationMode>("FIFO");
   const [sellSpecificLotId, setSellSpecificLotId] = useState("");
@@ -230,6 +232,7 @@ export function GoldSellModal({
     const qty = Number(sellQtyInput);
     const unitPrice = parseDots(sellPriceInput);
     if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(unitPrice) || unitPrice <= 0) {
+      haptic.error();
       setSellError("Vui lòng nhập số chỉ và giá tiệm mua lại hợp lệ.");
       return;
     }
@@ -247,9 +250,11 @@ export function GoldSellModal({
     });
 
     if (!res.ok) {
+      haptic.error();
       setSellError(res.error || "Không thể ghi nhận giao dịch bán vàng.");
       return;
     }
+    haptic.success();
     onClose();
   };
 

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   CreditCard,
   Scale,
@@ -41,11 +40,19 @@ import { QuickAddCard } from "@/components/dashboard/QuickAddCard";
 import { FinancialCalendarCard } from "@/components/dashboard/FinancialCalendarCard";
 import { AdvancedAnalyticsSuite } from "@/components/dashboard/AdvancedAnalyticsSuite";
 import { UnifiedNetWorthBanner } from "@/components/dashboard/UnifiedNetWorthBanner";
+import {
+  HorizontalCardCarousel,
+  MotionDirectionalTabPanel,
+  useTabDirection,
+} from "@/components/common/MotionPrimitives";
+import { useHaptic } from "@/src/hooks/useHaptic";
 
 interface MobileOverviewViewProps {
   onOpenPdfReport?: () => void;
   onOpenNumpad?: () => void;
 }
+
+const OVERVIEW_SUBTAB_ORDER: readonly OverviewSubTab[] = ["CASHFLOW", "ANALYTICS", "ASSETS"];
 
 const MOBILE_OVERVIEW_TABS: {
   id: OverviewSubTab;
@@ -84,7 +91,8 @@ export function MobileOverviewView({
     deleteTransaction,
   } = useFinance();
 
-  const prefersReducedMotion = useReducedMotion();
+  const haptic = useHaptic();
+  const subTabDirection = useTabDirection(OVERVIEW_SUBTAB_ORDER, overviewTab);
   const monthlyIncome = summary.monthlyIncome;
   const monthlyExpense = summary.monthlyExpense;
 
@@ -154,6 +162,7 @@ export function MobileOverviewView({
       note: `Quyết toán chia chi chung ${getMonthDisplayLabel(activeMonthKey)}`,
     });
 
+    haptic.success();
     setSettledToast(true);
     setTimeout(() => setSettledToast(false), 3000);
   };
@@ -213,6 +222,7 @@ export function MobileOverviewView({
   const handleApplyAllRecurring = () => {
     const count = applyAllPendingRecurringRules(activeMonthKey);
     if (count > 0) {
+      haptic.success();
       setRecurringToast(
         `Đã ghi sổ ${count} khoản định kỳ cho ${getMonthDisplayLabel(activeMonthKey)}!`
       );
@@ -261,7 +271,7 @@ export function MobileOverviewView({
               aria-selected={isActive}
               data-testid={`mobile-overview-subtab-${tab.id.toLowerCase()}`}
               onClick={() => setOverviewTab(tab.id)}
-              className={`min-h-[40px] px-2 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              className={`min-h-[40px] px-2 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center justify-center gap-1.5 tap-spring cursor-pointer ${
                 isActive
                   ? "bg-[#1E3A8A] dark:bg-blue-600 text-white shadow-xs"
                   : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -274,19 +284,22 @@ export function MobileOverviewView({
         })}
       </div>
 
-      {/* 2. NỘI DUNG THEO TAB */}
-      <AnimatePresence mode="wait" initial={false}>
+      {/* 2. NỘI DUNG THEO TAB (Chuyển cảnh có hướng ~150ms) */}
+      <MotionDirectionalTabPanel
+        tabKey={overviewTab}
+        direction={subTabDirection}
+        role="tabpanel"
+        ariaLabel={
+          overviewTab === "CASHFLOW"
+            ? "Tab Dòng tiền"
+            : overviewTab === "ANALYTICS"
+              ? "Tab Phân tích"
+              : "Tab Tài sản"
+        }
+        className="space-y-3.5"
+      >
         {overviewTab === "CASHFLOW" && (
-          <motion.div
-            key="CASHFLOW"
-            role="tabpanel"
-            aria-label="Tab Dòng tiền"
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
-            transition={{ duration: prefersReducedMotion ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className="space-y-3.5"
-          >
+          <div className="space-y-3.5">
             {/* 3 Chỉ Số Thu / Chi / Tích Lũy Nhẹ Gọn */}
             <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 shadow-xs">
               <div className="min-w-0">
@@ -341,7 +354,7 @@ export function MobileOverviewView({
                     <button
                       type="button"
                       onClick={handleApplyAllRecurring}
-                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#1E3A8A] dark:bg-blue-600 hover:bg-blue-900 dark:hover:bg-blue-700 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#1E3A8A] dark:bg-blue-600 hover:bg-blue-900 dark:hover:bg-blue-700 text-white text-[11px] font-bold shrink-0 cursor-pointer tap-spring"
                     >
                       Ghi sổ ngay
                     </button>
@@ -486,20 +499,11 @@ export function MobileOverviewView({
                 )}
               </div>
             </div>
-          </motion.div>
+          </div>
         )}
 
         {overviewTab === "ANALYTICS" && (
-          <motion.div
-            key="ANALYTICS"
-            role="tabpanel"
-            aria-label="Tab Phân tích"
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
-            transition={{ duration: prefersReducedMotion ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className="space-y-3.5"
-          >
+          <div className="space-y-3.5">
             {/* AI MONTHLY DIGEST COMPACT CARD */}
             <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 shadow-xs space-y-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -602,20 +606,11 @@ export function MobileOverviewView({
             <SpendingForecastCard compact />
             <PeriodComparisonCompact />
             <AdvancedAnalyticsSuite compact />
-          </motion.div>
+          </div>
         )}
 
         {overviewTab === "ASSETS" && (
-          <motion.div
-            key="ASSETS"
-            role="tabpanel"
-            aria-label="Tab Tài sản"
-            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
-            transition={{ duration: prefersReducedMotion ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className="space-y-3.5"
-          >
+          <div className="space-y-3.5">
             {/* DUAL BIDV CREDIT CARDS MINI WIDGET */}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200 px-0.5">
@@ -634,101 +629,128 @@ export function MobileOverviewView({
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                {husbandCreditCard && (
-                  <div className="p-3 rounded-xl bg-gradient-to-br from-[#0F172A] to-[#1E3A8A] text-white shadow-xs flex flex-col justify-between space-y-2">
-                    <div>
-                      <div className="flex items-center justify-between text-[10px]">
-                        <span className="font-bold text-blue-300 truncate">
-                          {settings.husbandName}
-                        </span>
-                        <span className="text-[9px] text-slate-300 shrink-0 tabular-nums">
-                          {Math.round(husbandCreditCard.creditLimit / 1_000_000)}M
-                        </span>
-                      </div>
-                      <div className="mt-1">
-                        <span className="text-[10px] text-slate-300 block">Dư nợ kỳ này:</span>
-                        <span className="font-black text-sm text-white tabular-nums">
-                          {formatVNDMasked(husbandCreditCard.usedAmount, isPrivacyMode)}
-                        </span>
-                      </div>
-                    </div>
+              {(() => {
+                const cardsCount = Number(Boolean(husbandCreditCard)) + Number(Boolean(wifeCreditCard));
+                const slideWidthCls =
+                  cardsCount > 1
+                    ? "w-[86%] sm:w-auto shrink-0 snap-center"
+                    : "w-full";
+                const slideLabels: string[] = [];
+                if (husbandCreditCard) slideLabels.push(`Thẻ ${settings.husbandName}`);
+                if (wifeCreditCard) slideLabels.push(`Thẻ ${settings.wifeName}`);
 
-                    <div>
-                      <div className="relative w-full h-1.5 rounded-full bg-white/20 overflow-hidden mb-1">
-                        <div
-                          className={`h-full rounded-full ${getBarColor(husbandCreditCard.statusLevel)}`}
-                          style={{
-                            width: `${Math.min(husbandCreditCard.usagePercentage, 100)}%`,
-                          }}
-                        />
-                        <div
-                          className="absolute top-0 bottom-0 w-0.5 bg-white/80"
-                          style={{ left: "30%" }}
-                          title="Mốc an toàn 30%"
-                        />
-                      </div>
-                      <div className="flex items-center justify-between text-[9px] text-blue-200 mb-1.5 tabular-nums">
-                        <span>{husbandCreditCard.usagePercentage}%</span>
-                        <span>{husbandCreditCard.statusLabel}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setRepayingCard(husbandCreditCard)}
-                        className="w-full min-h-[34px] py-1.5 rounded-md bg-blue-600 hover:bg-blue-500 text-[10px] font-bold text-white transition-colors cursor-pointer"
+                return (
+                  <HorizontalCardCarousel
+                    itemCount={cardsCount}
+                    ariaLabel="Thẻ tín dụng BIDV"
+                    slideLabels={slideLabels}
+                    trackClassName={
+                      cardsCount > 1
+                        ? "sm:grid sm:grid-cols-2 sm:gap-2.5 sm:overflow-visible sm:pb-0"
+                        : ""
+                    }
+                    dotsClassName="sm:hidden"
+                  >
+                    {husbandCreditCard && (
+                      <div
+                        className={`${slideWidthCls} p-3.5 rounded-xl bg-gradient-to-br from-[#0F172A] to-[#1E3A8A] text-white shadow-xs flex flex-col justify-between space-y-2.5`}
                       >
-                        Thanh toán
-                      </button>
-                    </div>
-                  </div>
-                )}
+                        <div>
+                          <div className="flex items-center justify-between text-xs gap-2">
+                            <span className="font-bold text-blue-300 truncate">
+                              {settings.husbandName}
+                            </span>
+                            <span className="text-[10px] text-slate-300 shrink-0 tabular-nums">
+                              Hạn mức {Math.round(husbandCreditCard.creditLimit / 1_000_000)}M
+                            </span>
+                          </div>
+                          <div className="mt-1.5">
+                            <span className="text-[11px] text-slate-300 block">Dư nợ kỳ này:</span>
+                            <span className="font-black text-base text-white tabular-nums">
+                              {formatVNDMasked(husbandCreditCard.usedAmount, isPrivacyMode)}
+                            </span>
+                          </div>
+                        </div>
 
-                {wifeCreditCard && (
-                  <div className="p-3 rounded-xl bg-gradient-to-br from-[#451A03] to-[#78350F] text-white shadow-xs flex flex-col justify-between space-y-2">
-                    <div>
-                      <div className="flex items-center justify-between text-[10px]">
-                        <span className="font-bold text-amber-300 truncate">
-                          {settings.wifeName}
-                        </span>
-                        <span className="text-[9px] text-amber-200 shrink-0 tabular-nums">
-                          {Math.round(wifeCreditCard.creditLimit / 1_000_000)}M
-                        </span>
+                        <div>
+                          <div className="relative w-full h-1.5 rounded-full bg-white/20 overflow-hidden mb-1">
+                            <div
+                              className={`h-full rounded-full ${getBarColor(husbandCreditCard.statusLevel)}`}
+                              style={{
+                                width: `${Math.min(husbandCreditCard.usagePercentage, 100)}%`,
+                              }}
+                            />
+                            <div
+                              className="absolute top-0 bottom-0 w-0.5 bg-white/80"
+                              style={{ left: "30%" }}
+                              title="Mốc an toàn 30%"
+                            />
+                          </div>
+                          <div className="flex items-center justify-between text-[10px] text-blue-200 mb-2 tabular-nums">
+                            <span>{husbandCreditCard.usagePercentage}%</span>
+                            <span>{husbandCreditCard.statusLabel}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setRepayingCard(husbandCreditCard)}
+                            className="w-full min-h-[40px] py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-bold text-white tap-spring cursor-pointer"
+                          >
+                            Thanh toán
+                          </button>
+                        </div>
                       </div>
-                      <div className="mt-1">
-                        <span className="text-[10px] text-amber-200/80 block">Dư nợ kỳ này:</span>
-                        <span className="font-black text-sm text-white tabular-nums">
-                          {formatVNDMasked(wifeCreditCard.usedAmount, isPrivacyMode)}
-                        </span>
-                      </div>
-                    </div>
+                    )}
 
-                    <div>
-                      <div className="relative w-full h-1.5 rounded-full bg-white/20 overflow-hidden mb-1">
-                        <div
-                          className={`h-full rounded-full ${getBarColor(wifeCreditCard.statusLevel)}`}
-                          style={{ width: `${Math.min(wifeCreditCard.usagePercentage, 100)}%` }}
-                        />
-                        <div
-                          className="absolute top-0 bottom-0 w-0.5 bg-white/80"
-                          style={{ left: "30%" }}
-                          title="Mốc an toàn 30%"
-                        />
-                      </div>
-                      <div className="flex items-center justify-between text-[9px] text-amber-200 mb-1.5 tabular-nums">
-                        <span>{wifeCreditCard.usagePercentage}%</span>
-                        <span>{wifeCreditCard.statusLabel}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setRepayingCard(wifeCreditCard)}
-                        className="w-full min-h-[34px] py-1.5 rounded-md bg-amber-600 hover:bg-amber-500 text-[10px] font-bold text-white transition-colors cursor-pointer"
+                    {wifeCreditCard && (
+                      <div
+                        className={`${slideWidthCls} p-3.5 rounded-xl bg-gradient-to-br from-[#451A03] to-[#78350F] text-white shadow-xs flex flex-col justify-between space-y-2.5`}
                       >
-                        Thanh toán
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
+                        <div>
+                          <div className="flex items-center justify-between text-xs gap-2">
+                            <span className="font-bold text-amber-300 truncate">
+                              {settings.wifeName}
+                            </span>
+                            <span className="text-[10px] text-amber-200 shrink-0 tabular-nums">
+                              Hạn mức {Math.round(wifeCreditCard.creditLimit / 1_000_000)}M
+                            </span>
+                          </div>
+                          <div className="mt-1.5">
+                            <span className="text-[11px] text-amber-200/80 block">Dư nợ kỳ này:</span>
+                            <span className="font-black text-base text-white tabular-nums">
+                              {formatVNDMasked(wifeCreditCard.usedAmount, isPrivacyMode)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="relative w-full h-1.5 rounded-full bg-white/20 overflow-hidden mb-1">
+                            <div
+                              className={`h-full rounded-full ${getBarColor(wifeCreditCard.statusLevel)}`}
+                              style={{ width: `${Math.min(wifeCreditCard.usagePercentage, 100)}%` }}
+                            />
+                            <div
+                              className="absolute top-0 bottom-0 w-0.5 bg-white/80"
+                              style={{ left: "30%" }}
+                              title="Mốc an toàn 30%"
+                            />
+                          </div>
+                          <div className="flex items-center justify-between text-[10px] text-amber-200 mb-2 tabular-nums">
+                            <span>{wifeCreditCard.usagePercentage}%</span>
+                            <span>{wifeCreditCard.statusLabel}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setRepayingCard(wifeCreditCard)}
+                            className="w-full min-h-[40px] py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white tap-spring cursor-pointer"
+                          >
+                            Thanh toán
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </HorizontalCardCarousel>
+                );
+              })()}
             </div>
 
             {/* COUPLE SETTLEMENT COMPACT CARD */}
@@ -785,7 +807,7 @@ export function MobileOverviewView({
                   <button
                     type="button"
                     onClick={handleSettleCouple}
-                    className="min-h-[36px] px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                    className="min-h-[38px] px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shrink-0 cursor-pointer tap-spring"
                   >
                     Tất toán ngay
                   </button>
@@ -795,9 +817,9 @@ export function MobileOverviewView({
 
             {/* LỊCH TÀI CHÍNH GIA ĐÌNH */}
             <FinancialCalendarCard compact />
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
+      </MotionDirectionalTabPanel>
 
       {/* Action Sheets liên kết */}
       <TransactionDetailSheet

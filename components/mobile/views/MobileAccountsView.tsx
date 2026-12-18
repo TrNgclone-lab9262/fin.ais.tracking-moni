@@ -7,7 +7,11 @@ import { Account, AccountType, FamilyMember } from "@/types/finance";
 import { formatVNDMasked, formatDateVN } from "@/lib/formatters";
 import { CreditCardRepaymentSheet } from "@/components/mobile/sheets/CreditCardRepaymentSheet";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { MotionDialog, MotionSheet } from "@/components/common/MotionPrimitives";
+import {
+  HorizontalCardCarousel,
+  MotionDialog,
+  MotionSheet,
+} from "@/components/common/MotionPrimitives";
 import { MemberBadge } from "@/components/common/MemberBadge";
 import { MobileBottomPicker } from "@/components/common/MobileBottomPicker";
 
@@ -212,135 +216,168 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
           <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">Mốc an toàn ≤ 30%</span>
         </div>
 
-        <div className="space-y-2.5">
-          {husbandCreditCard && (activePerspective === "ALL" || activePerspective === "HUSBAND") && (
-            <div className="rounded-xl p-4 bg-gradient-to-br from-[#0F172A] via-[#172B4D] to-[#1E3A8A] text-white shadow-xs space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <div>
-                  <span className="text-[10px] text-blue-300 font-bold uppercase tracking-widest block">
-                    BIDV PLATINUM CASHBACK
-                  </span>
-                  <span className="font-extrabold text-white text-sm">
-                    {husbandCreditCard.account.name} ({Math.round(husbandCreditCard.creditLimit / 1_000_000)}M)
-                  </span>
-                </div>
-                <span className="font-mono text-slate-300 text-xs">
-                  {husbandCreditCard.account.accountNumber || "•••• 8868"}
-                </span>
-              </div>
+        {(() => {
+          const showHusband = Boolean(
+            husbandCreditCard && (activePerspective === "ALL" || activePerspective === "HUSBAND")
+          );
+          const showWife = Boolean(
+            wifeCreditCard && (activePerspective === "ALL" || activePerspective === "WIFE")
+          );
+          const cardCount = Number(showHusband) + Number(showWife);
+          if (cardCount === 0) return null;
 
-              <div>
-                <div className="flex items-baseline justify-between text-xs mb-1">
-                  <span className="text-slate-300 text-[11px]">Dư nợ đã dùng:</span>
-                  <span className="font-black text-base text-amber-300">
-                    {formatVNDMasked(husbandCreditCard.usedAmount, isPrivacyMode)}
-                  </span>
-                </div>
-                <div className="relative w-full h-2 rounded-full bg-white/20 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all ${getBarColor(husbandCreditCard.statusLevel)}`}
-                    style={{ width: `${Math.min(husbandCreditCard.usagePercentage, 100)}%` }}
-                  />
-                  <div className="absolute top-0 bottom-0 w-0.5 bg-white/80" style={{ left: "30%" }} />
-                </div>
-                <div className="flex justify-between text-[10px] text-slate-300 mt-1.5">
-                  <span>Khả dụng: {formatVNDMasked(husbandCreditCard.availableAmount, isPrivacyMode)}</span>
-                  <span className="font-bold text-amber-300">
-                    {husbandCreditCard.usagePercentage}% ({husbandCreditCard.statusLabel})
-                  </span>
-                </div>
-              </div>
+          const cardWidthCls =
+            cardCount > 1 ? "w-[88%] sm:w-auto shrink-0 snap-center" : "w-full";
+          const slideLabels: string[] = [];
+          if (showHusband && husbandCreditCard) slideLabels.push(husbandCreditCard.account.name);
+          if (showWife && wifeCreditCard) slideLabels.push(wifeCreditCard.account.name);
 
-              <div className="pt-2 border-t border-white/15 flex items-center justify-between gap-2">
-                <span className="text-[10px] text-slate-300">
-                  Sao kê: ngày {husbandCreditCard.statementDay} · Hạn trả:{" "}
-                  <strong>{husbandCreditCard.dueDateDisplay}</strong>
-                </span>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setDetailAccountId(husbandCreditCard.account.id)}
-                    aria-label="Xem sao kê thẻ"
-                    className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
-                  >
-                    <Eye className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRepayingCard(husbandCreditCard)}
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
-                  >
-                    Thanh toán
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
+          return (
+            <HorizontalCardCarousel
+              itemCount={cardCount}
+              ariaLabel="Thẻ tín dụng BIDV gia đình"
+              slideLabels={slideLabels}
+              trackClassName={
+                cardCount > 1
+                  ? "sm:grid sm:grid-cols-2 sm:gap-3 sm:overflow-visible sm:pb-0"
+                  : ""
+              }
+              dotsClassName="sm:hidden"
+            >
+              {showHusband && husbandCreditCard && (
+                <div
+                  className={`${cardWidthCls} rounded-xl p-4 bg-gradient-to-br from-[#0F172A] via-[#172B4D] to-[#1E3A8A] text-white shadow-xs flex flex-col justify-between space-y-3`}
+                >
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <div className="min-w-0">
+                      <span className="text-[10px] text-blue-300 font-bold uppercase tracking-widest block">
+                        BIDV PLATINUM CASHBACK
+                      </span>
+                      <span className="font-extrabold text-white text-sm truncate block">
+                        {husbandCreditCard.account.name} ({Math.round(husbandCreditCard.creditLimit / 1_000_000)}M)
+                      </span>
+                    </div>
+                    <span className="font-mono text-slate-300 text-xs shrink-0">
+                      {husbandCreditCard.account.accountNumber || "•••• 8868"}
+                    </span>
+                  </div>
 
-          {wifeCreditCard && (activePerspective === "ALL" || activePerspective === "WIFE") && (
-            <div className="rounded-xl p-4 bg-gradient-to-br from-[#451A03] via-[#78350F] to-[#B45309] text-white shadow-xs space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <div>
-                  <span className="text-[10px] text-amber-200 font-bold uppercase tracking-widest block">
-                    BIDV GOLD FLEXI
-                  </span>
-                  <span className="font-extrabold text-white text-sm">
-                    {wifeCreditCard.account.name} ({Math.round(wifeCreditCard.creditLimit / 1_000_000)}M)
-                  </span>
-                </div>
-                <span className="font-mono text-amber-200 text-xs">
-                  {wifeCreditCard.account.accountNumber || "•••• 2020"}
-                </span>
-              </div>
+                  <div>
+                    <div className="flex items-baseline justify-between text-xs mb-1">
+                      <span className="text-slate-300 text-[11px]">Dư nợ đã dùng:</span>
+                      <span className="font-black text-base text-amber-300 tabular-nums">
+                        {formatVNDMasked(husbandCreditCard.usedAmount, isPrivacyMode)}
+                      </span>
+                    </div>
+                    <div className="relative w-full h-2 rounded-full bg-white/20 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${getBarColor(husbandCreditCard.statusLevel)}`}
+                        style={{ width: `${Math.min(husbandCreditCard.usagePercentage, 100)}%` }}
+                      />
+                      <div className="absolute top-0 bottom-0 w-0.5 bg-white/80" style={{ left: "30%" }} />
+                    </div>
+                    <div className="flex justify-between text-[10px] text-slate-300 mt-1.5 tabular-nums">
+                      <span>Khả dụng: {formatVNDMasked(husbandCreditCard.availableAmount, isPrivacyMode)}</span>
+                      <span className="font-bold text-amber-300">
+                        {husbandCreditCard.usagePercentage}% ({husbandCreditCard.statusLabel})
+                      </span>
+                    </div>
+                  </div>
 
-              <div>
-                <div className="flex items-baseline justify-between text-xs mb-1">
-                  <span className="text-amber-100 text-[11px]">Dư nợ đã dùng:</span>
-                  <span className="font-black text-base text-amber-200">
-                    {formatVNDMasked(wifeCreditCard.usedAmount, isPrivacyMode)}
-                  </span>
+                  <div className="pt-2 border-t border-white/15 flex items-center justify-between gap-2">
+                    <span className="text-[10px] text-slate-300">
+                      Sao kê: ngày {husbandCreditCard.statementDay} · Hạn trả:{" "}
+                      <strong>{husbandCreditCard.dueDateDisplay}</strong>
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setDetailAccountId(husbandCreditCard.account.id)}
+                        aria-label="Xem sao kê thẻ"
+                        className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 text-white flex items-center justify-center tap-spring cursor-pointer"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRepayingCard(husbandCreditCard)}
+                        className="min-h-[40px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-xs tap-spring cursor-pointer"
+                      >
+                        Thanh toán
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <div className="relative w-full h-2 rounded-full bg-white/20 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all ${getBarColor(wifeCreditCard.statusLevel)}`}
-                    style={{ width: `${Math.min(wifeCreditCard.usagePercentage, 100)}%` }}
-                  />
-                  <div className="absolute top-0 bottom-0 w-0.5 bg-white/80" style={{ left: "30%" }} />
-                </div>
-                <div className="flex justify-between text-[10px] text-amber-100 mt-1.5">
-                  <span>Khả dụng: {formatVNDMasked(wifeCreditCard.availableAmount, isPrivacyMode)}</span>
-                  <span className="font-bold text-amber-200">
-                    {wifeCreditCard.usagePercentage}% ({wifeCreditCard.statusLabel})
-                  </span>
-                </div>
-              </div>
+              )}
 
-              <div className="pt-2 border-t border-white/15 flex items-center justify-between gap-2">
-                <span className="text-[10px] text-amber-100">
-                  Sao kê: ngày {wifeCreditCard.statementDay} · Hạn trả:{" "}
-                  <strong>{wifeCreditCard.dueDateDisplay}</strong>
-                </span>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setDetailAccountId(wifeCreditCard.account.id)}
-                    aria-label="Xem sao kê thẻ vợ"
-                    className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
-                  >
-                    <Eye className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRepayingCard(wifeCreditCard)}
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
-                  >
-                    Thanh toán
-                  </button>
+              {showWife && wifeCreditCard && (
+                <div
+                  className={`${cardWidthCls} rounded-xl p-4 bg-gradient-to-br from-[#451A03] via-[#78350F] to-[#B45309] text-white shadow-xs flex flex-col justify-between space-y-3`}
+                >
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <div className="min-w-0">
+                      <span className="text-[10px] text-amber-200 font-bold uppercase tracking-widest block">
+                        BIDV GOLD FLEXI
+                      </span>
+                      <span className="font-extrabold text-white text-sm truncate block">
+                        {wifeCreditCard.account.name} ({Math.round(wifeCreditCard.creditLimit / 1_000_000)}M)
+                      </span>
+                    </div>
+                    <span className="font-mono text-amber-200 text-xs shrink-0">
+                      {wifeCreditCard.account.accountNumber || "•••• 2020"}
+                    </span>
+                  </div>
+
+                  <div>
+                    <div className="flex items-baseline justify-between text-xs mb-1">
+                      <span className="text-amber-100 text-[11px]">Dư nợ đã dùng:</span>
+                      <span className="font-black text-base text-amber-200 tabular-nums">
+                        {formatVNDMasked(wifeCreditCard.usedAmount, isPrivacyMode)}
+                      </span>
+                    </div>
+                    <div className="relative w-full h-2 rounded-full bg-white/20 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${getBarColor(wifeCreditCard.statusLevel)}`}
+                        style={{ width: `${Math.min(wifeCreditCard.usagePercentage, 100)}%` }}
+                      />
+                      <div className="absolute top-0 bottom-0 w-0.5 bg-white/80" style={{ left: "30%" }} />
+                    </div>
+                    <div className="flex justify-between text-[10px] text-amber-100 mt-1.5 tabular-nums">
+                      <span>Khả dụng: {formatVNDMasked(wifeCreditCard.availableAmount, isPrivacyMode)}</span>
+                      <span className="font-bold text-amber-200">
+                        {wifeCreditCard.usagePercentage}% ({wifeCreditCard.statusLabel})
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-white/15 flex items-center justify-between gap-2">
+                    <span className="text-[10px] text-amber-100">
+                      Sao kê: ngày {wifeCreditCard.statementDay} · Hạn trả:{" "}
+                      <strong>{wifeCreditCard.dueDateDisplay}</strong>
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setDetailAccountId(wifeCreditCard.account.id)}
+                        aria-label="Xem sao kê thẻ vợ"
+                        className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 text-white flex items-center justify-center tap-spring cursor-pointer"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRepayingCard(wifeCreditCard)}
+                        className="min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shadow-xs tap-spring cursor-pointer"
+                      >
+                        Thanh toán
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
-          )}
-        </div>
+              )}
+            </HorizontalCardCarousel>
+          );
+        })()}
       </div>
 
       {/* 3. DANH SÁCH VÍ & TÀI KHOẢN THANH TOÁN */}

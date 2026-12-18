@@ -39,7 +39,6 @@ import { generateMortgageSchedule } from "@/lib/mortgageEngine";
 import { formatShortVNDMasked } from "@/lib/formatters";
 import { UnifiedNetWorthBanner } from "@/components/dashboard/UnifiedNetWorthBanner";
 import { useResponsive } from "@/src/hooks/useResponsive";
-import { useHaptic } from "@/src/hooks/useHaptic";
 
 interface AppLauncherViewProps {
   onOpenBackupModal: () => void;
@@ -128,7 +127,6 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
 
   const { isMobile, isTablet } = useResponsive();
   const prefersReducedMotion = useReducedMotion();
-  const haptic = useHaptic();
 
   const [isCloudAuthModalOpen, setIsCloudAuthModalOpen] = useState(false);
   const [virtualIndex, setVirtualIndex] = useState<number>(0);
@@ -255,19 +253,17 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
 
   const handleOpenSubApp = useCallback(
     (appId: EcosystemAppId) => {
-      haptic.light();
       switchSubApp(appId, { restoreLastTab: true });
     },
-    [haptic, switchSubApp]
+    [switchSubApp]
   );
 
   const stepBy = useCallback(
     (delta: number) => {
       if (delta === 0) return;
-      haptic.light();
       setVirtualIndex((prev) => prev + delta);
     },
-    [haptic]
+    []
   );
 
   const selectIndex = useCallback(
@@ -471,7 +467,6 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
             <button
               type="button"
               onClick={(e) => {
-                haptic.light();
                 toggleThemeMode(e);
               }}
               data-testid="launcher-theme-toggle"
@@ -485,7 +480,6 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
             <button
               type="button"
               onClick={() => {
-                haptic.light();
                 togglePrivacyMode();
               }}
               data-testid="launcher-privacy-toggle"
@@ -504,7 +498,6 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
               <button
                 type="button"
                 onClick={() => {
-                  haptic.light();
                   lockApp();
                 }}
                 aria-label="Khóa ứng dụng"
@@ -838,7 +831,6 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
             <button
               type="button"
               onClick={() => {
-                haptic.light();
                 openSystemHub("data_admin");
               }}
               className="min-h-[44px] sm:min-h-0 px-1.5 inline-flex items-center hover:text-[#0F172A] dark:hover:text-slate-100 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
@@ -848,7 +840,6 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
             <button
               type="button"
               onClick={() => {
-                haptic.light();
                 openSystemHub("settings");
               }}
               className="min-h-[44px] sm:min-h-0 px-1.5 inline-flex items-center hover:text-[#0F172A] dark:hover:text-slate-100 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
@@ -858,7 +849,6 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
             <button
               type="button"
               onClick={() => {
-                haptic.light();
                 openSystemHub("guide");
               }}
               className="min-h-[44px] sm:min-h-0 px-1.5 inline-flex items-center hover:text-[#0F172A] dark:hover:text-slate-100 hover:underline whitespace-nowrap shrink-0 cursor-pointer"

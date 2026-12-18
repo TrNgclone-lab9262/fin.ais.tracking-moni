@@ -133,13 +133,11 @@ export function MobileNotificationSheet({
       return;
     }
     if (action.kind === "OPEN_CREDIT_REPAYMENT") {
-      haptic.light();
       onClose();
       openCreditCardRepayment(action.accountId);
       return;
     }
     if (action.kind === "NAVIGATE_ECOSYSTEM") {
-      haptic.light();
       onClose();
       navigateToEcosystemAlert(action.alert);
     }
@@ -232,7 +230,6 @@ export function MobileNotificationSheet({
               <button
                 type="button"
                 onClick={() => {
-                  haptic.light();
                   restoreSnoozedToasts();
                   showFeedback("Đã bật lại các thẻ nhắc nổi trên màn hình.");
                 }}
@@ -298,7 +295,6 @@ export function MobileNotificationSheet({
                   onClick={() => {
                     const ok = undoLastQuickRecord();
                     if (ok) {
-                      haptic.light();
                       showFeedback("Đã hoàn tác giao dịch vừa ghi sổ.");
                     }
                   }}
@@ -391,7 +387,6 @@ export function MobileNotificationSheet({
                   <button
                     type="button"
                     onClick={() => {
-                      haptic.light();
                       markNotificationRead(item.dismissId, item.secondaryDismissId);
                     }}
                     aria-label="Đánh dấu đã đọc"

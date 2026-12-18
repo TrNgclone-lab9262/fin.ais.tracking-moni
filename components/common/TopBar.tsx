@@ -9,7 +9,6 @@ import {
   NavTab,
 } from "@/context/FinanceContext";
 import { getCurrentMonthKey, getMonthDisplayLabel } from "@/lib/formatters";
-import { useHaptic } from "@/src/hooks/useHaptic";
 import { UnifiedTopBar } from "@/components/shell/UnifiedTopBar";
 
 interface TopBarProps {
@@ -28,8 +27,6 @@ export function TopBar({
   const { activeTab, activePerspective, setActivePerspective } = useFinanceShell();
   const { selectedMonth, setSelectedMonth, settings } = useFinanceLedger();
   const { availableMonths } = useFinanceAnalytics();
-
-  const haptic = useHaptic();
 
   const tabTitles: Record<NavTab, string> = {
     overview: "Tổng quan tổ ấm (My Home)",
@@ -107,10 +104,7 @@ export function TopBar({
       {onOpenScanner && (
         <button
           type="button"
-          onClick={() => {
-            haptic.light();
-            onOpenScanner();
-          }}
+          onClick={onOpenScanner}
           title="Quét hóa đơn thông minh bằng Gemini Vision AI"
           className="h-9 inline-flex items-center gap-1.5 px-3 text-xs font-bold text-indigo-700 dark:text-indigo-200 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 rounded-lg transition-colors cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
         >
@@ -123,10 +117,7 @@ export function TopBar({
       {/* Thêm giao dịch */}
       <button
         type="button"
-        onClick={() => {
-          haptic.light();
-          onOpenAddModal();
-        }}
+        onClick={onOpenAddModal}
         className="h-9 inline-flex items-center gap-1.5 px-3.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded-lg transition-colors active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
       >
         <Plus className="w-4 h-4" />

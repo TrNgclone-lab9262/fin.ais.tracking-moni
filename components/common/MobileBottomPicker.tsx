@@ -3,7 +3,6 @@
 import React, { useMemo, useState } from "react";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { MotionSheet } from "@/components/common/MotionPrimitives";
-import { useHaptic } from "@/src/hooks/useHaptic";
 
 export interface MobilePickerOption {
   value: string;
@@ -47,7 +46,6 @@ export function MobileBottomPicker({
 }: MobileBottomPickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const haptic = useHaptic();
 
   const selectedOption = useMemo(
     () => options.find((opt) => opt.value === value) || null,
@@ -69,14 +67,12 @@ export function MobileBottomPicker({
 
   const handleOpen = () => {
     if (disabled) return;
-    haptic.light();
     setQuery("");
     setIsOpen(true);
   };
 
   const handleSelect = (opt: MobilePickerOption) => {
     if (opt.disabled) return;
-    haptic.light();
     onChange(opt.value);
     setIsOpen(false);
   };
@@ -89,7 +85,7 @@ export function MobileBottomPicker({
         disabled={disabled}
         aria-label={ariaLabel || title}
         data-testid={dataTestId}
-        className={`w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700/80 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${triggerClassName}`}
+        className={`w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700/80 text-left flex items-center justify-between gap-2 tap-spring cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${triggerClassName}`}
       >
         <span className="flex items-center gap-2 min-w-0 flex-1">
           {(selectedOption?.icon || leadingIcon) && (
@@ -172,7 +168,7 @@ export function MobileBottomPicker({
                   type="button"
                   disabled={opt.disabled}
                   onClick={() => handleSelect(opt)}
-                  className={`w-full min-h-[52px] px-3 py-2.5 rounded-xl flex items-center justify-between gap-3 text-left transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed my-0.5 ${
+                  className={`w-full min-h-[52px] px-3 py-2.5 rounded-xl flex items-center justify-between gap-3 text-left tap-spring cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed my-0.5 ${
                     isSelected
                       ? "bg-blue-50 dark:bg-blue-500/15 border border-blue-200 dark:border-blue-500/30"
                       : "hover:bg-slate-50 dark:hover:bg-slate-800/70 border border-transparent"

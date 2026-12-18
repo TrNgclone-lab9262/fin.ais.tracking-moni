@@ -24,6 +24,12 @@ import { GoldSimulatorTab } from "@/components/gold/tabs/GoldSimulatorTab";
 import { GoldLotModal } from "@/components/gold/tabs/GoldLotModal";
 import { GoldSellModal, GoldSellPrefill } from "@/components/gold/tabs/GoldSellModal";
 import { GoldVaultPrintPortal } from "@/components/gold/tabs/GoldVaultPrintPortal";
+import {
+  MotionDirectionalTabPanel,
+  useTabDirection,
+} from "@/components/common/MotionPrimitives";
+
+const GOLD_TAB_ORDER = ["OVERVIEW", "LOTS", "PRICES", "DCA", "SIMULATOR"] as const;
 
 export function GoldVaultView() {
   const {
@@ -58,6 +64,8 @@ export function GoldVaultView() {
     isPrivacyMode,
     switchSubApp,
   } = useFinance();
+
+  const goldTabDirection = useTabDirection(GOLD_TAB_ORDER, goldTab);
 
   const metrics = useMemo(
     () => computeGoldPortfolioMetrics(goldPortfolio),
@@ -249,103 +257,105 @@ export function GoldVaultView() {
 
   return (
     <div className="space-y-6 pb-8">
-      {goldTab === "OVERVIEW" && (
-        <GoldOverviewTab
-          goldPortfolio={goldPortfolio}
-          metrics={metrics}
-          evaluatedAlerts={evaluatedAlerts}
-          integrityReport={integrityReport}
-          guardrail={guardrail}
-          handoverReadiness={handoverReadiness}
-          husbandName={settings.husbandName}
-          wifeName={settings.wifeName}
-          isPrivacyMode={isPrivacyMode}
-          onOpenAddLot={handleOpenAddLot}
-          onOpenSellModal={() => handleOpenSellModal()}
-          onReconcilePortfolio={reconcileGoldPortfolio}
-          onPrintVaultAudit={() => setIsPrintPortalOpen(true)}
-          onSwitchGoldTab={setGoldTab}
-          onSwitchSubApp={switchSubApp}
-        />
-      )}
+      <MotionDirectionalTabPanel tabKey={goldTab} direction={goldTabDirection}>
+        {goldTab === "OVERVIEW" && (
+          <GoldOverviewTab
+            goldPortfolio={goldPortfolio}
+            metrics={metrics}
+            evaluatedAlerts={evaluatedAlerts}
+            integrityReport={integrityReport}
+            guardrail={guardrail}
+            handoverReadiness={handoverReadiness}
+            husbandName={settings.husbandName}
+            wifeName={settings.wifeName}
+            isPrivacyMode={isPrivacyMode}
+            onOpenAddLot={handleOpenAddLot}
+            onOpenSellModal={() => handleOpenSellModal()}
+            onReconcilePortfolio={reconcileGoldPortfolio}
+            onPrintVaultAudit={() => setIsPrintPortalOpen(true)}
+            onSwitchGoldTab={setGoldTab}
+            onSwitchSubApp={switchSubApp}
+          />
+        )}
 
-      {goldTab === "LOTS" && (
-        <GoldLotsTab
-          goldPortfolio={goldPortfolio}
-          metrics={metrics}
-          integrityReport={integrityReport}
-          peekMode={settings.detailPeekMode ?? "CENTER"}
-          isPrivacyMode={isPrivacyMode}
-          husbandName={settings.husbandName}
-          wifeName={settings.wifeName}
-          onOpenAddLot={handleOpenAddLot}
-          onEditLot={handleEditLot}
-          onDuplicateLot={handleDuplicateLot}
-          onUpdateLot={updateGoldLot}
-          onSellLot={(lot) =>
-            handleOpenSellModal({
-              category: lot.category,
-              mode: "SPECIFIC_LOT",
-              specificLotId: lot.id,
-              quantityChi: lot.remainingChi,
-            })
-          }
-          onDeleteLot={deleteGoldLot}
-          onBulkUpdateLots={bulkUpdateGoldLots}
-          onBulkDeleteLots={bulkDeleteGoldLots}
-          onUndoSale={undoGoldSale}
-          onReconcilePortfolio={reconcileGoldPortfolio}
-          onPrintVaultAudit={() => setIsPrintPortalOpen(true)}
-        />
-      )}
+        {goldTab === "LOTS" && (
+          <GoldLotsTab
+            goldPortfolio={goldPortfolio}
+            metrics={metrics}
+            integrityReport={integrityReport}
+            peekMode={settings.detailPeekMode ?? "CENTER"}
+            isPrivacyMode={isPrivacyMode}
+            husbandName={settings.husbandName}
+            wifeName={settings.wifeName}
+            onOpenAddLot={handleOpenAddLot}
+            onEditLot={handleEditLot}
+            onDuplicateLot={handleDuplicateLot}
+            onUpdateLot={updateGoldLot}
+            onSellLot={(lot) =>
+              handleOpenSellModal({
+                category: lot.category,
+                mode: "SPECIFIC_LOT",
+                specificLotId: lot.id,
+                quantityChi: lot.remainingChi,
+              })
+            }
+            onDeleteLot={deleteGoldLot}
+            onBulkUpdateLots={bulkUpdateGoldLots}
+            onBulkDeleteLots={bulkDeleteGoldLots}
+            onUndoSale={undoGoldSale}
+            onReconcilePortfolio={reconcileGoldPortfolio}
+            onPrintVaultAudit={() => setIsPrintPortalOpen(true)}
+          />
+        )}
 
-      {goldTab === "PRICES" && (
-        <GoldPricesTab
-          goldPortfolio={goldPortfolio}
-          evaluatedAlerts={evaluatedAlerts}
-          isPrivacyMode={isPrivacyMode}
-          isFetchingRef={isFetchingRef}
-          refStatusMsg={refStatusMsg}
-          onFetchReferencePrices={handleServerPriceFetch}
-          onUpdateQuote={updateGoldPriceQuote}
-          onUpdateMacro={updateGoldMacro}
-          onAddAlertRule={addGoldAlertRule}
-          onToggleAlertRule={toggleGoldAlertRule}
-          onDeleteAlertRule={deleteGoldAlertRule}
-        />
-      )}
+        {goldTab === "PRICES" && (
+          <GoldPricesTab
+            goldPortfolio={goldPortfolio}
+            evaluatedAlerts={evaluatedAlerts}
+            isPrivacyMode={isPrivacyMode}
+            isFetchingRef={isFetchingRef}
+            refStatusMsg={refStatusMsg}
+            onFetchReferencePrices={handleServerPriceFetch}
+            onUpdateQuote={updateGoldPriceQuote}
+            onUpdateMacro={updateGoldMacro}
+            onAddAlertRule={addGoldAlertRule}
+            onToggleAlertRule={toggleGoldAlertRule}
+            onDeleteAlertRule={deleteGoldAlertRule}
+          />
+        )}
 
-      {goldTab === "DCA" && (
-        <GoldDcaTab
-          goldPortfolio={goldPortfolio}
-          metrics={metrics}
-          guardrail={guardrail}
-          isPrivacyMode={isPrivacyMode}
-          onUpdateDcaPlan={updateGoldDcaPlan}
-          onToggleIncludeInNetWorth={toggleGoldIncludeInNetWorth}
-        />
-      )}
+        {goldTab === "DCA" && (
+          <GoldDcaTab
+            goldPortfolio={goldPortfolio}
+            metrics={metrics}
+            guardrail={guardrail}
+            isPrivacyMode={isPrivacyMode}
+            onUpdateDcaPlan={updateGoldDcaPlan}
+            onToggleIncludeInNetWorth={toggleGoldIncludeInNetWorth}
+          />
+        )}
 
-      {goldTab === "SIMULATOR" && (
-        <GoldSimulatorTab
-          goldPortfolio={goldPortfolio}
-          metrics={metrics}
-          skyoneLoan={skyoneLoan}
-          handoverReadiness={handoverReadiness}
-          milestonesPlan={milestonesPlan}
-          simTargetVnd={simTargetVnd}
-          simPresetLabel={simPresetLabel}
-          onChangeSimTargetVnd={(val, label) => {
-            setSimTargetVnd(val);
-            if (label !== undefined) setSimPresetLabel(label);
-          }}
-          nonCreditAccounts={nonCreditAccounts}
-          isPrivacyMode={isPrivacyMode}
-          onExecuteSimulatedSale={(prefill) => handleOpenSellModal(prefill)}
-          onExecuteBatchSale={recordBatchGoldSale}
-          onPrintVaultAudit={() => setIsPrintPortalOpen(true)}
-        />
-      )}
+        {goldTab === "SIMULATOR" && (
+          <GoldSimulatorTab
+            goldPortfolio={goldPortfolio}
+            metrics={metrics}
+            skyoneLoan={skyoneLoan}
+            handoverReadiness={handoverReadiness}
+            milestonesPlan={milestonesPlan}
+            simTargetVnd={simTargetVnd}
+            simPresetLabel={simPresetLabel}
+            onChangeSimTargetVnd={(val, label) => {
+              setSimTargetVnd(val);
+              if (label !== undefined) setSimPresetLabel(label);
+            }}
+            nonCreditAccounts={nonCreditAccounts}
+            isPrivacyMode={isPrivacyMode}
+            onExecuteSimulatedSale={(prefill) => handleOpenSellModal(prefill)}
+            onExecuteBatchSale={recordBatchGoldSale}
+            onPrintVaultAudit={() => setIsPrintPortalOpen(true)}
+          />
+        )}
+      </MotionDirectionalTabPanel>
 
       <GoldLotModal
         open={isLotModalOpen}

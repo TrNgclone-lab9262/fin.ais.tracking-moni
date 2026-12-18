@@ -479,8 +479,7 @@ export function FinancialCalendarCard({ compact = false }: FinancialCalendarCard
                 <button
                   type="button"
                   onClick={() => {
-                    const ok = undoLastQuickRecord();
-                    if (ok) haptic.light();
+                    undoLastQuickRecord();
                   }}
                   className="px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                 >

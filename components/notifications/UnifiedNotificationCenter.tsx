@@ -147,13 +147,11 @@ export function UnifiedNotificationCenter() {
       return;
     }
     if (action.kind === "OPEN_CREDIT_REPAYMENT") {
-      haptic.light();
       setIsOpen(false);
       openCreditCardRepayment(action.accountId);
       return;
     }
     if (action.kind === "NAVIGATE_ECOSYSTEM") {
-      haptic.light();
       setIsOpen(false);
       navigateToEcosystemAlert(action.alert);
     }
@@ -280,7 +278,6 @@ export function UnifiedNotificationCenter() {
                   type="button"
                   data-testid="restore-snoozed-toasts-btn"
                   onClick={() => {
-                    haptic.light();
                     restoreSnoozedToasts();
                     showTimedFeedback("Đã bật hiển thị lại các thẻ nhắc hạn nổi.");
                   }}
@@ -344,7 +341,6 @@ export function UnifiedNotificationCenter() {
                     onClick={() => {
                       const ok = undoLastQuickRecord();
                       if (ok) {
-                        haptic.light();
                         setNotifFeedback("Đã hoàn tác giao dịch vừa ghi sổ.");
                         window.setTimeout(() => setNotifFeedback(null), 3000);
                       }
@@ -440,7 +436,6 @@ export function UnifiedNotificationCenter() {
                       type="button"
                       data-testid={`notif-dismiss-btn-${item.id}`}
                       onClick={() => {
-                        haptic.light();
                         markNotificationRead(item.dismissId, item.secondaryDismissId);
                       }}
                       title="Đánh dấu đã đọc"
