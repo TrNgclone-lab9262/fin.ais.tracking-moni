@@ -29,6 +29,7 @@ import {
 } from "@/components/skyone/SkyOneDtiMilestonesPanel";
 import { SkyOneStrategyChartPanel } from "@/components/skyone/SkyOneStrategyChartPanel";
 import { SkyOneComparisonRoadmapPanel } from "@/components/skyone/SkyOneComparisonRoadmapPanel";
+import { HorizontalCardCarousel } from "@/components/common/MotionPrimitives";
 import { useResponsive } from "@/src/hooks/useResponsive";
 
 export function SkyOneAdvisorView({
@@ -240,11 +241,11 @@ export function SkyOneAdvisorView({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setSkyoneTab("SCHEDULE")}
-              className="min-h-[42px] px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[42px] px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer tap-spring"
             >
               <Calendar className="w-4 h-4" />
               <span>Lịch 15 kỳ đã đóng</span>
@@ -252,7 +253,7 @@ export function SkyOneAdvisorView({
             <button
               type="button"
               onClick={() => setSkyoneTab("CONTRACT")}
-              className="min-h-[42px] px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[42px] px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer tap-spring"
             >
               <SlidersHorizontal className="w-4 h-4" />
               <span>Hợp đồng &amp; HĐMB</span>
@@ -287,7 +288,7 @@ export function SkyOneAdvisorView({
             aria-checked={pinkBookEnabled}
             data-testid="advisor-pinkbook-5pct-toggle"
             onClick={() => toggleSkyOnePinkBook5Pct(!pinkBookEnabled)}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`min-h-[44px] sm:min-h-[38px] w-full sm:w-auto justify-center sm:justify-start px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-2 transition-colors whitespace-normal sm:whitespace-nowrap text-left shrink-0 cursor-pointer tap-spring ${
               pinkBookEnabled
                 ? "bg-indigo-600 text-white hover:bg-indigo-700"
                 : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -371,8 +372,14 @@ export function SkyOneAdvisorView({
       </section>
 
       {/* 2. 4-KPI QUANTITATIVE DIAGNOSIS STRIP */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 p-4 sm:p-5 space-y-1.5">
+      <HorizontalCardCarousel
+        itemCount={4}
+        ariaLabel="Chỉ số chẩn đoán dòng tiền SKYONE"
+        slideLabels={["Vốn rẻ 5.5%", "Sau giải ngân", "Thả nổi", "Quỹ Đệm"]}
+        trackClassName="sm:grid sm:grid-cols-2 xl:grid-cols-4 sm:gap-4 sm:overflow-visible sm:pb-0"
+        dotsClassName="sm:hidden"
+      >
+        <div className="w-[84%] sm:w-auto shrink-0 snap-center bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 p-4 sm:p-5 space-y-1.5">
           <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 block">
             Cửa sổ vốn rẻ {skyoneLoan.fixedInterestRate}%
           </span>
@@ -384,7 +391,7 @@ export function SkyOneAdvisorView({
           </p>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 p-4 sm:p-5 space-y-1.5">
+        <div className="w-[84%] sm:w-auto shrink-0 snap-center bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 p-4 sm:p-5 space-y-1.5">
           <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 block">
             Nghĩa vụ sau giải ngân thêm ({skyoneLoan.fixedInterestRate}%)
           </span>
@@ -397,7 +404,7 @@ export function SkyOneAdvisorView({
           </p>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 p-4 sm:p-5 space-y-1.5">
+        <div className="w-[84%] sm:w-auto shrink-0 snap-center bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 p-4 sm:p-5 space-y-1.5">
           <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 block">
             Áp lực thả nổi {projectedFloatingRate.toFixed(1)}% (từ 09/2028)
           </span>
@@ -410,7 +417,7 @@ export function SkyOneAdvisorView({
           </p>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 p-4 sm:p-5 space-y-1.5">
+        <div className="w-[84%] sm:w-auto shrink-0 snap-center bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 p-4 sm:p-5 space-y-1.5">
           <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 block">
             Hiệu quả Đánh chặn Quỹ Đệm 08/2028
           </span>
@@ -424,7 +431,7 @@ export function SkyOneAdvisorView({
             · Giảm {formatShortVNDMasked(strategy.monthlySavingsPostResetWithStrike, isPrivacyMode)}/tháng
           </p>
         </div>
-      </section>
+      </HorizontalCardCarousel>
 
       {/* 2B. 3-MILESTONE DTI HEALTH WARNINGS & RECOMMENDATIONS */}
       <SkyOneDtiMilestonesPanel

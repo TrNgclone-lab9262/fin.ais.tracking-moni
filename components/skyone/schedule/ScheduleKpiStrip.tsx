@@ -2,6 +2,7 @@
 
 import React from "react";
 import { CheckCircle2 } from "lucide-react";
+import { HorizontalCardCarousel } from "@/components/common/MotionPrimitives";
 import { formatDateVN, formatShortVNDMasked, formatVNDMasked } from "@/lib/formatters";
 import { MortgageScheduleSummary, SkyOneTabSpecificMetrics } from "@/lib/mortgageEngine";
 
@@ -19,11 +20,14 @@ export function ScheduleKpiStrip({
   onOpenConfirmPeriods,
 }: ScheduleKpiStripProps) {
   return (
-    <section
-      aria-label="Chỉ số tiến độ lịch trả nợ"
-      className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4"
+    <HorizontalCardCarousel
+      itemCount={4}
+      ariaLabel="Chỉ số tiến độ lịch trả nợ"
+      slideLabels={["Tiến độ kỳ", "Đã trả", "Chi phí lãi", "Kỳ tiếp theo"]}
+      trackClassName="sm:grid sm:grid-cols-2 xl:grid-cols-4 sm:gap-3.5 sm:overflow-visible sm:pb-0"
+      dotsClassName="sm:hidden"
     >
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 space-y-1.5">
+      <div className="w-[84%] sm:w-auto shrink-0 snap-center bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 space-y-1.5">
         <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
           <span>Tiến độ thanh toán</span>
           <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
@@ -38,7 +42,7 @@ export function ScheduleKpiStrip({
         </p>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 space-y-1.5">
+      <div className="w-[84%] sm:w-auto shrink-0 snap-center bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 space-y-1.5">
         <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
           <span>Tổng gốc &amp; lãi đã trả</span>
           <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
@@ -57,7 +61,7 @@ export function ScheduleKpiStrip({
         </p>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 space-y-1.5">
+      <div className="w-[84%] sm:w-auto shrink-0 snap-center bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 space-y-1.5">
         <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
           <span>Chi phí lãi toàn vòng đời</span>
           <span className="text-[11px] font-bold text-blue-700 dark:text-blue-400 tabular-nums">
@@ -74,7 +78,7 @@ export function ScheduleKpiStrip({
         </p>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 space-y-1.5">
+      <div className="w-[84%] sm:w-auto shrink-0 snap-center bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-800 shadow-xs p-4 space-y-1.5">
         <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-semibold">
           <span>
             {schedule.nextUnpaidInstallment
@@ -102,7 +106,7 @@ export function ScheduleKpiStrip({
               onClick={() =>
                 onOpenConfirmPeriods([schedule.nextUnpaidInstallment!.period])
               }
-              className="min-h-[30px] px-2.5 py-1 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors whitespace-nowrap cursor-pointer"
+              className="min-h-[40px] sm:min-h-[30px] px-3 sm:px-2.5 py-1 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors whitespace-nowrap cursor-pointer tap-spring"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>Đóng kỳ #{schedule.nextUnpaidInstallment.period}</span>
@@ -121,6 +125,6 @@ export function ScheduleKpiStrip({
             : "Toàn bộ các kỳ đã được thanh toán hoàn chỉnh"}
         </p>
       </div>
-    </section>
+    </HorizontalCardCarousel>
   );
 }

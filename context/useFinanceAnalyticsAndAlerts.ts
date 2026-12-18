@@ -77,6 +77,7 @@ import {
   buildUnifiedEcosystemAlerts,
   buildUnifiedNotificationInbox,
 } from "@/lib/unifiedAlertsEngine";
+import { buildCoupleActivityEvents } from "@/lib/coupleActivityAlerts";
 
 export interface UseFinanceAnalyticsAndAlertsParams {
   isLoaded: boolean;
@@ -592,6 +593,26 @@ export function useFinanceAnalyticsAndAlerts(params: UseFinanceAnalyticsAndAlert
     [accounts, investments, debts, goldPortfolio, skyoneLoan]
   );
 
+  const coupleActivityEvents = useMemo(
+    () => {
+      const [y, m, d] = currentDateKey.split("-").map(Number);
+      const nowDate = y && m && d ? new Date(y, m - 1, d) : new Date();
+      return buildCoupleActivityEvents({
+        transactions,
+        accounts,
+        settings,
+        activePerspective,
+        now: nowDate,
+      });
+    },
+    [transactions, accounts, settings, activePerspective, currentDateKey]
+  );
+
+  const unreadCoupleActivityEvents = useMemo(
+    () => coupleActivityEvents.filter((ev) => !readNotifIds.has(ev.alertId)),
+    [coupleActivityEvents, readNotifIds]
+  );
+
   const unifiedEcosystemAlerts = useMemo<UnifiedEcosystemAlert[]>(() => {
     const activeMonth = selectedMonth === "ALL" ? getCurrentMonthKey() : selectedMonth;
     const [y, m, d] = currentDateKey.split("-").map(Number);
@@ -606,6 +627,9 @@ export function useFinanceAnalyticsAndAlerts(params: UseFinanceAnalyticsAndAlert
       interiorStudio,
       failedOutboxCount,
       now: nowDate,
+      transactions,
+      settings,
+      activePerspective,
     });
   }, [
     accounts,
@@ -617,6 +641,9 @@ export function useFinanceAnalyticsAndAlerts(params: UseFinanceAnalyticsAndAlert
     interiorStudio,
     failedOutboxCount,
     currentDateKey,
+    transactions,
+    settings,
+    activePerspective,
   ]);
 
   const unifiedInbox = useMemo<UnifiedInboxSummary>(() => {
@@ -689,6 +716,8 @@ export function useFinanceAnalyticsAndAlerts(params: UseFinanceAnalyticsAndAlert
     enableBrowserNotifications,
     disableBrowserNotifications,
     unifiedNetWorth,
+    coupleActivityEvents,
+    unreadCoupleActivityEvents,
     unifiedEcosystemAlerts,
     unifiedInbox,
     navigateToEcosystemAlert,

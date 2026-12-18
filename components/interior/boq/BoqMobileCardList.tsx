@@ -2,6 +2,7 @@
 
 import React from "react";
 import { CheckSquare, History, Square } from "lucide-react";
+import { MobileBottomPicker, MobilePickerOption } from "@/components/common/MobileBottomPicker";
 import { HighlightText, TableEmptyState, createSavedFlashKey } from "@/components/common/table";
 import {
   BOQ_GROUP_META,
@@ -22,6 +23,13 @@ const PROCUREMENT_STATUS_META: Record<
   DEPOSITED: { label: "Đã đặt cọc", colorClass: "text-blue-700 dark:text-blue-300" },
   INSTALLED: { label: "Đã nghiệm thu", colorClass: "text-emerald-700 dark:text-emerald-300" },
 };
+
+const PROCUREMENT_PICKER_OPTIONS: MobilePickerOption[] = [
+  { value: "PLANNED", label: "Dự kiến" },
+  { value: "QUOTED", label: "Đã báo giá" },
+  { value: "DEPOSITED", label: "Đã đặt cọc" },
+  { value: "INSTALLED", label: "Đã nghiệm thu" },
+];
 
 interface BoqMobileCardListProps {
   isMobileSelectMode: boolean;
@@ -227,31 +235,27 @@ export function BoqMobileCardList({
                 )}
 
                 <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <select
-                      value={row.procurementStatus}
-                      disabled={row.source === "DEVELOPER_INCLUDED"}
-                      onChange={(e) =>
-                        onRowStatusChange(
-                          row,
-                          e.target.value as InteriorProcurementStatus
-                        )
-                      }
-                      aria-label={`Trạng thái mua sắm ${row.name}`}
-                      className={`min-h-[34px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-[11px] font-bold ${PROCUREMENT_STATUS_META[row.procurementStatus].colorClass}`}
-                    >
-                      <option value="PLANNED">Dự kiến</option>
-                      <option value="QUOTED">Đã báo giá</option>
-                      <option value="DEPOSITED">Đã đặt cọc</option>
-                      <option value="INSTALLED">Đã nghiệm thu</option>
-                    </select>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="min-w-[126px]">
+                      <MobileBottomPicker
+                        title={`Trạng thái · ${row.name}`}
+                        ariaLabel={`Trạng thái mua sắm ${row.name}`}
+                        value={row.procurementStatus}
+                        disabled={row.source === "DEVELOPER_INCLUDED"}
+                        options={PROCUREMENT_PICKER_OPTIONS}
+                        onChange={(val) =>
+                          onRowStatusChange(row, val as InteriorProcurementStatus)
+                        }
+                        triggerClassName="!min-h-[40px] !px-2.5 !py-1 !rounded-lg text-xs"
+                      />
+                    </div>
                     {row.payments.length > 0 && (
                       <button
                         type="button"
                         onClick={() =>
                           onToggleExpandedPayments(isPaymentsOpen ? null : rowKey)
                         }
-                        className={`min-h-[34px] inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                        className={`min-h-[40px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold tap-spring cursor-pointer shrink-0 ${
                           isPaymentsOpen
                             ? "bg-teal-600 text-white"
                             : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
@@ -267,7 +271,7 @@ export function BoqMobileCardList({
                     <button
                       type="button"
                       onClick={() => onOpenPeek(rowKey)}
-                      className="min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                      className="min-h-[40px] px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 tap-spring cursor-pointer"
                     >
                       Chi tiết
                     </button>
@@ -275,7 +279,7 @@ export function BoqMobileCardList({
                       <button
                         type="button"
                         onClick={() => onOpenPayModal(row)}
-                        className="min-h-[36px] px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold cursor-pointer"
+                        className="min-h-[40px] px-3 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold tap-spring cursor-pointer"
                       >
                         {row.payments.length > 0 ? "+ Đợt tiếp" : "Ghi chi"}
                       </button>

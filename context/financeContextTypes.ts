@@ -76,6 +76,7 @@ import type {
 } from "@/lib/supabaseService";
 import type { OutboxEntry } from "@/lib/offlineOutbox";
 import type { UnifiedEcosystemAlert, UnifiedInboxSummary } from "@/lib/unifiedAlertsEngine";
+import type { CoupleActivityEvent } from "@/lib/coupleActivityAlerts";
 import type { BrowserNotificationStatus, UnifiedDueReminder } from "@/lib/browserNotifications";
 import type { RecurringHistorySuggestion } from "@/lib/recurringAutomation";
 import type { ThemeTransitionTriggerEvent } from "@/lib/themeTransition";
@@ -614,6 +615,8 @@ export interface AnalyticsAlertsContextType {
   husbandCreditCard: CreditCardInfo | null;
   wifeCreditCard: CreditCardInfo | null;
   unifiedNetWorth: UnifiedHouseholdNetWorth;
+  coupleActivityEvents: CoupleActivityEvent[];
+  unreadCoupleActivityEvents: CoupleActivityEvent[];
   unifiedEcosystemAlerts: UnifiedEcosystemAlert[];
   unifiedInbox: UnifiedInboxSummary;
   navigateToEcosystemAlert: (alert: UnifiedEcosystemAlert) => void;

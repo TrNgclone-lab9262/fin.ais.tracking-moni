@@ -7,13 +7,20 @@
 import {
   Account,
   AppNotification,
+  AppSettings,
   BudgetProgressItem,
   GoldPortfolioState,
   InteriorStudioState,
   MortgageContract,
   RecurringRule,
   SubAppId,
+  Transaction,
 } from '@/types/finance';
+import type { PerspectiveMode } from '@/context/financeContextTypes';
+import {
+  buildCoupleActivityEvents,
+  coupleActivityToEcosystemAlerts,
+} from './coupleActivityAlerts';
 import { calculateCreditCardCycleInfo } from './financeEngine';
 import {
   computeGoldPortfolioMetrics,
@@ -95,6 +102,9 @@ export interface UnifiedAlertsInput {
   interiorStudio: InteriorStudioState;
   failedOutboxCount?: number;
   now?: Date;
+  transactions?: Transaction[];
+  settings?: AppSettings;
+  activePerspective?: PerspectiveMode;
 }
 
 const SEVERITY_RANK: Record<UnifiedAlertSeverity, number> = {
@@ -371,6 +381,20 @@ export function buildUnifiedEcosystemAlerts(
       targetTab: 'CHECKLIST',
       dedupeKey: 'interior:snags_high',
     });
+  }
+
+  // -------------------------------------------------------------------------
+  // 5. HOẠT ĐỘNG VỢ CHỒNG (Khoản chi lớn, trả nợ thẻ, trả nợ SKYONE trong 7 ngày)
+  // -------------------------------------------------------------------------
+  if (input.transactions && input.transactions.length > 0) {
+    const coupleEvents = buildCoupleActivityEvents({
+      transactions: input.transactions,
+      accounts: input.accounts,
+      settings: input.settings,
+      activePerspective: input.activePerspective ?? 'ALL',
+      now,
+    });
+    alerts.push(...coupleActivityToEcosystemAlerts(coupleEvents, 5));
   }
 
   return alerts.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);

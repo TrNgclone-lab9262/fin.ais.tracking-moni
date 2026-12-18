@@ -11,11 +11,15 @@ import {
   ArrowLeftRight,
   ChevronUp,
   Keyboard,
+  MessageSquareText,
+  ClipboardPaste,
+  CheckCircle2,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { FamilyMember, ExpenseScope, TransactionType } from "@/types/finance";
 import { ReceiptScannerModal } from "@/components/transactions/ReceiptScannerModal";
 import { ParsedReceiptResult, parseNaturalLanguageTransactions } from "@/lib/geminiReceiptService";
+import { parseBankSmsMessages, ParsedBankSmsTransaction } from "@/lib/bankSmsParser";
 import { formatVNDMasked } from "@/lib/formatters";
 import { useHaptic } from "@/src/hooks/useHaptic";
 import { MotionSheet } from "@/components/common/MotionPrimitives";
@@ -58,6 +62,8 @@ export function MobileNumpadSheet({
   const [isScannerOpen, setIsScannerOpen] = useState<boolean>(false);
   const [isParsingAi, setIsParsingAi] = useState<boolean>(false);
   const [isNoteFocused, setIsNoteFocused] = useState<boolean>(false);
+  const [isSmsOpen, setIsSmsOpen] = useState<boolean>(false);
+  const [smsText, setSmsText] = useState<string>("");
 
   const wasOpenRef = useRef(false);
   const noteInputRef = useRef<HTMLInputElement>(null);
@@ -77,6 +83,8 @@ export function MobileNumpadSheet({
     if (!isOpen) {
       wasOpenRef.current = false;
       setIsNoteFocused(false);
+      setIsSmsOpen(false);
+      setSmsText("");
       return;
     }
     if (wasOpenRef.current) return;
@@ -88,6 +96,8 @@ export function MobileNumpadSheet({
     setDate(new Date().toISOString().slice(0, 10));
     setError(null);
     setIsNoteFocused(false);
+    setIsSmsOpen(false);
+    setSmsText("");
 
     const defMember: FamilyMember = activePerspective === "WIFE" ? "WIFE" : "HUSBAND";
     setMemberId(defMember);
@@ -187,6 +197,76 @@ export function MobileNumpadSheet({
       })),
     [availableCategories]
   );
+
+  const parsedSmsList = useMemo<ParsedBankSmsTransaction[]>(() => {
+    if (!smsText.trim()) return [];
+    return parseBankSmsMessages(smsText, accounts, categories, memberId, date);
+  }, [smsText, accounts, categories, memberId, date]);
+
+  const applyParsedSmsSingle = (item: ParsedBankSmsTransaction) => {
+    setType(item.type);
+    setNumericAmount(item.amount);
+    setDate(item.date);
+    setAccountId(item.accountId);
+    if (item.toAccountId) setToAccountId(item.toAccountId);
+    setCategoryId(item.categoryId);
+    setMemberId(item.memberId);
+    setScope(item.scope);
+    setNote(item.note);
+    setIsSmsOpen(false);
+    setError(null);
+    haptic.success();
+  };
+
+  const applyParsedSmsBatch = (items: ParsedBankSmsTransaction[]) => {
+    if (items.length === 0) return;
+    addTransactionsBatch(
+      items.map((item) => ({
+        amount: item.amount,
+        date: item.date,
+        type: item.type,
+        categoryId: item.categoryId,
+        accountId: item.accountId,
+        toAccountId: item.toAccountId,
+        memberId: item.memberId,
+        scope: item.scope,
+        note: item.note,
+      }))
+    );
+    haptic.success();
+    if (onSuccess) onSuccess();
+    onClose();
+  };
+
+  const handleOpenSmsPanel = async () => {
+    const nextOpen = !isSmsOpen;
+    setIsSmsOpen(nextOpen);
+    setIsNoteFocused(false);
+    setError(null);
+    if (nextOpen && !smsText.trim() && typeof navigator !== "undefined" && navigator.clipboard?.readText) {
+      try {
+        const clip = await navigator.clipboard.readText();
+        if (clip && clip.trim()) {
+          setSmsText(clip.trim());
+        }
+      } catch {
+        // Safari/iOS có thể yêu cầu chạm nút Dán thủ công nếu chưa cấp quyền Clipboard
+      }
+    }
+  };
+
+  const handlePasteClipboard = async () => {
+    if (typeof navigator === "undefined" || !navigator.clipboard?.readText) return;
+    try {
+      const clip = await navigator.clipboard.readText();
+      if (clip && clip.trim()) {
+        setSmsText(clip.trim());
+        haptic.light();
+      }
+    } catch {
+      setError("Chạm giữ vào ô bên dưới rồi chọn Dán để nhập tin nhắn SMS.");
+    }
+  };
 
   const handleDigit = (digit: string) => {
     if (error) setError(null);
@@ -518,11 +598,28 @@ export function MobileNumpadSheet({
             ref={noteInputRef}
             type="text"
             value={note}
-            onFocus={() => setIsNoteFocused(true)}
+            onFocus={() => {
+              setIsSmsOpen(false);
+              setIsNoteFocused(true);
+            }}
             onChange={(e) => setNote(e.target.value)}
             placeholder="Ghi chú nhanh (VD: Cafe 55k bằng ACB)..."
             className="flex-1 min-w-0 min-h-[44px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-base sm:text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
           />
+          <button
+            type="button"
+            onClick={() => void handleOpenSmsPanel()}
+            data-testid="mobile-numpad-sms-toggle-btn"
+            className={`min-h-[44px] px-2.5 rounded-xl border text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0 tap-spring ${
+              isSmsOpen
+                ? "bg-emerald-600 border-emerald-600 text-white"
+                : "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30"
+            }`}
+            title="Dán tin nhắn biến động số dư ngân hàng"
+          >
+            <MessageSquareText className="w-3.5 h-3.5" />
+            <span>SMS</span>
+          </button>
           <button
             type="button"
             disabled={isParsingAi || !note.trim()}
@@ -564,8 +661,102 @@ export function MobileNumpadSheet({
           </button>
         </div>
 
-        {/* Auto-collapse Numpad while OS keyboard is active for Note */}
-        {isNoteFocused ? (
+        {/* Bank SMS Paste Drawer */}
+        {isSmsOpen ? (
+          <div
+            data-testid="mobile-numpad-sms-drawer"
+            className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-emerald-900 dark:text-emerald-200">
+                Dán SMS / Thông báo ngân hàng
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handlePasteClipboard()}
+                  className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer tap-spring"
+                >
+                  <ClipboardPaste className="w-3.5 h-3.5" />
+                  <span>Dán bộ nhớ tạm</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsSmsOpen(false)}
+                  className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold cursor-pointer"
+                >
+                  Đóng
+                </button>
+              </div>
+            </div>
+
+            <textarea
+              rows={3}
+              value={smsText}
+              onChange={(e) => setSmsText(e.target.value)}
+              placeholder="Dán 1 hoặc nhiều tin nhắn VietinBank, BIDV, VCB, Techcombank, MB, MoMo..."
+              className="w-full bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 rounded-xl p-2.5 text-base sm:text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-emerald-500"
+            />
+
+            {parsedSmsList.length > 0 ? (
+              <div className="space-y-2">
+                <div className="max-h-36 overflow-y-auto space-y-1.5">
+                  {parsedSmsList.map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-emerald-200/80 dark:border-emerald-800/60 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-800 dark:text-slate-100 truncate">
+                          {item.bankName} · {item.note}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                          {item.date} · {item.type === "INCOME" ? "Thu" : item.type === "TRANSFER" ? "Chuyển/Trả thẻ" : "Chi"}
+                        </p>
+                      </div>
+                      <span
+                        className={`font-black tabular-nums shrink-0 ${
+                          item.type === "INCOME"
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : item.type === "TRANSFER"
+                              ? "text-blue-600 dark:text-blue-400"
+                              : "text-rose-600 dark:text-rose-400"
+                        }`}
+                      >
+                        {item.type === "INCOME" ? "+" : "-"}
+                        {formatVNDMasked(item.amount, isPrivacyMode)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {parsedSmsList.length === 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => applyParsedSmsSingle(parsedSmsList[0])}
+                    className="w-full min-h-[42px] py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 tap-spring cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Điền vào giao dịch</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => applyParsedSmsBatch(parsedSmsList)}
+                    className="w-full min-h-[42px] py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 tap-spring cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Nhập nhanh {parsedSmsList.length} giao dịch</span>
+                  </button>
+                )}
+              </div>
+            ) : smsText.trim() ? (
+              <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                Chưa tìm thấy số tiền biến động số dư trong đoạn văn bản này.
+              </p>
+            ) : null}
+          </div>
+        ) : isNoteFocused ? (
           <div className="flex items-center justify-between gap-2 pt-1">
             <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
               Đang nhập ghi chú — bàn phím số tạm thu gọn

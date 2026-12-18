@@ -278,7 +278,7 @@ export function FurnitureInspectorPanel({
                 const next = Math.max(0, Number(e.target.value) || 0);
                 onUpdateItem(item.id, { unitPriceVnd: next });
               }}
-              className="w-32 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-right text-slate-800 dark:text-slate-100 tabular-nums disabled:opacity-50"
+              className="w-36 sm:w-32 min-h-[40px] sm:min-h-[30px] px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-base sm:text-xs font-bold text-right text-slate-800 dark:text-slate-100 tabular-nums disabled:opacity-50"
             />
           </div>
         )}
@@ -314,7 +314,7 @@ export function FurnitureInspectorPanel({
                           : effectiveElevationCm,
                   })
                 }
-                className={`py-1.5 px-1.5 rounded-lg border text-[11px] font-bold transition-colors disabled:opacity-40 cursor-pointer ${
+                className={`max-sm:min-h-[40px] py-1.5 px-1.5 rounded-lg border text-[11px] font-bold tap-spring transition-colors disabled:opacity-40 cursor-pointer ${
                   active
                     ? "bg-teal-600 border-teal-600 text-white"
                     : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-teal-400"
@@ -413,7 +413,7 @@ export function FurnitureInspectorPanel({
                 rotationDeg: (((item.rotationDeg - 15) % 360) + 360) % 360,
               })
             }
-            className="inline-flex items-center justify-center gap-1 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+            className="max-sm:min-h-[42px] inline-flex items-center justify-center gap-1 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 tap-spring cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" /> -15°
           </button>
@@ -425,7 +425,7 @@ export function FurnitureInspectorPanel({
                 rotationDeg: (item.rotationDeg + 15) % 360,
               })
             }
-            className="inline-flex items-center justify-center gap-1 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+            className="max-sm:min-h-[42px] inline-flex items-center justify-center gap-1 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 tap-spring cursor-pointer"
           >
             <RotateCw className="w-3.5 h-3.5" /> +15°
           </button>
@@ -437,7 +437,7 @@ export function FurnitureInspectorPanel({
                 rotationDeg: (item.rotationDeg + 90) % 360,
               })
             }
-            className="inline-flex items-center justify-center gap-1 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+            className="max-sm:min-h-[42px] inline-flex items-center justify-center gap-1 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 tap-spring cursor-pointer"
           >
             +90°
           </button>
@@ -459,7 +459,7 @@ export function FurnitureInspectorPanel({
                 type="button"
                 disabled={isScenarioLocked}
                 onClick={() => onUpdateItem(item.id, { materialFinish: fk })}
-                className={`flex items-center gap-2 px-2 py-1.5 rounded-lg border text-left text-[11px] font-bold transition-colors disabled:opacity-40 cursor-pointer ${
+                className={`max-sm:min-h-[40px] flex items-center gap-2 px-2 py-1.5 rounded-lg border text-left text-[11px] font-bold tap-spring transition-colors disabled:opacity-40 cursor-pointer ${
                   active
                     ? "border-teal-600 bg-teal-50 dark:bg-teal-950/50 text-teal-900 dark:text-teal-200"
                     : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-400"
@@ -504,7 +504,7 @@ export function FurnitureInspectorPanel({
                   onUpdateItem(item.id, { vendorName: e.target.value || undefined })
                 }
                 placeholder="Tên xưởng gỗ / NCC (VD: Xưởng An Cường Thủ Đức)"
-                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100"
+                className="w-full min-h-[42px] sm:min-h-[34px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs text-slate-800 dark:text-slate-100"
               />
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-0.5">
@@ -523,7 +523,7 @@ export function FurnitureInspectorPanel({
                       })
                     }
                     placeholder="VD: 15"
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs tabular-nums"
+                    className="w-full min-h-[42px] sm:min-h-[34px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs tabular-nums"
                   />
                 </div>
                 <div className="space-y-0.5">
@@ -542,7 +542,7 @@ export function FurnitureInspectorPanel({
                       })
                     }
                     placeholder="VD: 24"
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs tabular-nums"
+                    className="w-full min-h-[42px] sm:min-h-[34px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs tabular-nums"
                   />
                 </div>
               </div>
@@ -557,7 +557,7 @@ export function FurnitureInspectorPanel({
           type="button"
           disabled={isScenarioLocked}
           onClick={() => onUpdateItem(item.id, { isLocked: !item.isLocked })}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap cursor-pointer"
+          className="flex-1 max-sm:min-h-[44px] inline-flex items-center justify-center gap-1.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap tap-spring cursor-pointer"
         >
           {item.isLocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
           <span>{item.isLocked ? "Mở khóa" : "Khóa vị trí"}</span>
@@ -566,7 +566,7 @@ export function FurnitureInspectorPanel({
           <button
             type="button"
             onClick={() => onToggleVisibility(item.id)}
-            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            className="max-sm:min-w-[44px] max-sm:min-h-[44px] inline-flex items-center justify-center p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 tap-spring cursor-pointer"
             title={item.isHidden ? "Hiện lại món này trong 3D & 2D" : "Ẩn tạm món này khỏi 3D & 2D (giữ nguyên BOQ)"}
             aria-label={item.isHidden ? "Hiện lại món nội thất" : "Ẩn tạm món nội thất"}
           >
@@ -577,7 +577,7 @@ export function FurnitureInspectorPanel({
           type="button"
           disabled={isScenarioLocked}
           onClick={() => onDuplicate(item)}
-          className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+          className="max-sm:min-w-[44px] max-sm:min-h-[44px] inline-flex items-center justify-center p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 tap-spring cursor-pointer"
           title="Nhân bản món này"
         >
           <Copy className="w-4 h-4" />
@@ -587,7 +587,7 @@ export function FurnitureInspectorPanel({
             type="button"
             disabled={isScenarioLocked}
             onClick={() => onDelete(item.id)}
-            className="p-2 rounded-lg border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-40 cursor-pointer"
+            className="max-sm:min-w-[44px] max-sm:min-h-[44px] inline-flex items-center justify-center p-2 rounded-lg border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-40 tap-spring cursor-pointer"
             title="Xóa món này (Phím Delete)"
           >
             <Trash2 className="w-4 h-4" />

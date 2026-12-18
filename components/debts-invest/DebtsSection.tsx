@@ -287,29 +287,29 @@ export function DebtsSection({
 
   return (
     <section className="space-y-4">
-      <div className="bg-white dark:bg-slate-900 rounded-xl p-6 border border-[#DCE4EE] dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-6 sm:gap-10">
+      <div className="bg-white dark:bg-slate-900 rounded-xl p-4 sm:p-6 border border-[#DCE4EE] dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-3.5 sm:gap-10">
           <div>
-            <span className="text-xs font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider block">
+            <span className="text-[11px] sm:text-xs font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider block">
               Đi vay còn phải trả
             </span>
-            <span className="text-xl sm:text-2xl font-black text-rose-600 dark:text-rose-400 mt-0.5 block tabular-nums">
+            <span className="text-lg sm:text-2xl font-black text-rose-600 dark:text-rose-400 mt-0.5 block tabular-nums">
               {formatVNDMasked(debtTotals.borrowRemaining, isPrivacyMode)}
             </span>
           </div>
           <div>
-            <span className="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider block">
+            <span className="text-[11px] sm:text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider block">
               Cho vay chờ thu hồi
             </span>
-            <span className="text-xl sm:text-2xl font-black text-blue-600 dark:text-blue-400 mt-0.5 block tabular-nums">
+            <span className="text-lg sm:text-2xl font-black text-blue-600 dark:text-blue-400 mt-0.5 block tabular-nums">
               {formatVNDMasked(debtTotals.lendRemaining, isPrivacyMode)}
             </span>
           </div>
-          <div>
-            <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">
+          <div className="col-span-2 sm:col-span-1 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800">
+            <span className="text-[11px] sm:text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">
               Đã thanh toán / thu hồi
             </span>
-            <span className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5 block tabular-nums">
+            <span className="text-lg sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5 block tabular-nums">
               {formatVNDMasked(debtTotals.totalPaid, isPrivacyMode)}
             </span>
           </div>
@@ -318,7 +318,7 @@ export function DebtsSection({
         <button
           type="button"
           onClick={onOpenAddDebt}
-          className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs sm:text-sm font-bold shadow-xs active:scale-95 transition-all self-start sm:self-auto cursor-pointer"
+          className="w-full sm:w-auto min-h-[44px] sm:min-h-0 flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl sm:rounded-md text-xs sm:text-sm font-bold shadow-xs tap-spring transition-all cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Thêm khoản nợ</span>
@@ -356,7 +356,7 @@ export function DebtsSection({
                   }}
                   placeholder="Tìm tên khoản nợ... (/)"
                   aria-label="Tìm tên khoản nợ"
-                  className="w-full h-9 sm:h-8 pl-8 pr-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-blue-500"
+                  className="w-full min-h-[44px] sm:min-h-0 sm:h-8 pl-8 pr-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-base sm:text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-blue-500"
                 />
                 {debtSearch && (
                   <button

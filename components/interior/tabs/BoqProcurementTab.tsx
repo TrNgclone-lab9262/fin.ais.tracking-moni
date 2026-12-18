@@ -931,7 +931,7 @@ export function BoqProcurementTab({
                 setPhaseFilter(pf.id);
                 setBoqPage(1);
               }}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap transition-colors cursor-pointer ${
+              className={`min-h-[40px] sm:min-h-[32px] px-2.5 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap tap-spring transition-colors cursor-pointer ${
                 phaseFilter === pf.id
                   ? "bg-teal-600 border-teal-600 text-white"
                   : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
@@ -974,7 +974,7 @@ export function BoqProcurementTab({
                   setBoqGroupFilter(grp);
                   setBoqPage(1);
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                className={`min-h-[40px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-bold tap-spring transition-colors cursor-pointer ${
                   boqGroupFilter === grp
                     ? "bg-slate-900 dark:bg-teal-500 text-white dark:text-slate-950"
                     : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
@@ -990,7 +990,7 @@ export function BoqProcurementTab({
               <button
                 type="button"
                 onClick={() => setIsCompareModalOpen(true)}
-                className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-teal-300 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-900/50 cursor-pointer"
+                className="min-h-[44px] sm:min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-teal-300 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-900/50 tap-spring cursor-pointer"
               >
                 <GitCompareArrows className="w-3.5 h-3.5" />
                 <span>So sánh PA</span>
@@ -1003,7 +1003,7 @@ export function BoqProcurementTab({
                 setExtraError(null);
                 setIsAddExtraModalOpen(true);
               }}
-              className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-700 disabled:opacity-45 text-white cursor-pointer"
+              className="min-h-[44px] sm:min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-700 disabled:opacity-45 text-white tap-spring cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Thêm hạng mục BOQ</span>
@@ -1025,7 +1025,7 @@ export function BoqProcurementTab({
                   setBoqPage(1);
                 }}
                 placeholder="Tìm hạng mục, NCC, quy cách... (/)"
-                className="w-full h-9 sm:h-8 pl-8 pr-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-teal-600"
+                className="w-full h-11 sm:h-8 pl-8 pr-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-teal-600"
               />
               {boqSearch && (
                 <button
@@ -1035,7 +1035,7 @@ export function BoqProcurementTab({
                     setBoqPage(1);
                   }}
                   aria-label="Xóa tìm kiếm BOQ"
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1054,7 +1054,7 @@ export function BoqProcurementTab({
                 });
               }}
               aria-pressed={isMobileSelectMode}
-              className={`md:hidden ml-auto min-h-[36px] px-2.5 py-1 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer transition-colors ${
+              className={`md:hidden ml-auto min-h-[40px] px-2.5 py-1 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap tap-spring cursor-pointer transition-colors ${
                 isMobileSelectMode
                   ? "bg-teal-600 border-teal-600 text-white"
                   : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"

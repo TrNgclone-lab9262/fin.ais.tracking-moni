@@ -689,7 +689,7 @@ export function StudioWorkspaceTab({
                 value={glbName}
                 onChange={(e) => setGlbName(e.target.value)}
                 placeholder="VD: Ghế thư giãn Lounge nhập khẩu"
-                className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+                className="w-full min-h-[44px] sm:min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-base sm:text-xs font-bold"
               />
             </div>
           </div>
@@ -706,7 +706,7 @@ export function StudioWorkspaceTab({
                   const v = Number(e.target.value);
                   setGlbW(Number.isFinite(v) ? v : 100);
                 }}
-                className="w-full min-h-[38px] px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums"
+                className="w-full min-h-[44px] sm:min-h-[38px] px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-base sm:text-xs font-bold tabular-nums"
               />
             </label>
             <label className="space-y-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
@@ -720,7 +720,7 @@ export function StudioWorkspaceTab({
                   const v = Number(e.target.value);
                   setGlbD(Number.isFinite(v) ? v : 60);
                 }}
-                className="w-full min-h-[38px] px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums"
+                className="w-full min-h-[44px] sm:min-h-[38px] px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-base sm:text-xs font-bold tabular-nums"
               />
             </label>
             <label className="space-y-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
@@ -734,7 +734,7 @@ export function StudioWorkspaceTab({
                   const v = Number(e.target.value);
                   setGlbH(Number.isFinite(v) ? v : 80);
                 }}
-                className="w-full min-h-[38px] px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums"
+                className="w-full min-h-[44px] sm:min-h-[38px] px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-base sm:text-xs font-bold tabular-nums"
               />
             </label>
             <label className="space-y-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
@@ -742,7 +742,7 @@ export function StudioWorkspaceTab({
               <select
                 value={glbMount}
                 onChange={(e) => setGlbMount(e.target.value as InteriorMountType)}
-                className="w-full min-h-[38px] px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+                className="w-full min-h-[44px] sm:min-h-[38px] px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-base sm:text-xs font-bold"
               >
                 <option value="FLOOR">Đặt sàn</option>
                 <option value="WALL">Gắn tường</option>
@@ -760,7 +760,7 @@ export function StudioWorkspaceTab({
                   const v = Number(e.target.value);
                   setGlbPrice(Number.isFinite(v) ? Math.max(0, v) : 0);
                 }}
-                className="w-full min-h-[38px] px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums"
+                className="w-full min-h-[44px] sm:min-h-[38px] px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-base sm:text-xs font-bold tabular-nums"
               />
             </label>
           </div>
@@ -796,7 +796,7 @@ export function StudioWorkspaceTab({
                   key={cat}
                   type="button"
                   onClick={() => setCatalogCategoryFilter(cat)}
-                  className={`min-h-[34px] px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[40px] sm:min-h-[34px] px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap tap-spring cursor-pointer ${
                     catalogCategoryFilter === cat
                       ? "bg-teal-600 text-white"
                       : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
@@ -813,7 +813,7 @@ export function StudioWorkspaceTab({
                 value={catalogSearch}
                 onChange={(e) => setCatalogSearch(e.target.value)}
                 placeholder="Tìm bàn nâng hạ, tủ kính, đèn..."
-                className="w-full min-h-[36px] pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100"
+                className="w-full min-h-[44px] sm:min-h-[36px] pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs text-slate-800 dark:text-slate-100"
               />
             </div>
           </div>
@@ -963,7 +963,7 @@ export function StudioWorkspaceTab({
                     setActiveInteriorScenario(sc.id);
                     onSelectItem(null);
                   }}
-                  className={`px-3 py-2 rounded-lg text-left border transition-colors cursor-pointer ${
+                  className={`max-sm:min-h-[44px] px-3 py-2 rounded-lg text-left border tap-spring transition-colors cursor-pointer ${
                     active
                       ? "bg-teal-600 border-teal-600 text-white"
                       : "bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-teal-400"
@@ -990,7 +990,7 @@ export function StudioWorkspaceTab({
                 onClick={handleOpenRenameModal}
                 title="Đổi tên & mô tả phương án đang chọn"
                 aria-label="Đổi tên phương án"
-                className="inline-flex items-center gap-1 px-2 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-teal-500 hover:text-teal-600 whitespace-nowrap cursor-pointer"
+                className="max-sm:min-w-[40px] max-sm:min-h-[40px] inline-flex items-center justify-center gap-1 px-2 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-teal-500 hover:text-teal-600 whitespace-nowrap tap-spring cursor-pointer"
               >
                 <Pencil className="w-3.5 h-3.5" />
                 <span className="hidden lg:inline">Đổi tên</span>
@@ -1004,7 +1004,7 @@ export function StudioWorkspaceTab({
                     ? "Mở khóa phương án để tiếp tục chỉnh sửa"
                     : "Chốt làm Phương án Thi công chuẩn (khóa chống kéo nhầm)"
                 }
-                className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-bold border whitespace-nowrap transition-colors cursor-pointer ${
+                className={`max-sm:min-h-[40px] inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-bold border whitespace-nowrap tap-spring transition-colors cursor-pointer ${
                   isScenarioLocked
                     ? "bg-amber-500 border-amber-500 text-stone-950 hover:bg-amber-400"
                     : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-amber-500 hover:text-amber-700 dark:hover:text-amber-300"
@@ -1018,7 +1018,7 @@ export function StudioWorkspaceTab({
                 type="button"
                 onClick={() => duplicateInteriorScenario(activeScenario.id)}
                 title="Nhân bản phương án hiện tại để thử nghiệm"
-                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-bold border border-dashed border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-teal-500 hover:text-teal-600 whitespace-nowrap cursor-pointer"
+                className="max-sm:min-w-[40px] max-sm:min-h-[40px] inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg text-xs font-bold border border-dashed border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-teal-500 hover:text-teal-600 whitespace-nowrap tap-spring cursor-pointer"
               >
                 <Copy className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Nhân bản</span>
@@ -1035,7 +1035,7 @@ export function StudioWorkspaceTab({
                       : "Xóa phương án đang chọn"
                   }
                   aria-label="Xóa phương án đang chọn"
-                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600 hover:border-rose-300 disabled:opacity-35 cursor-pointer"
+                  className="max-sm:min-w-[40px] max-sm:min-h-[40px] inline-flex items-center justify-center p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600 hover:border-rose-300 disabled:opacity-35 tap-spring cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -1065,7 +1065,7 @@ export function StudioWorkspaceTab({
                     key={m.id}
                     type="button"
                     onClick={() => onChangeViewportMode(m.id)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                    className={`max-sm:min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-bold whitespace-nowrap tap-spring transition-colors cursor-pointer ${
                       active
                         ? "bg-white dark:bg-slate-700 text-teal-700 dark:text-teal-300 shadow-xs"
                         : "text-slate-600 dark:text-slate-400"
@@ -1087,7 +1087,7 @@ export function StudioWorkspaceTab({
                 )
               }
               title="Tùy biến vách kính, mở thông, lam gỗ, Accent Wall & cửa lùa"
-              className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-bold border whitespace-nowrap transition-colors cursor-pointer ${
+              className={`max-sm:min-h-[40px] inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-bold border whitespace-nowrap tap-spring transition-colors cursor-pointer ${
                 interactionMode === "ARCHITECTURE"
                   ? "bg-amber-500 border-amber-500 text-stone-950"
                   : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -1101,7 +1101,7 @@ export function StudioWorkspaceTab({
               type="button"
               onClick={onToggleMepLayer}
               title="Bật/tắt lớp kỹ thuật MEP (Ổ cắm PC, LAN, ống đồng AC, cấp thoát nước)"
-              className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-bold border whitespace-nowrap transition-colors cursor-pointer ${
+              className={`max-sm:min-h-[40px] inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-bold border whitespace-nowrap tap-spring transition-colors cursor-pointer ${
                 showMepLayer
                   ? "bg-orange-500 border-orange-500 text-white"
                   : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -1116,7 +1116,7 @@ export function StudioWorkspaceTab({
               disabled={!canUndoInterior}
               onClick={undoInteriorChange}
               title="Hoàn tác (Ctrl+Z)"
-              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="max-sm:min-w-[40px] max-sm:min-h-[40px] inline-flex items-center justify-center p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 tap-spring cursor-pointer"
             >
               <Undo2 className="w-4 h-4" />
             </button>
@@ -1125,7 +1125,7 @@ export function StudioWorkspaceTab({
               disabled={!canRedoInterior}
               onClick={redoInteriorChange}
               title="Làm lại (Ctrl+Shift+Z)"
-              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="max-sm:min-w-[40px] max-sm:min-h-[40px] inline-flex items-center justify-center p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 tap-spring cursor-pointer"
             >
               <Redo2 className="w-4 h-4" />
             </button>
@@ -1134,7 +1134,7 @@ export function StudioWorkspaceTab({
               type="button"
               onClick={onRequestPrintSpecSheet}
               title="Xuất Hồ sơ Kỹ thuật PDF (Mặt bằng 2D + 3D + BOQ + MEP)"
-              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap cursor-pointer"
+              className="max-sm:min-w-[40px] max-sm:min-h-[40px] inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap tap-spring cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
               <span className="hidden md:inline">Xuất PDF</span>
@@ -1145,7 +1145,7 @@ export function StudioWorkspaceTab({
               disabled={isScenarioLocked}
               onClick={handleToggleMobileCatalogOrDesktop}
               title={isScenarioLocked ? "Mở khóa hoặc Nhân bản PA để thêm đồ mới" : "Mở thư viện nội thất & nạp file .GLB"}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold bg-teal-600 hover:bg-teal-700 disabled:opacity-45 text-white whitespace-nowrap transition-colors cursor-pointer"
+              className="max-sm:min-h-[40px] inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold bg-teal-600 hover:bg-teal-700 disabled:opacity-45 text-white whitespace-nowrap tap-spring transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Thêm nội thất</span>
@@ -1189,7 +1189,7 @@ export function StudioWorkspaceTab({
                   onClick={() =>
                     updateInteriorScenarioMeta(activeScenario.id, { stylePreset: presetKey })
                   }
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold border whitespace-nowrap transition-colors disabled:opacity-45 cursor-pointer ${
+                  className={`max-sm:min-h-[38px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold border whitespace-nowrap tap-spring transition-colors disabled:opacity-45 cursor-pointer ${
                     active
                       ? "bg-slate-900 dark:bg-teal-500 text-white dark:text-slate-950 border-slate-900 dark:border-teal-500"
                       : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400"
@@ -1209,7 +1209,7 @@ export function StudioWorkspaceTab({
               disabled={isScenarioLocked}
               onClick={handleApplyStyleToAllFurniture}
               title="Đồng bộ trọn bộ vật liệu đồ nội thất + kiểu lát sàn phòng ngủ theo Style Kit đang chọn (Ctrl+Z để hoàn tác)"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold border border-teal-300 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-900/60 disabled:opacity-45 whitespace-nowrap transition-colors cursor-pointer"
+              className="max-sm:min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold border border-teal-300 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-900/60 disabled:opacity-45 whitespace-nowrap tap-spring transition-colors cursor-pointer"
             >
               <Paintbrush className="w-3 h-3" />
               <span>Đồng bộ Style Kit 1 chạm</span>
@@ -1749,11 +1749,15 @@ export function StudioWorkspaceTab({
       <MotionDialog
         isOpen={isRenameModalOpen}
         onClose={() => setIsRenameModalOpen(false)}
+        mobileVariant="sheet"
         zIndexClass="z-[55]"
         ariaLabelledBy="studio-rename-scenario-title"
-        panelClassName="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl"
+        panelClassName="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-2xl"
       >
         <form onSubmit={handleSaveRenameScenario} className="space-y-3.5">
+          <div className="sm:hidden flex justify-center -mt-1 pb-1">
+            <span aria-hidden="true" className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />
+          </div>
           <div className="flex items-center justify-between">
             <h3 id="studio-rename-scenario-title" className="text-sm font-black text-slate-900 dark:text-white">
               Đổi tên &amp; mô tả Phương án thiết kế
@@ -1761,7 +1765,7 @@ export function StudioWorkspaceTab({
             <button
               type="button"
               onClick={() => setIsRenameModalOpen(false)}
-              className="min-w-[36px] min-h-[36px] p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+              className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
               aria-label="Đóng hộp thoại đổi tên"
             >
               <X className="w-4 h-4" />

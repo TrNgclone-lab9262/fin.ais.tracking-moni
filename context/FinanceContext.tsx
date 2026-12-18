@@ -739,6 +739,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       husbandCreditCard: analyticsAndAlerts.husbandCreditCard,
       wifeCreditCard: analyticsAndAlerts.wifeCreditCard,
       unifiedNetWorth: analyticsAndAlerts.unifiedNetWorth,
+      coupleActivityEvents: analyticsAndAlerts.coupleActivityEvents,
+      unreadCoupleActivityEvents: analyticsAndAlerts.unreadCoupleActivityEvents,
       unifiedEcosystemAlerts: analyticsAndAlerts.unifiedEcosystemAlerts,
       unifiedInbox: analyticsAndAlerts.unifiedInbox,
       navigateToEcosystemAlert: analyticsAndAlerts.navigateToEcosystemAlert,

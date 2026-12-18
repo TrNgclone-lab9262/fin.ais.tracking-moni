@@ -1,13 +1,15 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { CheckCircle2, X } from "lucide-react";
+import { CheckCircle2, X, Landmark, TrendingUp } from "lucide-react";
 import { useFinanceLedger, useFinanceShell } from "@/context/FinanceContext";
 import { DebtItem, DebtType, FamilyMember, InvestmentItem, InvestmentType } from "@/types/finance";
 import { formatDateVN, formatVNDMasked } from "@/lib/formatters";
 import { copyTextToClipboard } from "@/lib/rowClipboard";
 import { getScopedStorageKey } from "@/lib/storage";
 import { useTableDensity } from "@/components/common/table";
+import { useHaptic } from "@/src/hooks/useHaptic";
+import { MotionDirectionalTabPanel, useTabDirection } from "@/components/common/MotionPrimitives";
 import {
   DEBTS_COLS_STORAGE_KEY,
   DebtColumnId,
@@ -39,6 +41,9 @@ export function DebtsInvestView() {
   } = useFinanceLedger();
 
   const { density, setDensity, config: densityConfig } = useTableDensity("debts_invest");
+  const haptic = useHaptic();
+  const [mobileSectionTab, setMobileSectionTab] = useState<"DEBTS" | "INVESTMENTS">("DEBTS");
+  const mobileTabDirection = useTabDirection(["DEBTS", "INVESTMENTS"] as const, mobileSectionTab);
 
   const [isDebtModalOpen, setIsDebtModalOpen] = useState(false);
   const [editingDebt, setEditingDebt] = useState<DebtItem | null>(null);
@@ -179,12 +184,14 @@ export function DebtsInvestView() {
   const handleSaveDebt = (e: React.FormEvent) => {
     e.preventDefault();
     if (!debtName.trim()) {
+      haptic.error();
       setDebtFormError("Vui lòng nhập tên khoản nợ.");
       return;
     }
 
     const total = parseFloat(debtTotal.replace(/[^0-9]/g, "")) || 0;
     if (total <= 0) {
+      haptic.error();
       setDebtFormError("Số tiền gốc phải lớn hơn 0.");
       return;
     }
@@ -215,6 +222,7 @@ export function DebtsInvestView() {
       });
     }
 
+    haptic.success();
     setIsDebtModalOpen(false);
     setEditingDebt(null);
   };
@@ -225,11 +233,13 @@ export function DebtsInvestView() {
 
     const amt = parseFloat(payAmount.replace(/[^0-9]/g, "")) || 0;
     if (amt <= 0) {
+      haptic.error();
       setPayFormError("Số tiền thanh toán phải lớn hơn 0.");
       return;
     }
     setPayFormError(null);
     payDebt(payTargetDebt.id, amt, paySourceAccountId || undefined);
+    haptic.success();
     setPayTargetDebt(null);
     setPayAmount("");
     setPaySourceAccountId("");
@@ -294,12 +304,14 @@ export function DebtsInvestView() {
   const handleSaveInvest = (e: React.FormEvent) => {
     e.preventDefault();
     if (!invName.trim()) {
+      haptic.error();
       setInvestFormError("Vui lòng nhập tên khoản đầu tư.");
       return;
     }
 
     const amt = parseFloat(invAmount.replace(/[^0-9]/g, "")) || 0;
     if (amt <= 0) {
+      haptic.error();
       setInvestFormError("Số tiền vốn gốc phải lớn hơn 0.");
       return;
     }
@@ -333,6 +345,7 @@ export function DebtsInvestView() {
       });
     }
 
+    haptic.success();
     setIsInvestModalOpen(false);
     setEditingInvest(null);
   };
@@ -359,54 +372,153 @@ export function DebtsInvestView() {
         </div>
       )}
 
-      <DebtsSection
-        debts={debts}
-        isPrivacyMode={isPrivacyMode}
-        density={density}
-        onDensityChange={setDensity}
-        densityConfig={densityConfig}
-        debtColVisibility={debtColVisibility}
-        onToggleDebtCol={(colId) => {
-          const id = colId as DebtColumnId;
-          if (id === "name") return;
-          setDebtColVisibility((prev) => ({ ...prev, [id]: !prev[id] }));
-        }}
-        onResetDebtCols={() => setDebtColVisibility(DEFAULT_DEBT_COL_VISIBILITY)}
-        onOpenAddDebt={handleOpenAddDebt}
-        onOpenEditDebt={handleOpenEditDebt}
-        onDuplicateDebt={handleDuplicateDebt}
-        onCopyDebtSummary={handleCopyDebtSummary}
-        onOpenPayDebt={(d) => {
-          setPayTargetDebt(d);
-          setPayAmount("");
-          setPayFormError(null);
-          setPaySourceAccountId(accounts[0]?.id || "");
-        }}
-        onRequestDeleteDebt={setDeleteDebtId}
-        onFlashNotice={flashNotice}
-      />
+      {/* Mobile Segmented Switcher (< md) with ~150ms directional slide */}
+      <div className="md:hidden space-y-4">
+        <div
+          role="tablist"
+          aria-label="Phân khu Công nợ và Đầu tư"
+          className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 shadow-xs"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileSectionTab === "DEBTS"}
+            onClick={() => setMobileSectionTab("DEBTS")}
+            className={`min-h-[42px] px-3 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center justify-center gap-1.5 tap-spring cursor-pointer tabular-nums ${
+              mobileSectionTab === "DEBTS"
+                ? "bg-[#1E3A8A] dark:bg-blue-600 text-white shadow-xs"
+                : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            }`}
+          >
+            <Landmark className="w-3.5 h-3.5 shrink-0" />
+            <span>Công nợ ({debts.length})</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileSectionTab === "INVESTMENTS"}
+            onClick={() => setMobileSectionTab("INVESTMENTS")}
+            className={`min-h-[42px] px-3 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center justify-center gap-1.5 tap-spring cursor-pointer tabular-nums ${
+              mobileSectionTab === "INVESTMENTS"
+                ? "bg-[#1E3A8A] dark:bg-blue-600 text-white shadow-xs"
+                : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            }`}
+          >
+            <TrendingUp className="w-3.5 h-3.5 shrink-0" />
+            <span>Đầu tư ({investments.length})</span>
+          </button>
+        </div>
 
-      <InvestmentsSection
-        investments={investments}
-        isPrivacyMode={isPrivacyMode}
-        density={density}
-        onDensityChange={setDensity}
-        densityConfig={densityConfig}
-        investColVisibility={investColVisibility}
-        onToggleInvestCol={(colId) => {
-          const id = colId as InvestColumnId;
-          if (id === "name") return;
-          setInvestColVisibility((prev) => ({ ...prev, [id]: !prev[id] }));
-        }}
-        onResetInvestCols={() => setInvestColVisibility(DEFAULT_INVEST_COL_VISIBILITY)}
-        onOpenAddInvest={handleOpenAddInvest}
-        onOpenEditInvest={handleOpenEditInvest}
-        onDuplicateInvest={handleDuplicateInvest}
-        onCopyInvestSummary={handleCopyInvestSummary}
-        onUpdateInvestment={updateInvestment}
-        onRequestDeleteInvest={setDeleteInvestId}
-        onFlashNotice={flashNotice}
-      />
+        <MotionDirectionalTabPanel
+          tabKey={mobileSectionTab}
+          direction={mobileTabDirection}
+          role="tabpanel"
+          ariaLabel={mobileSectionTab === "DEBTS" ? "Công nợ" : "Đầu tư"}
+        >
+          {mobileSectionTab === "DEBTS" ? (
+            <DebtsSection
+              debts={debts}
+              isPrivacyMode={isPrivacyMode}
+              density={density}
+              onDensityChange={setDensity}
+              densityConfig={densityConfig}
+              debtColVisibility={debtColVisibility}
+              onToggleDebtCol={(colId) => {
+                const id = colId as DebtColumnId;
+                if (id === "name") return;
+                setDebtColVisibility((prev) => ({ ...prev, [id]: !prev[id] }));
+              }}
+              onResetDebtCols={() => setDebtColVisibility(DEFAULT_DEBT_COL_VISIBILITY)}
+              onOpenAddDebt={handleOpenAddDebt}
+              onOpenEditDebt={handleOpenEditDebt}
+              onDuplicateDebt={handleDuplicateDebt}
+              onCopyDebtSummary={handleCopyDebtSummary}
+              onOpenPayDebt={(d) => {
+                setPayTargetDebt(d);
+                setPayAmount("");
+                setPayFormError(null);
+                setPaySourceAccountId(accounts[0]?.id || "");
+              }}
+              onRequestDeleteDebt={setDeleteDebtId}
+              onFlashNotice={flashNotice}
+            />
+          ) : (
+            <InvestmentsSection
+              investments={investments}
+              isPrivacyMode={isPrivacyMode}
+              density={density}
+              onDensityChange={setDensity}
+              densityConfig={densityConfig}
+              investColVisibility={investColVisibility}
+              onToggleInvestCol={(colId) => {
+                const id = colId as InvestColumnId;
+                if (id === "name") return;
+                setInvestColVisibility((prev) => ({ ...prev, [id]: !prev[id] }));
+              }}
+              onResetInvestCols={() => setInvestColVisibility(DEFAULT_INVEST_COL_VISIBILITY)}
+              onOpenAddInvest={handleOpenAddInvest}
+              onOpenEditInvest={handleOpenEditInvest}
+              onDuplicateInvest={handleDuplicateInvest}
+              onCopyInvestSummary={handleCopyInvestSummary}
+              onUpdateInvestment={updateInvestment}
+              onRequestDeleteInvest={setDeleteInvestId}
+              onFlashNotice={flashNotice}
+            />
+          )}
+        </MotionDirectionalTabPanel>
+      </div>
+
+      {/* Desktop Stacked View (md+) */}
+      <div className="hidden md:block space-y-8">
+        <DebtsSection
+          debts={debts}
+          isPrivacyMode={isPrivacyMode}
+          density={density}
+          onDensityChange={setDensity}
+          densityConfig={densityConfig}
+          debtColVisibility={debtColVisibility}
+          onToggleDebtCol={(colId) => {
+            const id = colId as DebtColumnId;
+            if (id === "name") return;
+            setDebtColVisibility((prev) => ({ ...prev, [id]: !prev[id] }));
+          }}
+          onResetDebtCols={() => setDebtColVisibility(DEFAULT_DEBT_COL_VISIBILITY)}
+          onOpenAddDebt={handleOpenAddDebt}
+          onOpenEditDebt={handleOpenEditDebt}
+          onDuplicateDebt={handleDuplicateDebt}
+          onCopyDebtSummary={handleCopyDebtSummary}
+          onOpenPayDebt={(d) => {
+            setPayTargetDebt(d);
+            setPayAmount("");
+            setPayFormError(null);
+            setPaySourceAccountId(accounts[0]?.id || "");
+          }}
+          onRequestDeleteDebt={setDeleteDebtId}
+          onFlashNotice={flashNotice}
+        />
+
+        <InvestmentsSection
+          investments={investments}
+          isPrivacyMode={isPrivacyMode}
+          density={density}
+          onDensityChange={setDensity}
+          densityConfig={densityConfig}
+          investColVisibility={investColVisibility}
+          onToggleInvestCol={(colId) => {
+            const id = colId as InvestColumnId;
+            if (id === "name") return;
+            setInvestColVisibility((prev) => ({ ...prev, [id]: !prev[id] }));
+          }}
+          onResetInvestCols={() => setInvestColVisibility(DEFAULT_INVEST_COL_VISIBILITY)}
+          onOpenAddInvest={handleOpenAddInvest}
+          onOpenEditInvest={handleOpenEditInvest}
+          onDuplicateInvest={handleDuplicateInvest}
+          onCopyInvestSummary={handleCopyInvestSummary}
+          onUpdateInvestment={updateInvestment}
+          onRequestDeleteInvest={setDeleteInvestId}
+          onFlashNotice={flashNotice}
+        />
+      </div>
 
       <DebtAndInvestModals
         accounts={accounts}

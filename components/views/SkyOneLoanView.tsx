@@ -12,9 +12,15 @@ import { SkyOneScheduleTab } from "@/components/skyone/tabs/SkyOneScheduleTab";
 import { SkyOnePrepaymentTab } from "@/components/skyone/tabs/SkyOnePrepaymentTab";
 import { SkyOneContractTab } from "@/components/skyone/tabs/SkyOneContractTab";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { MotionDialog } from "@/components/common/MotionPrimitives";
+import { MobileBottomPicker, MobilePickerOption } from "@/components/common/MobileBottomPicker";
+import {
+  MotionDialog,
+  MotionDirectionalTabPanel,
+  useTabDirection,
+} from "@/components/common/MotionPrimitives";
 import { useFinance } from "@/context/FinanceContext";
 import { useActiveTasks } from "@/context/ActiveTaskContext";
+import { useHaptic } from "@/src/hooks/useHaptic";
 import { useResponsive } from "@/src/hooks/useResponsive";
 import { formatDateVN, formatVNDMasked } from "@/lib/formatters";
 import {
@@ -39,6 +45,14 @@ interface PendingConfirmState {
   description: string;
   totalCashOutflow: number;
 }
+
+const SKYONE_TAB_ORDER: readonly SkyOneSubTab[] = [
+  "OVERVIEW",
+  "ADVISOR",
+  "SCHEDULE",
+  "PREPAYMENT",
+  "CONTRACT",
+];
 
 export function SkyOneLoanView() {
   const {
@@ -67,6 +81,7 @@ export function SkyOneLoanView() {
 
   const isDark = themeMode === "dark";
   const { isMobile } = useResponsive();
+  const haptic = useHaptic();
 
   const subTab: SkyOneSubTab =
     skyoneTab === "ADVISOR" ||
@@ -75,6 +90,7 @@ export function SkyOneLoanView() {
     skyoneTab === "CONTRACT"
       ? skyoneTab
       : "OVERVIEW";
+  const tabDir = useTabDirection(SKYONE_TAB_ORDER, subTab);
 
   const [statusFeedback, setStatusFeedback] = useState<{
     type: "success" | "error";
@@ -103,6 +119,17 @@ export function SkyOneLoanView() {
   const nonCreditAccounts = useMemo(
     () => accounts.filter((a) => a.type !== "CREDIT_CARD"),
     [accounts]
+  );
+
+  const accountPickerOptions = useMemo<MobilePickerOption[]>(
+    () =>
+      nonCreditAccounts.map((acc) => ({
+        value: acc.id,
+        label: acc.name,
+        rightText: formatVNDMasked(acc.currentBalance, isPrivacyMode),
+        icon: <Wallet className="w-4 h-4 text-blue-600 dark:text-blue-400" />,
+      })),
+    [nonCreditAccounts, isPrivacyMode]
   );
 
   // Core Shared Calculations (Single Source of Truth across all 5 tabs)
@@ -282,6 +309,7 @@ export function SkyOneLoanView() {
   const executePendingConfirm = () => {
     if (!pendingConfirm) return;
     if (pendingConfirm.kind === "PERIODS" && confirmPeriodsPreview?.isDateInvalid) {
+      haptic.error();
       return;
     }
     const accountToLink = linkToWallet && linkAccountId ? linkAccountId : undefined;
@@ -292,6 +320,7 @@ export function SkyOneLoanView() {
         note: confirmNote.trim() || undefined,
         linkAccountId: accountToLink,
       });
+      haptic.success();
       showToast(
         accountToLink
           ? `Đã xác nhận ${count} kỳ và ghi khoản chi vào Sổ giao dịch.`
@@ -306,6 +335,7 @@ export function SkyOneLoanView() {
         note: confirmNote.trim() || undefined,
         linkAccountId: accountToLink,
       });
+      haptic.success();
       showToast(
         accountToLink
           ? "Đã ghi nhận đợt trả gốc trước hạn và trừ ví trong Sổ giao dịch."
@@ -337,76 +367,83 @@ export function SkyOneLoanView() {
         </div>
       )}
 
-      {/* 5 UNIFIED MODULAR SUB-TABS */}
-      {subTab === "OVERVIEW" && (
-        <SkyOneOverviewTab
-          contract={skyoneLoan}
-          schedule={schedule}
-          realEstateMetrics={realEstateMetrics}
-          stressScenarios={stressScenarios}
-          isPrivacyMode={isPrivacyMode}
-          isDark={isDark}
-          isMobile={isMobile}
-          onConfirmNextPeriod={(period) => openConfirmPeriodsModal([period])}
-          onOpenAdvisor={() => setSkyoneTab("ADVISOR")}
-          onOpenContract={() => setSkyoneTab("CONTRACT")}
-        />
-      )}
+      {/* 5 UNIFIED MODULAR SUB-TABS WITH DIRECTIONAL TRANSITION */}
+      <MotionDirectionalTabPanel tabKey={subTab} direction={tabDir} className="w-full">
+        {subTab === "OVERVIEW" && (
+          <SkyOneOverviewTab
+            contract={skyoneLoan}
+            schedule={schedule}
+            realEstateMetrics={realEstateMetrics}
+            stressScenarios={stressScenarios}
+            isPrivacyMode={isPrivacyMode}
+            isDark={isDark}
+            isMobile={isMobile}
+            onConfirmNextPeriod={(period) => openConfirmPeriodsModal([period])}
+            onOpenAdvisor={() => setSkyoneTab("ADVISOR")}
+            onOpenContract={() => setSkyoneTab("CONTRACT")}
+          />
+        )}
 
-      {subTab === "ADVISOR" && <SkyOneAdvisorView hideAutoSyncNotice />}
+        {subTab === "ADVISOR" && <SkyOneAdvisorView hideAutoSyncNotice />}
 
-      {subTab === "SCHEDULE" && (
-        <SkyOneScheduleTab
-          contract={skyoneLoan}
-          schedule={schedule}
-          tabMetrics={tabMetrics}
-          isPrivacyMode={isPrivacyMode}
-          peekMode={settings.detailPeekMode ?? "CENTER"}
-          highlightPeriod={skyoneHighlightPeriod}
-          onClearHighlightPeriod={clearSkyoneHighlightPeriod}
-          onOpenConfirmPeriods={openConfirmPeriodsModal}
-          onUndoPeriod={undoSkyOnePeriod}
-          onOpenContractTab={() => setSkyoneTab("CONTRACT")}
-        />
-      )}
+        {subTab === "SCHEDULE" && (
+          <SkyOneScheduleTab
+            contract={skyoneLoan}
+            schedule={schedule}
+            tabMetrics={tabMetrics}
+            isPrivacyMode={isPrivacyMode}
+            peekMode={settings.detailPeekMode ?? "CENTER"}
+            highlightPeriod={skyoneHighlightPeriod}
+            onClearHighlightPeriod={clearSkyoneHighlightPeriod}
+            onOpenConfirmPeriods={openConfirmPeriodsModal}
+            onUndoPeriod={undoSkyOnePeriod}
+            onOpenContractTab={() => setSkyoneTab("CONTRACT")}
+          />
+        )}
 
-      {subTab === "PREPAYMENT" && (
-        <SkyOnePrepaymentTab
-          contract={skyoneLoan}
-          schedule={schedule}
-          tabMetrics={tabMetrics}
-          isPrivacyMode={isPrivacyMode}
-          onRequestConfirmPrepayment={openConfirmPrepaymentModal}
-          onDeletePrepayment={deleteSkyOnePrepayment}
-        />
-      )}
+        {subTab === "PREPAYMENT" && (
+          <SkyOnePrepaymentTab
+            contract={skyoneLoan}
+            schedule={schedule}
+            tabMetrics={tabMetrics}
+            isPrivacyMode={isPrivacyMode}
+            onRequestConfirmPrepayment={openConfirmPrepaymentModal}
+            onDeletePrepayment={deleteSkyOnePrepayment}
+          />
+        )}
 
-      {subTab === "CONTRACT" && (
-        <SkyOneContractTab
-          contract={skyoneLoan}
-          schedule={schedule}
-          tabMetrics={tabMetrics}
-          isPrivacyMode={isPrivacyMode}
-          onUpdateContract={updateSkyOneContract}
-          onTogglePinkBook5Pct={toggleSkyOnePinkBook5Pct}
-          onAddRateAdjustment={addSkyOneRateAdjustment}
-          onDeleteRateAdjustment={deleteSkyOneRateAdjustment}
-          onRequestResetBidv={() => setIsResetModalOpen(true)}
-          onShowToast={showToast}
-        />
-      )}
+        {subTab === "CONTRACT" && (
+          <SkyOneContractTab
+            contract={skyoneLoan}
+            schedule={schedule}
+            tabMetrics={tabMetrics}
+            isPrivacyMode={isPrivacyMode}
+            onUpdateContract={updateSkyOneContract}
+            onTogglePinkBook5Pct={toggleSkyOnePinkBook5Pct}
+            onAddRateAdjustment={addSkyOneRateAdjustment}
+            onDeleteRateAdjustment={deleteSkyOneRateAdjustment}
+            onRequestResetBidv={() => setIsResetModalOpen(true)}
+            onShowToast={showToast}
+          />
+        )}
+      </MotionDirectionalTabPanel>
 
       {/* SHARED PAYMENT / PREPAYMENT CONFIRMATION MODAL */}
       <MotionDialog
         isOpen={pendingConfirm !== null}
         onClose={() => setPendingConfirm(null)}
+        mobileVariant="sheet"
         zIndexClass="z-[55]"
         backdropClassName="bg-black/60 backdrop-blur-xs"
-        panelClassName="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl border border-[#DCE4EE] dark:border-slate-700 shadow-2xl overflow-hidden max-h-[90dvh] overflow-y-auto"
+        panelClassName="w-full max-w-md bg-white dark:bg-slate-900 rounded-t-[24px] sm:rounded-xl border border-[#DCE4EE] dark:border-slate-700 shadow-2xl overflow-hidden max-h-[92dvh] overflow-y-auto"
         ariaLabel={pendingConfirm?.title || "Xác nhận thanh toán"}
       >
         {pendingConfirm && (
           <>
+            <div
+              aria-hidden="true"
+              className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mt-2.5 sm:hidden"
+            />
             <div className="px-5 py-4 border-b border-[#E9EEF5] dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60">
               <h3 className="text-base font-extrabold text-[#0F172A] dark:text-slate-100">
                 {pendingConfirm.title}
@@ -426,7 +463,7 @@ export function SkyOneLoanView() {
               </p>
             </div>
 
-            <div className="p-5 space-y-4 text-xs">
+            <div className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-5 space-y-4 text-xs">
               <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-blue-900 dark:text-blue-200">
@@ -468,7 +505,7 @@ export function SkyOneLoanView() {
                     type="date"
                     value={confirmPaidDate}
                     onChange={(e) => setConfirmPaidDate(e.target.value)}
-                    className={`w-full min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border font-semibold tabular-nums ${
+                    className={`w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border text-base sm:text-xs font-semibold tabular-nums ${
                       confirmPeriodsPreview?.isDateInvalid
                         ? "border-rose-500 text-rose-700 dark:text-rose-300"
                         : "border-[#DCE4EE] dark:border-slate-700 text-slate-800 dark:text-slate-100"
@@ -483,7 +520,7 @@ export function SkyOneLoanView() {
                     type="text"
                     value={confirmNote}
                     onChange={(e) => setConfirmNote(e.target.value)}
-                    className="w-full min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-100"
+                    className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-base sm:text-xs font-semibold text-slate-800 dark:text-slate-100"
                   />
                 </div>
               </div>
@@ -514,10 +551,19 @@ export function SkyOneLoanView() {
                       <Wallet className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                       <span>Chọn ví thanh toán</span>
                     </label>
+                    <div className="sm:hidden">
+                      <MobileBottomPicker
+                        title="Chọn ví thanh toán"
+                        value={linkAccountId}
+                        options={accountPickerOptions}
+                        onChange={setLinkAccountId}
+                        zIndexClass="z-[75]"
+                      />
+                    </div>
                     <select
                       value={linkAccountId}
                       onChange={(e) => setLinkAccountId(e.target.value)}
-                      className="w-full min-h-[40px] px-3 rounded-lg bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-100"
+                      className="hidden sm:block w-full min-h-[40px] px-3 rounded-lg bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-100"
                     >
                       {nonCreditAccounts.map((acc) => (
                         <option key={acc.id} value={acc.id}>
@@ -533,7 +579,7 @@ export function SkyOneLoanView() {
                 <button
                   type="button"
                   onClick={() => setPendingConfirm(null)}
-                  className="min-h-[44px] px-4 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold cursor-pointer"
+                  className="min-h-[44px] px-4 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold cursor-pointer tap-spring"
                 >
                   Hủy
                 </button>
@@ -541,7 +587,7 @@ export function SkyOneLoanView() {
                   type="button"
                   disabled={Boolean(confirmPeriodsPreview?.isDateInvalid)}
                   onClick={executePendingConfirm}
-                  className="flex-1 min-h-[44px] px-4 py-2 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold cursor-pointer"
+                  className="flex-1 min-h-[44px] px-4 py-2 rounded-lg bg-[#1E3A8A] hover:bg-blue-900 dark:bg-blue-600 dark:hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold cursor-pointer tap-spring"
                 >
                   Xác nhận lưu
                 </button>

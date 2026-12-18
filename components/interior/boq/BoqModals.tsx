@@ -1,10 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import { X } from "lucide-react";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { MobileBottomPicker, MobilePickerOption } from "@/components/common/MobileBottomPicker";
 import { ModalFooter } from "@/components/common/ModalFooter";
 import { MotionDialog } from "@/components/common/MotionPrimitives";
+import { useHaptic } from "@/src/hooks/useHaptic";
 import { formatChiWeight } from "@/lib/goldEngine";
 import { formatShortVNDMasked, formatVNDMasked } from "@/lib/formatters";
 import {
@@ -163,29 +165,86 @@ export function BoqModals({
   onCancelBulkDeleteBoq,
   onConfirmBulkDeleteBoq,
 }: BoqModalsProps) {
+  const haptic = useHaptic();
+
+  const compareOptions: MobilePickerOption[] = useMemo(
+    () =>
+      allScenarioBoqs
+        .filter((x) => x.scenario.id !== activeScenario.id)
+        .map((x) => ({
+          value: x.scenario.id,
+          label: x.scenario.shortLabel,
+          rightText: formatShortVNDMasked(x.boq.grandTotalWithContingency, isPrivacyMode),
+        })),
+    [allScenarioBoqs, activeScenario.id, isPrivacyMode]
+  );
+
+  const extraGroupOptions: MobilePickerOption[] = useMemo(
+    () => [
+      { value: "WOOD_FURNITURE", label: "Nội thất gỗ" },
+      { value: "APPLIANCES", label: "Điện máy" },
+      { value: "FINISHING_DECOR", label: "Hoàn thiện & Decor" },
+    ],
+    []
+  );
+
+  const accountPickerOptions: MobilePickerOption[] = useMemo(
+    () =>
+      accounts.map((acc) => ({
+        value: acc.id,
+        label: acc.name,
+        rightText: formatShortVNDMasked(acc.currentBalance, isPrivacyMode),
+      })),
+    [accounts, isPrivacyMode]
+  );
+
+  const memberPickerOptions: MobilePickerOption[] = useMemo(
+    () => [
+      { value: "HUSBAND", label: settings.husbandName },
+      { value: "WIFE", label: settings.wifeName },
+      { value: "SHARED", label: "Quỹ Chung" },
+    ],
+    [settings.husbandName, settings.wifeName]
+  );
+
   return (
     <>
       {/* Modal: Scenario Diff (PA-A vs PA-B) */}
       <MotionDialog
         isOpen={Boolean(isCompareModalOpen && compareTargetScenario && diffSummary)}
         onClose={onCloseCompareModal}
+        mobileVariant="sheet"
         zIndexClass="z-[55]"
         ariaLabelledBy="boq-compare-modal-title"
-        panelClassName="w-full max-w-2xl max-h-[85dvh] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden"
+        panelClassName="w-full max-w-2xl max-h-[88dvh] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden"
       >
         {compareTargetScenario && diffSummary && (
           <>
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-              <div>
+            <div className="sm:hidden pt-2.5 flex justify-center shrink-0">
+              <span aria-hidden="true" className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />
+            </div>
+            <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex items-start sm:items-center justify-between gap-3">
+              <div className="min-w-0 flex-1 space-y-1">
                 <h3 id="boq-compare-modal-title" className="text-sm font-black text-slate-900 dark:text-white">
                   Đối chiếu Chênh lệch Phương án Thiết kế
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Đang so <strong>{activeScenario.shortLabel}</strong> với{" "}
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                  <span>
+                    Đang so <strong>{activeScenario.shortLabel}</strong> với
+                  </span>
+                  <div className="sm:hidden min-w-[150px]">
+                    <MobileBottomPicker
+                      title="Chọn phương án đối chiếu"
+                      value={compareTargetScenario.id}
+                      options={compareOptions}
+                      onChange={onChangeCompareTargetId}
+                      zIndexClass="z-[75]"
+                    />
+                  </div>
                   <select
                     value={compareTargetScenario.id}
                     onChange={(e) => onChangeCompareTargetId(e.target.value)}
-                    className="ml-1 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold text-slate-800 dark:text-slate-100"
+                    className="hidden sm:inline-block ml-1 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold text-slate-800 dark:text-slate-100"
                   >
                     {allScenarioBoqs
                       .filter((x) => x.scenario.id !== activeScenario.id)
@@ -195,19 +254,19 @@ export function BoqModals({
                         </option>
                       ))}
                   </select>
-                </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={onCloseCompareModal}
                 aria-label="Đóng đối chiếu phương án"
-                className="min-w-[36px] min-h-[36px] p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 overflow-y-auto space-y-4">
+            <div className="p-4 sm:p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] overflow-y-auto space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs tabular-nums">
                 <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/70">
                   <span className="text-slate-500 block">{activeScenario.shortLabel}</span>
@@ -250,52 +309,108 @@ export function BoqModals({
                   Hai phương án hiện có cấu trúc hạng mục & đơn giá giống hệt nhau.
                 </p>
               ) : (
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead className="sticky top-0 z-10 bg-white dark:bg-slate-900">
-                    <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 uppercase">
-                      <th className="py-2 pr-2 text-left">Hạng mục khác biệt</th>
-                      <th className="py-2 px-2 text-right">{activeScenario.shortLabel}</th>
-                      <th className="py-2 px-2 text-right">{compareTargetScenario.shortLabel}</th>
-                      <th className="py-2 pl-2 text-right">Chênh lệch</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <>
+                  {/* Mobile Cards (< md) */}
+                  <div className="md:hidden space-y-2.5">
                     {diffSummary.entries.map((entry) => (
-                      <tr key={entry.key} className="align-top">
-                        <td className="py-2 pr-2">
-                          <p className="font-bold text-slate-900 dark:text-white">{entry.name}</p>
-                          <p className="text-[10px] text-slate-500">
-                            {entry.kind === "ONLY_IN_BASE"
-                              ? `Chỉ có ở ${activeScenario.shortLabel}`
-                              : entry.kind === "ONLY_IN_COMPARE"
-                                ? `Chỉ có ở ${compareTargetScenario.shortLabel}`
-                                : "Thay đổi kích thước / đơn giá"}
-                          </p>
-                        </td>
-                        <td className="py-2 px-2 text-right tabular-nums">
-                          {entry.baseCostVnd > 0
-                            ? formatShortVNDMasked(entry.baseCostVnd, isPrivacyMode)
-                            : "—"}
-                        </td>
-                        <td className="py-2 px-2 text-right tabular-nums">
-                          {entry.compareCostVnd > 0
-                            ? formatShortVNDMasked(entry.compareCostVnd, isPrivacyMode)
-                            : "—"}
-                        </td>
-                        <td
-                          className={`py-2 pl-2 text-right font-extrabold tabular-nums ${
-                            entry.deltaVnd > 0
-                              ? "text-rose-600 dark:text-rose-400"
-                              : "text-emerald-600 dark:text-emerald-400"
-                          }`}
-                        >
-                          {entry.deltaVnd > 0 ? "+" : ""}
-                          {formatShortVNDMasked(entry.deltaVnd, isPrivacyMode)}
-                        </td>
-                      </tr>
+                      <div
+                        key={`mobile-diff-${entry.key}`}
+                        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 p-3 space-y-2 text-xs tabular-nums"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-900 dark:text-white leading-snug">
+                              {entry.name}
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                              {entry.kind === "ONLY_IN_BASE"
+                                ? `Chỉ có ở ${activeScenario.shortLabel}`
+                                : entry.kind === "ONLY_IN_COMPARE"
+                                  ? `Chỉ có ở ${compareTargetScenario.shortLabel}`
+                                  : "Thay đổi kích thước / đơn giá"}
+                            </p>
+                          </div>
+                          <span
+                            className={`font-black shrink-0 ${
+                              entry.deltaVnd > 0
+                                ? "text-rose-600 dark:text-rose-400"
+                                : "text-emerald-600 dark:text-emerald-400"
+                            }`}
+                          >
+                            {entry.deltaVnd > 0 ? "+" : ""}
+                            {formatShortVNDMasked(entry.deltaVnd, isPrivacyMode)}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-700/70 text-[11px]">
+                          <div>
+                            <span className="text-slate-500 block">{activeScenario.shortLabel}</span>
+                            <span className="font-bold text-slate-800 dark:text-slate-200">
+                              {entry.baseCostVnd > 0
+                                ? formatShortVNDMasked(entry.baseCostVnd, isPrivacyMode)
+                                : "—"}
+                            </span>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-slate-500 block">{compareTargetScenario.shortLabel}</span>
+                            <span className="font-bold text-slate-800 dark:text-slate-200">
+                              {entry.compareCostVnd > 0
+                                ? formatShortVNDMasked(entry.compareCostVnd, isPrivacyMode)
+                                : "—"}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
                     ))}
-                  </tbody>
-                </table>
+                  </div>
+
+                  {/* Desktop Table (>= md) */}
+                  <table className="hidden md:table w-full text-left border-collapse text-xs">
+                    <thead className="sticky top-0 z-10 bg-white dark:bg-slate-900">
+                      <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 uppercase">
+                        <th className="py-2 pr-2 text-left">Hạng mục khác biệt</th>
+                        <th className="py-2 px-2 text-right">{activeScenario.shortLabel}</th>
+                        <th className="py-2 px-2 text-right">{compareTargetScenario.shortLabel}</th>
+                        <th className="py-2 pl-2 text-right">Chênh lệch</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {diffSummary.entries.map((entry) => (
+                        <tr key={entry.key} className="align-top">
+                          <td className="py-2 pr-2">
+                            <p className="font-bold text-slate-900 dark:text-white">{entry.name}</p>
+                            <p className="text-[10px] text-slate-500">
+                              {entry.kind === "ONLY_IN_BASE"
+                                ? `Chỉ có ở ${activeScenario.shortLabel}`
+                                : entry.kind === "ONLY_IN_COMPARE"
+                                  ? `Chỉ có ở ${compareTargetScenario.shortLabel}`
+                                  : "Thay đổi kích thước / đơn giá"}
+                            </p>
+                          </td>
+                          <td className="py-2 px-2 text-right tabular-nums">
+                            {entry.baseCostVnd > 0
+                              ? formatShortVNDMasked(entry.baseCostVnd, isPrivacyMode)
+                              : "—"}
+                          </td>
+                          <td className="py-2 px-2 text-right tabular-nums">
+                            {entry.compareCostVnd > 0
+                              ? formatShortVNDMasked(entry.compareCostVnd, isPrivacyMode)
+                              : "—"}
+                          </td>
+                          <td
+                            className={`py-2 pl-2 text-right font-extrabold tabular-nums ${
+                              entry.deltaVnd > 0
+                                ? "text-rose-600 dark:text-rose-400"
+                                : "text-emerald-600 dark:text-emerald-400"
+                            }`}
+                          >
+                            {entry.deltaVnd > 0 ? "+" : ""}
+                            {formatShortVNDMasked(entry.deltaVnd, isPrivacyMode)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </>
               )}
             </div>
           </>
@@ -306,11 +421,15 @@ export function BoqModals({
       <MotionDialog
         isOpen={isAddExtraModalOpen}
         onClose={onCloseAddExtraModal}
+        mobileVariant="sheet"
         zIndexClass="z-[55]"
         ariaLabelledBy="boq-add-extra-modal-title"
-        panelClassName="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl"
+        panelClassName="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-2xl"
       >
         <form onSubmit={onSubmitAddExtraBoq} className="space-y-3.5">
+          <div className="sm:hidden flex justify-center -mt-1 pb-1">
+            <span aria-hidden="true" className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />
+          </div>
           <div className="flex items-center justify-between">
             <h3 id="boq-add-extra-modal-title" className="text-sm font-black text-slate-900 dark:text-white">
               Thêm hạng mục BOQ ngoài 3D
@@ -319,7 +438,7 @@ export function BoqModals({
               type="button"
               onClick={onCloseAddExtraModal}
               aria-label="Đóng hộp thoại thêm hạng mục BOQ"
-              className="min-w-[36px] min-h-[36px] p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+              className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -342,18 +461,27 @@ export function BoqModals({
               value={extraName}
               onChange={(e) => onChangeExtraName(e.target.value)}
               placeholder="VD: Robot hút bụi lau nhà / Lưới an toàn ban công"
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+              className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
               <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
                 Nhóm chi phí
               </label>
+              <div className="sm:hidden">
+                <MobileBottomPicker
+                  title="Chọn nhóm chi phí BOQ"
+                  value={extraGroup}
+                  options={extraGroupOptions}
+                  onChange={(val) => onChangeExtraGroup(val as InteriorBoqGroup)}
+                  zIndexClass="z-[75]"
+                />
+              </div>
               <select
                 value={extraGroup}
                 onChange={(e) => onChangeExtraGroup(e.target.value as InteriorBoqGroup)}
-                className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                className="hidden sm:block w-full min-h-[38px] px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
               >
                 <option value="WOOD_FURNITURE">Nội thất gỗ</option>
                 <option value="APPLIANCES">Điện máy</option>
@@ -370,13 +498,13 @@ export function BoqModals({
                   min={1}
                   value={extraQty}
                   onChange={(e) => onChangeExtraQty(e.target.value)}
-                  className="w-16 px-2 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs tabular-nums"
+                  className="w-20 sm:w-16 min-h-[44px] sm:min-h-[38px] px-2 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs tabular-nums"
                 />
                 <input
                   type="text"
                   value={extraUnit}
                   onChange={(e) => onChangeExtraUnit(e.target.value)}
-                  className="flex-1 px-2 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                  className="flex-1 min-h-[44px] sm:min-h-[38px] px-2 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs"
                 />
               </div>
             </div>
@@ -391,33 +519,35 @@ export function BoqModals({
               step={100000}
               value={extraPrice}
               onChange={(e) => onChangeExtraPrice(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs tabular-nums"
+              className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs tabular-nums"
             />
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input
               type="text"
               value={extraVendor}
               onChange={(e) => onChangeExtraVendor(e.target.value)}
               placeholder="NCC / Xưởng"
-              className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+              className="min-h-[44px] sm:min-h-[38px] px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs"
             />
-            <input
-              type="number"
-              min={0}
-              value={extraLeadDays}
-              onChange={(e) => onChangeExtraLeadDays(e.target.value)}
-              placeholder="Ngày giao"
-              className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs tabular-nums"
-            />
-            <input
-              type="number"
-              min={0}
-              value={extraWarranty}
-              onChange={(e) => onChangeExtraWarranty(e.target.value)}
-              placeholder="BH (tháng)"
-              className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs tabular-nums"
-            />
+            <div className="grid grid-cols-2 sm:contents gap-2">
+              <input
+                type="number"
+                min={0}
+                value={extraLeadDays}
+                onChange={(e) => onChangeExtraLeadDays(e.target.value)}
+                placeholder="Ngày giao"
+                className="min-h-[44px] sm:min-h-[38px] px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs tabular-nums"
+              />
+              <input
+                type="number"
+                min={0}
+                value={extraWarranty}
+                onChange={(e) => onChangeExtraWarranty(e.target.value)}
+                placeholder="BH (tháng)"
+                className="min-h-[44px] sm:min-h-[38px] px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs tabular-nums"
+              />
+            </div>
           </div>
           <div className="space-y-1">
             <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
@@ -427,7 +557,7 @@ export function BoqModals({
               type="text"
               value={extraNote}
               onChange={(e) => onChangeExtraNote(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+              className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs"
             />
           </div>
           <ModalFooter
@@ -442,12 +572,22 @@ export function BoqModals({
       <MotionDialog
         isOpen={Boolean(payRow)}
         onClose={onClosePayModal}
+        mobileVariant="sheet"
         zIndexClass="z-[55]"
         ariaLabelledBy="boq-payment-modal-title"
-        panelClassName="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl"
+        panelClassName="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-2xl"
       >
         {payRow && (
-          <form onSubmit={onSubmitBoqPayment} className="space-y-3.5">
+          <form
+            onSubmit={(e) => {
+              haptic.success();
+              onSubmitBoqPayment(e);
+            }}
+            className="space-y-3.5"
+          >
+            <div className="sm:hidden flex justify-center -mt-1 pb-1">
+              <span aria-hidden="true" className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />
+            </div>
             <div className="flex items-center justify-between">
               <h3 id="boq-payment-modal-title" className="text-sm font-black text-slate-900 dark:text-white">
                 Ghi chi theo đợt (40 / 40 / 20) sang Sổ Thu Chi
@@ -456,7 +596,7 @@ export function BoqModals({
                 type="button"
                 onClick={onClosePayModal}
                 aria-label="Đóng hộp thoại thanh toán BOQ"
-                className="min-w-[36px] min-h-[36px] p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -509,7 +649,7 @@ export function BoqModals({
                       key={st}
                       type="button"
                       onClick={() => onChangePayStage(st)}
-                      className={`py-1.5 px-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                      className={`min-h-[44px] sm:min-h-[34px] py-1.5 px-1 rounded-lg text-[11px] font-bold border tap-spring cursor-pointer ${
                         payStage === st
                           ? "bg-blue-600 border-blue-600 text-white"
                           : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
@@ -533,7 +673,7 @@ export function BoqModals({
                     key={preset.label}
                     type="button"
                     onClick={() => onChangePayAmount(String(preset.val))}
-                    className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-[10px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                    className="min-h-[38px] sm:min-h-[26px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-lg sm:rounded bg-slate-100 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-[11px] sm:text-[10px] font-bold text-slate-600 dark:text-slate-300 tap-spring cursor-pointer"
                   >
                     {preset.label}
                   </button>
@@ -541,7 +681,7 @@ export function BoqModals({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
                   Số tiền đợt này (VNĐ)
@@ -553,7 +693,7 @@ export function BoqModals({
                   required
                   value={payAmount}
                   onChange={(e) => onChangePayAmount(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold tabular-nums"
+                  className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs font-bold tabular-nums"
                 />
               </div>
               <div className="space-y-1">
@@ -565,12 +705,12 @@ export function BoqModals({
                   required
                   value={payDate}
                   onChange={(e) => onChangePayDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs tabular-nums"
+                  className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs tabular-nums"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
                   Tài khoản chi
@@ -580,27 +720,47 @@ export function BoqModals({
                     Chưa có tài khoản ví trong FINANCE.
                   </p>
                 ) : (
-                  <select
-                    value={payAccountId}
-                    onChange={(e) => onChangePayAccountId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
-                  >
-                    {accounts.map((acc) => (
-                      <option key={acc.id} value={acc.id}>
-                        {acc.name}
-                      </option>
-                    ))}
-                  </select>
+                  <>
+                    <div className="sm:hidden">
+                      <MobileBottomPicker
+                        title="Chọn tài khoản chi BOQ"
+                        value={payAccountId}
+                        options={accountPickerOptions}
+                        onChange={onChangePayAccountId}
+                        zIndexClass="z-[75]"
+                      />
+                    </div>
+                    <select
+                      value={payAccountId}
+                      onChange={(e) => onChangePayAccountId(e.target.value)}
+                      className="hidden sm:block w-full min-h-[38px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                    >
+                      {accounts.map((acc) => (
+                        <option key={acc.id} value={acc.id}>
+                          {acc.name}
+                        </option>
+                      ))}
+                    </select>
+                  </>
                 )}
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
                   Người chi
                 </label>
+                <div className="sm:hidden">
+                  <MobileBottomPicker
+                    title="Chọn người chi"
+                    value={payMemberId}
+                    options={memberPickerOptions}
+                    onChange={(val) => onChangePayMemberId(val as FamilyMember)}
+                    zIndexClass="z-[75]"
+                  />
+                </div>
                 <select
                   value={payMemberId}
                   onChange={(e) => onChangePayMemberId(e.target.value as FamilyMember)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                  className="hidden sm:block w-full min-h-[38px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
                 >
                   <option value="HUSBAND">{settings.husbandName}</option>
                   <option value="WIFE">{settings.wifeName}</option>
@@ -618,7 +778,7 @@ export function BoqModals({
                 value={payNote}
                 onChange={(e) => onChangePayNote(e.target.value)}
                 placeholder="VD: Chuyển khoản cọc xưởng đợt 1"
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs"
               />
             </div>
 

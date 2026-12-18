@@ -15,10 +15,13 @@ import {
   Loader2,
   Home,
   Wallet,
+  MessageSquareText,
+  ClipboardPaste,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { formatVND } from "@/lib/formatters";
 import { parseNaturalLanguageTransactions } from "@/lib/geminiReceiptService";
+import { parseBankSmsMessages, ParsedBankSmsTransaction } from "@/lib/bankSmsParser";
 import { DatePicker, SelectInput, TextInput } from "@/components/common/inputs";
 import { MobileBottomPicker } from "@/components/common/MobileBottomPicker";
 import { CategoryIcon } from "@/components/common/CategoryIcon";
@@ -66,6 +69,8 @@ export function TransactionFormModal({
   const [error, setError] = useState<string | null>(null);
   const [smartText, setSmartText] = useState("");
   const [isParsingAI, setIsParsingAI] = useState(false);
+  const [smartMode, setSmartMode] = useState<"AI" | "SMS">("AI");
+  const [smsText, setSmsText] = useState("");
 
   const wasOpenRef = useRef(false);
   const prevEditIdRef = useRef<string | null>(null);
@@ -86,6 +91,8 @@ export function TransactionFormModal({
     prevEditIdRef.current = editId;
 
     setSmartText("");
+    setSmsText("");
+    setSmartMode("AI");
     if (editTransaction) {
       setType(editTransaction.type);
       setAmountInput(new Intl.NumberFormat("vi-VN").format(editTransaction.amount));
@@ -201,6 +208,58 @@ export function TransactionFormModal({
       setCategoryId(availableCategories[0].id);
     }
   }, [type, availableCategories, categoryId, editTransaction]);
+
+  const parsedSmsList = useMemo<ParsedBankSmsTransaction[]>(() => {
+    if (!smsText.trim()) return [];
+    return parseBankSmsMessages(smsText, accounts, categories, memberId, date);
+  }, [smsText, accounts, categories, memberId, date]);
+
+  const applyParsedSmsSingle = (item: ParsedBankSmsTransaction) => {
+    setType(item.type);
+    setNumericAmount(item.amount);
+    setAmountInput(item.amount.toLocaleString("vi-VN"));
+    setCategoryId(item.categoryId);
+    setAccountId(item.accountId);
+    if (item.toAccountId) setToAccountId(item.toAccountId);
+    setMemberId(item.memberId);
+    setScope(item.scope);
+    setDate(item.date);
+    setNote(item.note);
+    setError(null);
+    haptic.success();
+  };
+
+  const applyParsedSmsBatch = (items: ParsedBankSmsTransaction[]) => {
+    if (items.length === 0) return;
+    addTransactionsBatch(
+      items.map((item) => ({
+        amount: item.amount,
+        date: item.date,
+        type: item.type,
+        categoryId: item.categoryId,
+        accountId: item.accountId,
+        toAccountId: item.toAccountId,
+        memberId: item.memberId,
+        scope: item.scope,
+        note: item.note,
+      }))
+    );
+    haptic.success();
+    onClose();
+  };
+
+  const handlePasteSmsClipboard = async () => {
+    if (typeof navigator === "undefined" || !navigator.clipboard?.readText) return;
+    try {
+      const clip = await navigator.clipboard.readText();
+      if (clip && clip.trim()) {
+        setSmsText(clip.trim());
+        haptic.light();
+      }
+    } catch {
+      setError("Vui lòng nhấn giữ ô bên dưới rồi chọn Dán tin nhắn ngân hàng.");
+    }
+  };
 
   const handleAmountChange = (val: string) => {
     const rawNumber = val.replace(/[^0-9]/g, "");
@@ -355,35 +414,117 @@ export function TransactionFormModal({
 
         <form onSubmit={handleSubmit} className="p-4 sm:p-6 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-6 space-y-4 overflow-y-auto">
           {!editTransaction && (
-            <div className="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-500/15 border border-indigo-200/80 dark:border-indigo-500/30 space-y-2">
-              <label className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span>Nhập nhanh bằng câu tự nhiên (VD: &quot;{settings.wifeName} đi WinMart 350k bằng BIDV Credit&quot;)</span>
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={smartText}
-                  onChange={(e) => setSmartText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleSmartParse();
-                    }
-                  }}
-                  placeholder="Gõ mô tả giao dịch hoặc nhiều khoản cách nhau bằng 'và'..."
-                  className="flex-1 min-w-0 min-h-[44px] sm:min-h-[36px] bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-500/40 rounded-lg px-3 py-2 sm:py-1.5 text-base sm:text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-indigo-500 placeholder:text-slate-400"
-                />
-                <button
-                  type="button"
-                  onClick={handleSmartParse}
-                  disabled={isParsingAI || !smartText.trim()}
-                  className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 sm:py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
-                >
-                  {isParsingAI ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                  <span>Điền AI</span>
-                </button>
+            <div className="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-500/15 border border-indigo-200/80 dark:border-indigo-500/30 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                  {smartMode === "AI" ? (
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <MessageSquareText className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  )}
+                  <span>
+                    {smartMode === "AI"
+                      ? `Nhập nhanh câu tự nhiên (VD: "${settings.wifeName} đi WinMart 350k")`
+                      : "Dán SMS biến động số dư (VietinBank, BIDV, VCB, TCB, MB, MoMo)"}
+                  </span>
+                </span>
+                <div className="inline-flex rounded-lg bg-white/80 dark:bg-slate-900 p-0.5 border border-indigo-200/80 dark:border-indigo-500/30 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setSmartMode("AI")}
+                    className={`min-h-[30px] px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
+                      smartMode === "AI"
+                        ? "bg-indigo-600 text-white"
+                        : "text-slate-600 dark:text-slate-300"
+                    }`}
+                  >
+                    Câu tự nhiên
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSmartMode("SMS");
+                      if (!smsText.trim()) void handlePasteSmsClipboard();
+                    }}
+                    className={`min-h-[30px] px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
+                      smartMode === "SMS"
+                        ? "bg-emerald-600 text-white"
+                        : "text-slate-600 dark:text-slate-300"
+                    }`}
+                  >
+                    Dán SMS
+                  </button>
+                </div>
               </div>
+
+              {smartMode === "AI" ? (
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={smartText}
+                    onChange={(e) => setSmartText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleSmartParse();
+                      }
+                    }}
+                    placeholder="Gõ mô tả giao dịch hoặc nhiều khoản cách nhau bằng 'và'..."
+                    className="flex-1 min-w-0 min-h-[44px] sm:min-h-[36px] bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-500/40 rounded-lg px-3 py-2 sm:py-1.5 text-base sm:text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-indigo-500 placeholder:text-slate-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSmartParse}
+                    disabled={isParsingAI || !smartText.trim()}
+                    className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 sm:py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    {isParsingAI ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                    <span>Điền AI</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <textarea
+                    rows={3}
+                    value={smsText}
+                    onChange={(e) => setSmsText(e.target.value)}
+                    placeholder="Dán tin nhắn SMS ngân hàng vào đây..."
+                    className="w-full bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-700 rounded-lg p-2.5 text-base sm:text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-emerald-500"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handlePasteSmsClipboard()}
+                      className="min-h-[38px] sm:min-h-[32px] px-3 py-1 rounded-lg bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <ClipboardPaste className="w-3.5 h-3.5" />
+                      <span>Dán bộ nhớ tạm</span>
+                    </button>
+
+                    {parsedSmsList.length === 1 && (
+                      <button
+                        type="button"
+                        onClick={() => applyParsedSmsSingle(parsedSmsList[0])}
+                        className="min-h-[38px] sm:min-h-[32px] px-3.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer tap-spring"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Điền ({formatVND(parsedSmsList[0].amount)})</span>
+                      </button>
+                    )}
+
+                    {parsedSmsList.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => applyParsedSmsBatch(parsedSmsList)}
+                        className="min-h-[38px] sm:min-h-[32px] px-3.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer tap-spring"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Nhập luôn {parsedSmsList.length} giao dịch</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

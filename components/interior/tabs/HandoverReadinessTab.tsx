@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Calendar, CheckCircle2, Coins, Layers, ShieldCheck, Wallet } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { InteriorDesignScenario } from "@/types/finance";
+import { HorizontalCardCarousel } from "@/components/common/MotionPrimitives";
 import { KpiHeroCard, KpiStatCard } from "@/components/shell/KpiCards";
 import {
   DEFAULT_HANDOVER_TARGET_DATE,
@@ -121,67 +122,81 @@ export function HandoverReadinessTab({
   return (
     <div className="space-y-6">
       {/* Unified 4-KPI Strip (Hero Teal #1 + Flat #2..#4) */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiHeroCard
-          appId="INTERIOR"
-          label="Tổng nguồn lực hợp nhất"
-          icon={ShieldCheck}
-          badge={`${readiness.readinessPctWithGold}% sẵn sàng`}
-          value={formatShortVNDMasked(readiness.totalResourcesWithGoldVnd, isPrivacyMode)}
-          footer={
-            <div className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
-              <div
-                className="h-full bg-white rounded-full transition-all"
-                style={{ width: `${Math.min(100, readiness.readinessPctWithGold)}%` }}
-              />
-            </div>
-          }
-          subtitle={`Còn ${monthsUntilHandover} tháng · Mốc ${formatDateVN(targetHandoverDate)}`}
-        />
+      <HorizontalCardCarousel
+        itemCount={4}
+        ariaLabel="Độ sẵn sàng nhận nhà"
+        slideLabels={["Tổng nguồn lực", "Nhu cầu còn lại", "Tiền mặt", "Kho Vàng"]}
+        trackClassName="sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-4 sm:overflow-visible sm:pb-0"
+        dotsClassName="sm:hidden"
+      >
+        <div className="w-[84%] sm:w-auto shrink-0 snap-center">
+          <KpiHeroCard
+            appId="INTERIOR"
+            label="Tổng nguồn lực hợp nhất"
+            icon={ShieldCheck}
+            badge={`${readiness.readinessPctWithGold}% sẵn sàng`}
+            value={formatShortVNDMasked(readiness.totalResourcesWithGoldVnd, isPrivacyMode)}
+            footer={
+              <div className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
+                <div
+                  className="h-full bg-white rounded-full transition-all"
+                  style={{ width: `${Math.min(100, readiness.readinessPctWithGold)}%` }}
+                />
+              </div>
+            }
+            subtitle={`Còn ${monthsUntilHandover} tháng · Mốc ${formatDateVN(targetHandoverDate)}`}
+          />
+        </div>
 
-        <KpiStatCard
-          label="Tổng nhu cầu còn lại"
-          icon={Layers}
-          iconToneClass="bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300"
-          metaRight={activeScenario.shortLabel}
-          value={formatShortVNDMasked(readiness.totalHandoverNeedVnd, isPrivacyMode)}
-          subtitle={`BOQ ${formatShortVNDMasked(readiness.interiorBoqTotalVnd, isPrivacyMode)} + 2% bảo trì`}
-        />
+        <div className="w-[84%] sm:w-auto shrink-0 snap-center">
+          <KpiStatCard
+            label="Tổng nhu cầu còn lại"
+            icon={Layers}
+            iconToneClass="bg-teal-50 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300"
+            metaRight={activeScenario.shortLabel}
+            value={formatShortVNDMasked(readiness.totalHandoverNeedVnd, isPrivacyMode)}
+            subtitle={`BOQ ${formatShortVNDMasked(readiness.interiorBoqTotalVnd, isPrivacyMode)} + 2% bảo trì`}
+          />
+        </div>
 
-        <KpiStatCard
-          label="Sẵn sàng bằng Tiền mặt"
-          icon={Wallet}
-          iconToneClass="bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
-          metaRight={`${readiness.readinessPctCashOnly}%`}
-          value={formatShortVNDMasked(
-            readiness.currentLiquidCashVnd + readiness.projectedCashSurplusVnd,
-            isPrivacyMode
-          )}
-          valueToneClass={
-            readiness.status === "READY_CASH_ONLY"
-              ? "text-emerald-700 dark:text-emerald-400"
-              : "text-[var(--heading)]"
-          }
-          subtitle={`Ví ${formatShortVNDMasked(readiness.currentLiquidCashVnd, isPrivacyMode)} + thặng dư ${monthsUntilHandover}T`}
-        />
+        <div className="w-[84%] sm:w-auto shrink-0 snap-center">
+          <KpiStatCard
+            label="Sẵn sàng bằng Tiền mặt"
+            icon={Wallet}
+            iconToneClass="bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+            metaRight={`${readiness.readinessPctCashOnly}%`}
+            value={formatShortVNDMasked(
+              readiness.currentLiquidCashVnd + readiness.projectedCashSurplusVnd,
+              isPrivacyMode
+            )}
+            valueToneClass={
+              readiness.status === "READY_CASH_ONLY"
+                ? "text-emerald-700 dark:text-emerald-400"
+                : "text-[var(--heading)]"
+            }
+            subtitle={`Ví ${formatShortVNDMasked(readiness.currentLiquidCashVnd, isPrivacyMode)} + thặng dư ${monthsUntilHandover}T`}
+          />
+        </div>
 
-        <KpiStatCard
-          label="Kho Vàng đối ứng (Bid)"
-          icon={Coins}
-          iconToneClass="bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300"
-          metaRight={
-            readiness.suggestedGoldChiToSell > 0
-              ? `Cần ~${formatChiWeight(readiness.suggestedGoldChiToSell, isPrivacyMode)}`
-              : "Giữ 100%"
-          }
-          value={formatShortVNDMasked(readiness.goldLiquidationValueBidVnd, isPrivacyMode)}
-          subtitle={
-            readiness.status === "READY_CASH_ONLY"
-              ? "Không cần bán vàng khi nhận nhà"
-              : "Sẵn sàng bù thiếu khi cần"
-          }
-        />
-      </section>
+        <div className="w-[84%] sm:w-auto shrink-0 snap-center">
+          <KpiStatCard
+            label="Kho Vàng đối ứng (Bid)"
+            icon={Coins}
+            iconToneClass="bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300"
+            metaRight={
+              readiness.suggestedGoldChiToSell > 0
+                ? `Cần ~${formatChiWeight(readiness.suggestedGoldChiToSell, isPrivacyMode)}`
+                : "Giữ 100%"
+            }
+            value={formatShortVNDMasked(readiness.goldLiquidationValueBidVnd, isPrivacyMode)}
+            subtitle={
+              readiness.status === "READY_CASH_ONLY"
+                ? "Không cần bán vàng khi nhận nhà"
+                : "Sẵn sàng bù thiếu khi cần"
+            }
+          />
+        </div>
+      </HorizontalCardCarousel>
 
       {/* Status Headline Banner */}
       <div
@@ -216,7 +231,7 @@ export function HandoverReadinessTab({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2 shrink-0">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 shrink-0 w-full md:w-auto">
           <button
             type="button"
             onClick={() =>
@@ -227,7 +242,7 @@ export function HandoverReadinessTab({
                 `Bù thiếu Nhận nhà Q3/2027 (${activeScenario.shortLabel})`
               )
             }
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold bg-amber-500 hover:bg-amber-600 text-stone-950 cursor-pointer"
+            className="w-full sm:w-auto min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold bg-amber-500 hover:bg-amber-600 text-stone-950 tap-spring cursor-pointer"
           >
             <span>Mở Mô phỏng Bán Vàng</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
@@ -235,7 +250,7 @@ export function HandoverReadinessTab({
           <button
             type="button"
             onClick={() => switchSubApp("SKYONE", { skyoneTab: "ADVISOR" })}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold bg-slate-900 dark:bg-slate-800 text-white cursor-pointer"
+            className="w-full sm:w-auto min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold bg-slate-900 dark:bg-slate-800 text-white tap-spring cursor-pointer"
           >
             <span>Cố vấn Vay 08/2028</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
@@ -252,11 +267,11 @@ export function HandoverReadinessTab({
               Phạm vi dự toán nội thất áp dụng:
             </span>
           </div>
-          <div className="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700 text-xs">
+          <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700 text-xs">
             <button
               type="button"
               onClick={() => setBoqScopeMode("FULL")}
-              className={`px-3 py-1 rounded-md font-bold transition-colors cursor-pointer tabular-nums ${
+              className={`min-h-[44px] sm:min-h-[32px] px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md font-bold transition-colors tap-spring cursor-pointer tabular-nums ${
                 boqScopeMode === "FULL"
                   ? "bg-white dark:bg-slate-700 text-teal-700 dark:text-teal-300 shadow-xs"
                   : "text-slate-600 dark:text-slate-400"
@@ -267,7 +282,7 @@ export function HandoverReadinessTab({
             <button
               type="button"
               onClick={() => setBoqScopeMode("PHASE_1")}
-              className={`px-3 py-1 rounded-md font-bold transition-colors cursor-pointer tabular-nums ${
+              className={`min-h-[44px] sm:min-h-[32px] px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-md font-bold transition-colors tap-spring cursor-pointer tabular-nums ${
                 boqScopeMode === "PHASE_1"
                   ? "bg-white dark:bg-slate-700 text-teal-700 dark:text-teal-300 shadow-xs"
                   : "text-slate-600 dark:text-slate-400"
@@ -319,7 +334,7 @@ export function HandoverReadinessTab({
                   }
                 }}
                 aria-label="Ngày nhận bàn giao căn hộ"
-                className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold tabular-nums shrink-0"
+                className="min-h-[44px] sm:min-h-[32px] px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs font-bold tabular-nums shrink-0"
               />
               <input
                 type="range"
@@ -377,7 +392,7 @@ export function HandoverReadinessTab({
                   `Tổng vàng cần bán cho 4 đợt thi công (${activeScenario.shortLabel})`
                 )
               }
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 hover:bg-amber-100 cursor-pointer"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 hover:bg-amber-100 tap-spring cursor-pointer"
             >
               <Coins className="w-3.5 h-3.5" />
               <span>Mô phỏng bán tổng {formatChiWeight(milestonesPlan.totalGoldChiToSell, isPrivacyMode)}</span>
@@ -385,7 +400,12 @@ export function HandoverReadinessTab({
           )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+        <HorizontalCardCarousel
+          itemCount={milestonesPlan.milestones.length}
+          ariaLabel="Lịch giải ngân thi công 4 đợt"
+          trackClassName="md:grid md:grid-cols-2 xl:grid-cols-4 md:gap-3 md:overflow-visible md:pb-0"
+          dotsClassName="md:hidden"
+        >
           {milestonesPlan.milestones.map((m) => {
             const isFullyPaid = m.netCashDueVnd === 0 && m.milestoneAmountVnd > 0;
             const statusTone = isFullyPaid
@@ -399,7 +419,7 @@ export function HandoverReadinessTab({
             return (
               <div
                 key={m.id}
-                className={`rounded-xl border p-3.5 flex flex-col justify-between gap-3 ${statusTone}`}
+                className={`w-[84%] md:w-auto shrink-0 snap-center rounded-xl border p-3.5 flex flex-col justify-between gap-3 ${statusTone}`}
               >
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
@@ -453,7 +473,7 @@ export function HandoverReadinessTab({
                           `${m.title} · ${activeScenario.shortLabel}`
                         )
                       }
-                      className="w-full inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-amber-500 hover:bg-amber-600 text-stone-950 cursor-pointer"
+                      className="w-full min-h-[44px] sm:min-h-[34px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-amber-500 hover:bg-amber-600 text-stone-950 tap-spring cursor-pointer"
                     >
                       <span>Mô phỏng bán vàng Đợt này</span>
                       <ArrowUpRight className="w-3 h-3" />
@@ -467,7 +487,7 @@ export function HandoverReadinessTab({
               </div>
             );
           })}
-        </div>
+        </HorizontalCardCarousel>
       </div>
 
       {/* 2-Column Ledger: Needs vs Resources */}

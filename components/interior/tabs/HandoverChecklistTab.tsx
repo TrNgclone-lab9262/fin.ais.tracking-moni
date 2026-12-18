@@ -16,6 +16,7 @@ import {
 import { useFinance } from "@/context/FinanceContext";
 import { HandoverChecklistStatus } from "@/types/finance";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { MobileBottomPicker, MobilePickerOption } from "@/components/common/MobileBottomPicker";
 import { MotionDialog } from "@/components/common/MotionPrimitives";
 import {
   SnagListPrintPortal,
@@ -270,6 +271,26 @@ export function HandoverChecklistTab() {
     [interiorStudio.handoverChecklist, pendingDeleteItemId]
   );
 
+  const zonePickerOptions: MobilePickerOption[] = useMemo(
+    () =>
+      ZONE_OPTIONS.map((z) => ({
+        value: z.code,
+        label: `Khu ${z.code}`,
+        subtitle: z.name,
+      })),
+    []
+  );
+
+  const severityPickerOptions: MobilePickerOption[] = useMemo(
+    () => [
+      { value: "DEFECT_MINOR", label: "Lỗi nhẹ", subtitle: "Yêu cầu CĐT dặm/chỉnh" },
+      { value: "DEFECT_CRITICAL", label: "Lỗi nghiêm trọng", subtitle: "Thấm, nứt, điện nước" },
+      { value: "PENDING", label: "Chờ kiểm tra lại" },
+      { value: "PASSED", label: "Đạt chuẩn" },
+    ],
+    []
+  );
+
   return (
     <div className="space-y-4">
       {/* Top Progress + Snag KPI Summary + Actions */}
@@ -309,7 +330,7 @@ export function HandoverChecklistTab() {
             <button
               type="button"
               onClick={() => setShowAddSnagForm((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold bg-teal-600 hover:bg-teal-700 text-white cursor-pointer"
+              className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold bg-teal-600 hover:bg-teal-700 text-white tap-spring cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Thêm lỗi hiện trường</span>
@@ -317,7 +338,7 @@ export function HandoverChecklistTab() {
             <button
               type="button"
               onClick={() => setPrintSnagOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-teal-300 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-900/50 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-teal-300 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-900/50 tap-spring cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Xuất Biên Bản PDF</span>
@@ -325,7 +346,7 @@ export function HandoverChecklistTab() {
             <button
               type="button"
               onClick={() => setShowDeveloperSpecSheet((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 tap-spring cursor-pointer"
             >
               <ImageIcon className="w-3.5 h-3.5 text-teal-600" />
               <span>{showDeveloperSpecSheet ? "Ẩn bảng CĐT" : "Tiêu chuẩn CĐT"}</span>
@@ -333,7 +354,7 @@ export function HandoverChecklistTab() {
             <button
               type="button"
               onClick={() => setConfirmResetOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 cursor-pointer"
+              className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 tap-spring cursor-pointer"
               title="Khôi phục cấu hình Studio mặc định"
               aria-label="Khôi phục cấu hình Studio mặc định"
             >
@@ -347,7 +368,7 @@ export function HandoverChecklistTab() {
           <button
             type="button"
             onClick={() => setStatusFilter(statusFilter === "PASSED" ? "ALL" : "PASSED")}
-            className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+            className={`min-h-[64px] p-2.5 rounded-lg border text-left transition-colors tap-spring cursor-pointer ${
               statusFilter === "PASSED"
                 ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50"
                 : "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50"
@@ -366,7 +387,7 @@ export function HandoverChecklistTab() {
             onClick={() =>
               setStatusFilter(statusFilter === "DEFECT_MINOR" ? "ALL" : "DEFECT_MINOR")
             }
-            className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+            className={`min-h-[64px] p-2.5 rounded-lg border text-left transition-colors tap-spring cursor-pointer ${
               statusFilter === "DEFECT_MINOR"
                 ? "border-amber-500 bg-amber-50 dark:bg-amber-950/50"
                 : "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50"
@@ -385,7 +406,7 @@ export function HandoverChecklistTab() {
             onClick={() =>
               setStatusFilter(statusFilter === "DEFECT_CRITICAL" ? "ALL" : "DEFECT_CRITICAL")
             }
-            className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+            className={`min-h-[64px] p-2.5 rounded-lg border text-left transition-colors tap-spring cursor-pointer ${
               statusFilter === "DEFECT_CRITICAL"
                 ? "border-rose-500 bg-rose-50 dark:bg-rose-950/50"
                 : "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50"
@@ -402,7 +423,7 @@ export function HandoverChecklistTab() {
           <button
             type="button"
             onClick={() => setStatusFilter(statusFilter === "PENDING" ? "ALL" : "PENDING")}
-            className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+            className={`min-h-[64px] p-2.5 rounded-lg border text-left transition-colors tap-spring cursor-pointer ${
               statusFilter === "PENDING"
                 ? "border-slate-500 bg-slate-100 dark:bg-slate-800"
                 : "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50"
@@ -477,10 +498,18 @@ export function HandoverChecklistTab() {
               <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
                 Khu vực căn hộ
               </label>
+              <div className="sm:hidden">
+                <MobileBottomPicker
+                  title="Chọn khu vực căn hộ"
+                  value={newZoneCode}
+                  options={zonePickerOptions}
+                  onChange={setNewZoneCode}
+                />
+              </div>
               <select
                 value={newZoneCode}
                 onChange={(e) => setNewZoneCode(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"
+                className="hidden sm:block w-full min-h-[38px] px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"
               >
                 {ZONE_OPTIONS.map((z) => (
                   <option key={z.code} value={z.code}>
@@ -494,10 +523,18 @@ export function HandoverChecklistTab() {
               <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
                 Mức độ đánh giá
               </label>
+              <div className="sm:hidden">
+                <MobileBottomPicker
+                  title="Mức độ đánh giá"
+                  value={newStatus}
+                  options={severityPickerOptions}
+                  onChange={(val) => setNewStatus(val as HandoverChecklistStatus)}
+                />
+              </div>
               <select
                 value={newStatus}
                 onChange={(e) => setNewStatus(e.target.value as HandoverChecklistStatus)}
-                className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"
+                className="hidden sm:block w-full min-h-[38px] px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"
               >
                 <option value="DEFECT_MINOR">Lỗi nhẹ (yêu cầu CĐT dặm/chỉnh)</option>
                 <option value="DEFECT_CRITICAL">Lỗi nghiêm trọng (thấm, nứt, điện nước)</option>
@@ -516,7 +553,7 @@ export function HandoverChecklistTab() {
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder="VD: Gạch nền ban công bị bộp góc trái"
-                className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold"
+                className="w-full min-h-[44px] sm:min-h-[38px] px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs font-bold"
               />
             </div>
           </div>
@@ -527,14 +564,14 @@ export function HandoverChecklistTab() {
               value={newSpecDetail}
               onChange={(e) => setNewSpecDetail(e.target.value)}
               placeholder="Vị trí / quy chuẩn đối chiếu (VD: Cách cửa lùa 30cm)"
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+              className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs"
             />
             <input
               type="text"
               value={newNote}
               onChange={(e) => setNewNote(e.target.value)}
               placeholder="Yêu cầu khắc phục gửi CĐT trước khi ký nhận"
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+              className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs"
             />
           </div>
 
@@ -542,13 +579,13 @@ export function HandoverChecklistTab() {
             <button
               type="button"
               onClick={() => setShowAddSnagForm(false)}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 tap-spring cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="submit"
-              className="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-extrabold cursor-pointer"
+              className="min-h-[44px] sm:min-h-[36px] px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-extrabold tap-spring cursor-pointer"
             >
               Lưu vào Snag List
             </button>
@@ -591,7 +628,7 @@ export function HandoverChecklistTab() {
               key={z}
               type="button"
               onClick={() => setChecklistZoneFilter(z)}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+              className={`min-h-[40px] sm:min-h-[30px] px-2.5 py-1.5 rounded-lg text-xs font-bold tap-spring cursor-pointer ${
                 checklistZoneFilter === z
                   ? "bg-teal-600 text-white"
                   : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
@@ -602,7 +639,7 @@ export function HandoverChecklistTab() {
           ))}
         </div>
 
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-1.5">
           {(
             [
               { id: "ALL", label: "Mọi trạng thái" },
@@ -616,7 +653,7 @@ export function HandoverChecklistTab() {
               key={st.id}
               type="button"
               onClick={() => setStatusFilter(st.id)}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-bold border cursor-pointer ${
+              className={`min-h-[40px] sm:min-h-[30px] px-2.5 py-1 rounded-md text-[11px] font-bold border tap-spring cursor-pointer ${
                 statusFilter === st.id
                   ? "bg-slate-900 dark:bg-teal-500 text-white dark:text-slate-950 border-slate-900 dark:border-teal-500"
                   : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
@@ -673,11 +710,11 @@ export function HandoverChecklistTab() {
                 </div>
 
                 {/* 4-Status Segmented Selector + Delete Custom */}
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0 w-full sm:w-auto">
                   <div
                     role="group"
                     aria-label={`Trạng thái kiểm tra ${item.title}`}
-                    className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-800/70 p-0.5 gap-0.5"
+                    className="grid grid-cols-4 sm:inline-flex w-full sm:w-auto rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-800/70 p-0.5 gap-0.5"
                   >
                     {(
                       ["PENDING", "PASSED", "DEFECT_MINOR", "DEFECT_CRITICAL"] as HandoverChecklistStatus[]
@@ -688,7 +725,7 @@ export function HandoverChecklistTab() {
                           key={st}
                           type="button"
                           onClick={() => updateHandoverChecklistStatus(item.id, st)}
-                          className={`px-2 py-1 rounded-md text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                          className={`min-h-[40px] sm:min-h-[30px] px-1.5 sm:px-2 py-1 rounded-md text-[11px] font-bold whitespace-nowrap text-center transition-colors tap-spring cursor-pointer ${
                             active
                               ? STATUS_META[st].activeClass
                               : "text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700"
@@ -706,7 +743,7 @@ export function HandoverChecklistTab() {
                       onClick={() => setPendingDeleteItemId(item.id)}
                       title="Xóa mục lỗi tự thêm này"
                       aria-label={`Xóa lỗi ${item.title}`}
-                      className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-900 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                      className="min-w-[40px] min-h-[40px] sm:min-w-[32px] sm:min-h-[32px] flex items-center justify-center p-1.5 rounded-lg border border-rose-200 dark:border-rose-900 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 tap-spring cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -721,7 +758,7 @@ export function HandoverChecklistTab() {
                   value={item.note || ""}
                   onChange={(e) => updateHandoverChecklistNote(item.id, e.target.value)}
                   placeholder="Ghi chú lỗi cần CĐT khắc phục (vết xước, độ dốc thoát nước, keo ron...)"
-                  className="flex-1 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200"
+                  className="flex-1 min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-base sm:text-xs text-slate-700 dark:text-slate-200"
                 />
 
                 <input
@@ -737,7 +774,7 @@ export function HandoverChecklistTab() {
                   type="button"
                   disabled={isUploading}
                   onClick={() => photoInputRefs.current[item.id]?.click()}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-teal-500 text-xs font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                  className="min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-teal-500 text-xs font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap tap-spring cursor-pointer disabled:opacity-50"
                 >
                   <Camera className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
                   <span>
@@ -823,7 +860,7 @@ export function HandoverChecklistTab() {
               <button
                 type="button"
                 onClick={() => setLightboxPhoto(null)}
-                className="min-w-[36px] min-h-[36px] p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
                 aria-label="Đóng xem ảnh"
               >
                 <X className="w-4 h-4" />

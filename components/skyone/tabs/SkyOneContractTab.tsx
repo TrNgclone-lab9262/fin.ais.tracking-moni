@@ -265,7 +265,7 @@ export function SkyOneContractTab({
             type="button"
             data-testid="contract-sync-bidv-btn"
             onClick={onRequestResetBidv}
-            className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer tap-spring"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Đặt lại thông số hợp đồng</span>
@@ -512,7 +512,7 @@ export function SkyOneContractTab({
                       inputMode="numeric"
                       value={formatVNDInput(value)}
                       onChange={(e) => handleCurrencyInputChange(fieldKey, e.target)}
-                      className="w-full min-h-[44px] sm:min-h-[40px] pl-3 pr-8 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 font-bold text-slate-800 dark:text-slate-100 tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                      className="w-full min-h-[44px] sm:min-h-[40px] pl-3 pr-8 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-base sm:text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
                     />
                     <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">
                       ₫
@@ -563,7 +563,7 @@ export function SkyOneContractTab({
                             type="text"
                             value={contractDraft.projectName}
                             onChange={(e) => updateDraftField("projectName", e.target.value)}
-                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-100"
+                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-base sm:text-xs font-semibold text-slate-800 dark:text-slate-100"
                           />
                         </div>
                         <div>
@@ -574,7 +574,7 @@ export function SkyOneContractTab({
                             type="text"
                             value={contractDraft.unitCode}
                             onChange={(e) => updateDraftField("unitCode", e.target.value)}
-                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-100"
+                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-base sm:text-xs font-semibold text-slate-800 dark:text-slate-100"
                           />
                         </div>
                         <div>
@@ -585,7 +585,7 @@ export function SkyOneContractTab({
                             type="text"
                             value={contractDraft.bankName}
                             onChange={(e) => updateDraftField("bankName", e.target.value)}
-                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-100"
+                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-base sm:text-xs font-semibold text-slate-800 dark:text-slate-100"
                           />
                         </div>
                         <div>
@@ -596,7 +596,7 @@ export function SkyOneContractTab({
                             type="date"
                             value={contractDraft.disbursementDate}
                             onChange={(e) => updateDraftField("disbursementDate", e.target.value)}
-                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-100"
+                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-base sm:text-xs font-semibold text-slate-800 dark:text-slate-100"
                           />
                         </div>
                       </div>
@@ -745,7 +745,7 @@ export function SkyOneContractTab({
                                 Math.min(MAX_MORTGAGE_TERM_MONTHS, Number(e.target.value) || 12)
                               )
                             }
-                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 font-bold text-slate-800 dark:text-slate-100 tabular-nums"
+                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-base sm:text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums"
                           />
                         </div>
                         <div>
@@ -760,7 +760,7 @@ export function SkyOneContractTab({
                             onChange={(e) =>
                               updateDraftField("paymentDayOfMonth", Number(e.target.value) || 10)
                             }
-                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 font-bold text-slate-800 dark:text-slate-100 tabular-nums"
+                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-base sm:text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums"
                           />
                         </div>
                         <div>
@@ -775,7 +775,7 @@ export function SkyOneContractTab({
                             onChange={(e) =>
                               updateDraftField("fixedRateMonths", Number(e.target.value) || 0)
                             }
-                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 font-bold text-slate-800 dark:text-slate-100 tabular-nums"
+                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-base sm:text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums"
                           />
                         </div>
                         {renderCurrencyEditField(
@@ -846,7 +846,7 @@ export function SkyOneContractTab({
                             onChange={(e) =>
                               updateDraftField("fixedInterestRate", Number(e.target.value) || 0)
                             }
-                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 font-bold text-slate-800 dark:text-slate-100 tabular-nums"
+                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-base sm:text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums"
                           />
                         </div>
                         <div>
@@ -860,7 +860,7 @@ export function SkyOneContractTab({
                             onChange={(e) =>
                               updateDraftField("floatingBaseRate", Number(e.target.value) || 0)
                             }
-                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 font-bold text-slate-800 dark:text-slate-100 tabular-nums"
+                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-base sm:text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums"
                           />
                         </div>
                         <div>
@@ -874,7 +874,7 @@ export function SkyOneContractTab({
                             onChange={(e) =>
                               updateDraftField("floatingSpread", Number(e.target.value) || 0)
                             }
-                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 font-bold text-slate-800 dark:text-slate-100 tabular-nums"
+                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-base sm:text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums"
                           />
                         </div>
                         <div>
@@ -889,7 +889,7 @@ export function SkyOneContractTab({
                                 e.target.value === "THIRTY_360" ? "THIRTY_360" : "ACTUAL_365"
                               )
                             }
-                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-100"
+                            className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-base sm:text-xs font-semibold text-slate-800 dark:text-slate-100"
                           >
                             <option value="ACTUAL_365">Actual/365 (Chuẩn BIDV thực tế)</option>
                             <option value="THIRTY_360">30/360 (Chia đều 12 tháng)</option>
@@ -961,7 +961,7 @@ export function SkyOneContractTab({
                   max={contract.termMonths}
                   value={adjFromPeriod}
                   onChange={(e) => setAdjFromPeriod(e.target.value)}
-                  className="w-full min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 font-bold text-slate-800 dark:text-slate-100 tabular-nums"
+                  className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-base sm:text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums"
                 />
               </div>
               <div>
@@ -971,7 +971,7 @@ export function SkyOneContractTab({
                   step="0.05"
                   value={adjRate}
                   onChange={(e) => setAdjRate(e.target.value)}
-                  className="w-full min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 font-bold text-slate-800 dark:text-slate-100 tabular-nums"
+                  className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-base sm:text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums"
                 />
               </div>
             </div>
@@ -983,7 +983,7 @@ export function SkyOneContractTab({
                   type="date"
                   value={adjDate}
                   onChange={(e) => setAdjDate(e.target.value)}
-                  className="w-full min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-100"
+                  className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-base sm:text-xs font-semibold text-slate-800 dark:text-slate-100"
                 />
               </div>
               <div>
@@ -993,14 +993,14 @@ export function SkyOneContractTab({
                   value={adjNote}
                   onChange={(e) => setAdjNote(e.target.value)}
                   placeholder="VD: BIDV điều chỉnh thả nổi Q4"
-                  className="w-full min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-100"
+                  className="w-full min-h-[44px] sm:min-h-[40px] px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-[#DCE4EE] dark:border-slate-700 text-base sm:text-xs font-semibold text-slate-800 dark:text-slate-100"
                 />
               </div>
             </div>
 
             <button
               type="submit"
-              className="w-full min-h-[42px] px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer tap-spring"
             >
               <Plus className="w-4 h-4" />
               <span>Thêm mốc điều chỉnh lãi suất</span>
