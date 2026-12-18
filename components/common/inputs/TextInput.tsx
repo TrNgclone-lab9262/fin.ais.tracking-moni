@@ -106,7 +106,7 @@ export function TextInput({
           data-testid={dataTestId}
           aria-invalid={hasError || undefined}
           aria-describedby={hasError || helperText ? feedbackId : undefined}
-          className={`w-full min-h-[40px] sm:min-h-[42px] bg-slate-50 dark:bg-slate-800 border rounded-lg py-2 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
+          className={`w-full min-w-0 min-h-[44px] sm:min-h-[42px] bg-slate-50 dark:bg-slate-800 border rounded-lg py-2 text-base sm:text-sm font-medium text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
             leadingIcon ? "pl-9" : "pl-3.5"
           } ${trailingElement ? "pr-9" : "pr-3.5"} ${
             hasError

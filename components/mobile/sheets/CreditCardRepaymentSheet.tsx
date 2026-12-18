@@ -1,15 +1,18 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   X,
   CreditCard,
   ShieldCheck,
   AlertTriangle,
+  Banknote,
+  Landmark,
 } from "lucide-react";
 import { CreditCardInfo, useFinance } from "@/context/FinanceContext";
 import { formatVNDMasked } from "@/lib/formatters";
 import { MotionSheet } from "@/components/common/MotionPrimitives";
+import { MobileBottomPicker } from "@/components/common/MobileBottomPicker";
 
 interface CreditCardRepaymentSheetProps {
   cardInfo: CreditCardInfo | null;
@@ -34,8 +37,26 @@ export function CreditCardRepaymentSheet({
   const wasOpenRef = useRef(false);
   const prevCardIdRef = useRef<string | null>(null);
 
-  const eligibleSourceAccounts = accounts.filter(
-    (a) => a.type !== "CREDIT_CARD" && a.currentBalance > 0
+  const eligibleSourceAccounts = useMemo(
+    () => accounts.filter((a) => a.type !== "CREDIT_CARD" && a.currentBalance > 0),
+    [accounts]
+  );
+
+  const sourcePickerOptions = useMemo(
+    () =>
+      eligibleSourceAccounts.map((acc) => ({
+        value: acc.id,
+        label: acc.name,
+        subtitle: acc.type === "CASH" ? "Tiền mặt" : "Ngân hàng / Ví",
+        rightText: formatVNDMasked(acc.currentBalance, isPrivacyMode),
+        icon:
+          acc.type === "CASH" ? (
+            <Banknote className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+          ) : (
+            <Landmark className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+          ),
+      })),
+    [eligibleSourceAccounts, isPrivacyMode]
   );
 
   useEffect(() => {
@@ -184,14 +205,14 @@ export function CreditCardRepaymentSheet({
             <span className="text-[11px] text-blue-200/90 block">
               Dư nợ chốt sao kê ngày {cardInfo.statementDay} hàng tháng:
             </span>
-            <span className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+            <span className="text-2xl sm:text-3xl font-black text-white tracking-tight tabular-nums">
               {formatVNDMasked(cardInfo.usedAmount, isPrivacyMode)}
             </span>
           </div>
 
           {/* Card Bottom: Limit & Grace status */}
-          <div className="flex items-center justify-between pt-1 border-t border-white/15 text-[11px]">
-            <span className="text-slate-300">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/15 text-[11px]">
+            <span className="text-slate-300 tabular-nums">
               Khả dụng:{" "}
               <strong className="text-white">
                 {formatVNDMasked(cardInfo.availableAmount, isPrivacyMode)}
@@ -210,23 +231,24 @@ export function CreditCardRepaymentSheet({
           </span>
 
           {/* Option 1: Full statement */}
-          <div
+          <button
+            type="button"
             onClick={() => setPaymentOption("FULL")}
-            className={`p-3 rounded-lg border flex items-center justify-between cursor-pointer transition-all ${
+            className={`w-full text-left min-h-[56px] p-3 rounded-lg border flex items-center justify-between gap-2 cursor-pointer transition-all ${
               paymentOption === "FULL"
                 ? "bg-[#EFF6FF] dark:bg-blue-500/15 border-[#3B82F6] ring-1 ring-blue-500/30 shadow-xs"
                 : "bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
             }`}
           >
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
               <div
-                className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
                   paymentOption === "FULL" ? "border-blue-600 bg-blue-600" : "border-slate-300 dark:border-slate-600"
                 }`}
               >
                 {paymentOption === "FULL" && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="text-xs font-bold text-[#1D4ED8] dark:text-blue-400 block">
                   Toàn bộ dư nợ (Khuyên dùng)
                 </span>
@@ -235,29 +257,30 @@ export function CreditCardRepaymentSheet({
                 </span>
               </div>
             </div>
-            <span className="text-xs sm:text-sm font-extrabold text-[#1D4ED8] dark:text-blue-400">
+            <span className="text-xs sm:text-sm font-extrabold text-[#1D4ED8] dark:text-blue-400 tabular-nums shrink-0">
               {formatVNDMasked(fullAmount, isPrivacyMode)}
             </span>
-          </div>
+          </button>
 
           {/* Option 2: Minimum payment */}
-          <div
+          <button
+            type="button"
             onClick={() => setPaymentOption("MINIMUM")}
-            className={`p-3 rounded-lg border flex items-center justify-between cursor-pointer transition-all ${
+            className={`w-full text-left min-h-[56px] p-3 rounded-lg border flex items-center justify-between gap-2 cursor-pointer transition-all ${
               paymentOption === "MINIMUM"
                 ? "bg-[#EFF6FF] dark:bg-blue-500/15 border-[#3B82F6] ring-1 ring-blue-500/30 shadow-xs"
                 : "bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
             }`}
           >
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
               <div
-                className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
                   paymentOption === "MINIMUM" ? "border-blue-600 bg-blue-600" : "border-slate-300 dark:border-slate-600"
                 }`}
               >
                 {paymentOption === "MINIMUM" && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="text-xs font-medium text-[#334155] dark:text-slate-200 block">
                   Thanh toán tối thiểu (5%)
                 </span>
@@ -266,10 +289,10 @@ export function CreditCardRepaymentSheet({
                 </span>
               </div>
             </div>
-            <span className="text-xs sm:text-sm font-bold text-[#334155] dark:text-slate-200">
+            <span className="text-xs sm:text-sm font-bold text-[#334155] dark:text-slate-200 tabular-nums shrink-0">
               {formatVNDMasked(minimumAmount, isPrivacyMode)}
             </span>
-          </div>
+          </button>
         </div>
 
         {/* Source Account Selector */}
@@ -282,19 +305,15 @@ export function CreditCardRepaymentSheet({
               Hiện chưa có tài khoản/ví nào có số dư dương để trích thanh toán dư nợ thẻ.
             </p>
           ) : (
-            <div className="relative">
-              <select
-                value={sourceAccountId}
-                onChange={(e) => setSourceAccountId(e.target.value)}
-                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-bold text-[#1E293B] dark:text-slate-100 focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer"
-              >
-                {eligibleSourceAccounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.name} · Số dư: {formatVNDMasked(acc.currentBalance, isPrivacyMode)}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <MobileBottomPicker
+              title="Chọn nguồn trích tiền"
+              value={sourceAccountId}
+              onChange={(val) => setSourceAccountId(val)}
+              options={sourcePickerOptions}
+              leadingIcon={<Landmark className="w-4 h-4" />}
+              zIndexClass="z-[70]"
+              triggerClassName="bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
+            />
           )}
         </div>
 

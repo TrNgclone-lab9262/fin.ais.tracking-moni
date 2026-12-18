@@ -87,7 +87,7 @@ export function SelectInput({
           data-testid={dataTestId}
           aria-invalid={hasError || undefined}
           aria-describedby={hasError || helperText ? feedbackId : undefined}
-          className={`w-full min-h-[40px] sm:min-h-[42px] appearance-none bg-slate-50 dark:bg-slate-800 border rounded-lg py-2 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+          className={`w-full min-w-0 min-h-[44px] sm:min-h-[42px] appearance-none bg-slate-50 dark:bg-slate-800 border rounded-lg py-2 text-base sm:text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
             leadingIcon ? "pl-9" : "pl-3.5"
           } pr-9 ${
             hasError

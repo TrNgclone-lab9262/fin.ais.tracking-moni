@@ -74,7 +74,7 @@ export function TextareaInput({
         data-testid={dataTestId}
         aria-invalid={hasError || undefined}
         aria-describedby={hasError || helperText ? feedbackId : undefined}
-        className={`w-full bg-slate-50 dark:bg-slate-800 border rounded-lg px-3.5 py-2.5 text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none transition-colors resize-y disabled:opacity-60 disabled:cursor-not-allowed ${
+        className={`w-full min-w-0 bg-slate-50 dark:bg-slate-800 border rounded-lg px-3.5 py-2.5 text-base sm:text-sm font-medium text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none transition-colors resize-y disabled:opacity-60 disabled:cursor-not-allowed ${
           hasError
             ? "border-rose-500 dark:border-rose-500 focus:border-rose-600"
             : "border-[#DCE4EE] dark:border-slate-700 focus:border-blue-600 dark:focus:border-blue-500"

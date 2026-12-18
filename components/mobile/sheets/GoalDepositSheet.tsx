@@ -1,17 +1,21 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   X,
   Sparkles,
   TrendingUp,
   AlertTriangle,
   Home,
+  Banknote,
+  Landmark,
+  Wallet,
 } from "lucide-react";
 import { SavingsGoal } from "@/types/finance";
 import { formatVNDMasked } from "@/lib/formatters";
 import { useFinance } from "@/context/FinanceContext";
 import { MotionSheet } from "@/components/common/MotionPrimitives";
+import { MobileBottomPicker } from "@/components/common/MobileBottomPicker";
 
 interface GoalDepositSheetProps {
   goal: SavingsGoal | null;
@@ -44,8 +48,33 @@ export function GoalDepositSheet({
   const wasOpenRef = useRef(false);
   const prevGoalIdRef = useRef<string | null>(null);
 
-  const eligibleAccounts = accounts.filter(
-    (a) => a.type !== "CREDIT_CARD" && a.currentBalance > 0
+  const eligibleAccounts = useMemo(
+    () => accounts.filter((a) => a.type !== "CREDIT_CARD" && a.currentBalance > 0),
+    [accounts]
+  );
+
+  const sourcePickerOptions = useMemo(
+    () => [
+      {
+        value: "",
+        label: "Không trích từ ví",
+        subtitle: "Chỉ cập nhật số tiền mục tiêu",
+        icon: <Wallet className="w-4 h-4 text-slate-500 dark:text-slate-400" />,
+      },
+      ...eligibleAccounts.map((acc) => ({
+        value: acc.id,
+        label: acc.name,
+        subtitle: acc.type === "CASH" ? "Tiền mặt" : "Ngân hàng / Ví",
+        rightText: formatVNDMasked(acc.currentBalance, isPrivacyMode),
+        icon:
+          acc.type === "CASH" ? (
+            <Banknote className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+          ) : (
+            <Landmark className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+          ),
+      })),
+    ],
+    [eligibleAccounts, isPrivacyMode]
   );
 
   useEffect(() => {
@@ -167,7 +196,7 @@ export function GoalDepositSheet({
                 {goal.name}
               </span>
             </div>
-            <span className="text-xs sm:text-sm font-extrabold text-[#6366F1] dark:text-indigo-400">
+            <span className="text-xs sm:text-sm font-extrabold text-[#6366F1] dark:text-indigo-400 tabular-nums">
               {currentPct}%
             </span>
           </div>
@@ -180,7 +209,7 @@ export function GoalDepositSheet({
             />
           </div>
 
-          <div className="flex items-center justify-between text-[11px] font-semibold text-[#312E81] dark:text-indigo-200">
+          <div className="flex items-center justify-between text-[11px] font-semibold text-[#312E81] dark:text-indigo-200 tabular-nums">
             <span>
               {formatVNDMasked(currentAmount, isPrivacyMode)} /{" "}
               {formatVNDMasked(targetAmount, isPrivacyMode)}
@@ -196,7 +225,7 @@ export function GoalDepositSheet({
           <span className="text-[11px] font-bold text-[#475569] dark:text-slate-400 uppercase tracking-wider block">
             SỐ TIỀN MUỐN NẠP VÀO HŨ:
           </span>
-          <div className="text-2xl sm:text-3xl font-black text-[#4F46E5] dark:text-indigo-400 tracking-tight">
+          <div className="text-2xl sm:text-3xl font-black text-[#4F46E5] dark:text-indigo-400 tracking-tight tabular-nums">
             +{formatVNDMasked(amount, isPrivacyMode)}
           </div>
         </div>
@@ -210,7 +239,7 @@ export function GoalDepositSheet({
                 key={chip.value}
                 type="button"
                 onClick={() => setAmount(chip.value)}
-                className={`h-9 rounded-lg text-xs font-bold transition-all flex items-center justify-center border cursor-pointer ${
+                className={`min-h-[44px] h-11 rounded-lg text-xs font-bold transition-all flex items-center justify-center border cursor-pointer tabular-nums ${
                   isActive
                     ? "bg-[#4F46E5] border-[#4338CA] text-white shadow-xs"
                     : "bg-[#F1F5F9] dark:bg-slate-800 border-[#E2E8F0] dark:border-slate-700 text-[#334155] dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
@@ -232,18 +261,15 @@ export function GoalDepositSheet({
               Hiện chưa có ví/tài khoản có số dư dương. Bạn vẫn có thể xác nhận để ghi nhận tiến độ mục tiêu.
             </p>
           ) : (
-            <select
+            <MobileBottomPicker
+              title="Chọn tài khoản trích tiền"
               value={sourceAccountId}
-              onChange={(e) => setSourceAccountId(e.target.value)}
-              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-xs font-bold text-[#1E293B] dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 focus:outline-none cursor-pointer"
-            >
-              <option value="">Không trích từ ví (chỉ cập nhật mục tiêu)</option>
-              {eligibleAccounts.map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.name} · Số dư: {formatVNDMasked(acc.currentBalance, isPrivacyMode)}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setSourceAccountId(val)}
+              options={sourcePickerOptions}
+              leadingIcon={<Wallet className="w-4 h-4" />}
+              zIndexClass="z-[70]"
+              triggerClassName="bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
+            />
           )}
         </div>
 

@@ -59,7 +59,7 @@ export function DatePicker({
         </label>
       )}
 
-      <div className="relative flex items-center">
+      <div className="relative flex items-center min-w-0">
         <span
           aria-hidden="true"
           className="absolute left-3 top-1/2 -translate-y-1/2 text-blue-600 dark:text-blue-400 pointer-events-none flex items-center"
@@ -81,7 +81,7 @@ export function DatePicker({
           data-testid={dataTestId}
           aria-invalid={hasError || undefined}
           aria-describedby={hasError || helperText ? feedbackId : undefined}
-          className={`w-full min-h-[40px] sm:min-h-[42px] bg-slate-50 dark:bg-slate-800 border rounded-lg pl-9 pr-3 py-2 text-xs sm:text-sm font-semibold tabular-nums text-slate-800 dark:text-slate-100 dark:[color-scheme:dark] outline-none transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
+          className={`w-full max-w-full min-w-0 min-h-[44px] sm:min-h-[42px] bg-slate-50 dark:bg-slate-800 border rounded-lg pl-9 pr-3 py-2 text-base sm:text-sm font-semibold tabular-nums text-slate-800 dark:text-slate-100 dark:[color-scheme:dark] outline-none transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
             hasError
               ? "border-rose-500 dark:border-rose-500 focus:border-rose-600"
               : "border-[#DCE4EE] dark:border-slate-700 focus:border-blue-600 dark:focus:border-blue-500"

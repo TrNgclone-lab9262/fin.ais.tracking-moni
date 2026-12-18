@@ -84,7 +84,7 @@ export function UnifiedMobileHeader({
       <header className="sticky top-0 z-30 bg-[#FFFFFF] dark:bg-[#0B1220] border-b border-[var(--border-subtle)] pt-safe shadow-xs transition-colors">
         <div className="h-14 px-2 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-2">
           {/* Left: Hamburger + Waffle + Brand Lockup */}
-          <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => {
@@ -92,7 +92,7 @@ export function UnifiedMobileHeader({
                 onOpenDrawer();
               }}
               aria-label={hasUpdate ? "Mở menu ứng dụng (Có bản cập nhật mới)" : "Mở menu ứng dụng"}
-              className="relative w-9 h-9 min-w-[36px] min-h-[36px] sm:w-10 sm:h-10 sm:min-w-[40px] sm:min-h-[40px] rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-[var(--border-subtle)] text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
+              className="relative w-10 h-10 min-w-[40px] min-h-[40px] rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-[var(--border-subtle)] text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0"
             >
               <Menu className="w-4 h-4" />
               {hasUpdate && (
@@ -106,19 +106,19 @@ export function UnifiedMobileHeader({
             <AppSwitcherWaffle variant="compact" align="left" />
 
             <div
-              className={`items-center gap-1.5 min-w-0 ${
+              className={`items-center gap-1.5 min-w-0 flex-1 ${
                 hideTitleOnExtraCompact ? "hidden min-[420px]:flex" : "flex"
               }`}
             >
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-slate-100 dark:bg-slate-800 border border-[var(--border-hairline)] flex items-center justify-center shrink-0">
+              <div className="hidden min-[400px]:flex w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-slate-100 dark:bg-slate-800 border border-[var(--border-hairline)] items-center justify-center shrink-0">
                 <BrandIconSvg className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
               </div>
               <div
-                className={`min-w-0 ${
+                className={`min-w-0 flex-1 ${
                   hideTitleOnExtraCompact ? "hidden min-[460px]:block" : "block"
                 }`}
               >
-                <span className="font-display font-extrabold text-xs sm:text-[13px] text-[var(--heading)] block truncate leading-tight">
+                <span className="font-display font-extrabold text-[13px] text-[var(--heading)] block truncate leading-tight">
                   {brandTitle}
                 </span>
                 {brandSubtitle && (

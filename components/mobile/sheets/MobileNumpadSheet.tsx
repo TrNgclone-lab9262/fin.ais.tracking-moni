@@ -7,14 +7,21 @@ import {
   Camera,
   Sparkles,
   Loader2,
+  Wallet,
+  ArrowLeftRight,
+  ChevronUp,
+  Keyboard,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { FamilyMember, ExpenseScope, TransactionType } from "@/types/finance";
 import { ReceiptScannerModal } from "@/components/transactions/ReceiptScannerModal";
 import { ParsedReceiptResult, parseNaturalLanguageTransactions } from "@/lib/geminiReceiptService";
+import { formatVNDMasked } from "@/lib/formatters";
 import { useHaptic } from "@/src/hooks/useHaptic";
 import { MotionSheet } from "@/components/common/MotionPrimitives";
 import { MemberBadge, ScopeBadge } from "@/components/common/MemberBadge";
+import { CategoryIcon } from "@/components/common/CategoryIcon";
+import { MobileBottomPicker, MobilePickerOption } from "@/components/common/MobileBottomPicker";
 
 interface MobileNumpadSheetProps {
   isOpen: boolean;
@@ -27,7 +34,15 @@ export function MobileNumpadSheet({
   onClose,
   onSuccess,
 }: MobileNumpadSheetProps) {
-  const { accounts, categories, addTransaction, addTransactionsBatch, activePerspective, settings } = useFinance();
+  const {
+    accounts,
+    categories,
+    addTransaction,
+    addTransactionsBatch,
+    activePerspective,
+    settings,
+    isPrivacyMode,
+  } = useFinance();
   const haptic = useHaptic();
 
   const [type, setType] = useState<TransactionType>("EXPENSE");
@@ -42,10 +57,11 @@ export function MobileNumpadSheet({
   const [error, setError] = useState<string | null>(null);
   const [isScannerOpen, setIsScannerOpen] = useState<boolean>(false);
   const [isParsingAi, setIsParsingAi] = useState<boolean>(false);
+  const [isNoteFocused, setIsNoteFocused] = useState<boolean>(false);
 
   const wasOpenRef = useRef(false);
+  const noteInputRef = useRef<HTMLInputElement>(null);
 
-  // Xử lý áp dụng kết quả từ Gemini OCR
   const handleApplyReceipt = (receipt: ParsedReceiptResult) => {
     setNumericAmount(receipt.amount);
     if (receipt.date) setDate(receipt.date);
@@ -57,10 +73,10 @@ export function MobileNumpadSheet({
     setNote(combinedNote);
   };
 
-  // Chỉ khởi tạo khi sheet chuyển từ đóng sang mở (tránh reset khi accounts sync nền)
   useEffect(() => {
     if (!isOpen) {
       wasOpenRef.current = false;
+      setIsNoteFocused(false);
       return;
     }
     if (wasOpenRef.current) return;
@@ -71,6 +87,7 @@ export function MobileNumpadSheet({
     setNote("");
     setDate(new Date().toISOString().slice(0, 10));
     setError(null);
+    setIsNoteFocused(false);
 
     const defMember: FamilyMember = activePerspective === "WIFE" ? "WIFE" : "HUSBAND";
     setMemberId(defMember);
@@ -90,7 +107,6 @@ export function MobileNumpadSheet({
     }
   }, [isOpen, activePerspective, accounts]);
 
-  // Chỉ đối chiếu lại ví nếu ví đang chọn bị xóa hoặc chưa có
   useEffect(() => {
     if (!isOpen || accounts.length === 0) return;
     const validSrc = accounts.some((a) => a.id === accountId) ? accountId : accounts[0].id;
@@ -105,20 +121,76 @@ export function MobileNumpadSheet({
     }
   }, [isOpen, accounts, accountId, toAccountId]);
 
-  // Tự động gán category đầu tiên theo type
   const availableCategories = useMemo(
     () => categories.filter((c) => c.type === type && !c.isHidden),
     [categories, type]
   );
+
   useEffect(() => {
     if (availableCategories.length > 0 && !availableCategories.some((c) => c.id === categoryId)) {
       setCategoryId(availableCategories[0].id);
     }
   }, [type, availableCategories, categoryId]);
 
-  // Numpad key tap handlers
+  const accountOptions: MobilePickerOption[] = useMemo(
+    () =>
+      accounts.map((acc) => ({
+        value: acc.id,
+        label: acc.name,
+        subtitle:
+          acc.type === "CREDIT_CARD"
+            ? "Thẻ tín dụng"
+            : acc.type === "CASH"
+              ? "Tiền mặt"
+              : acc.type === "E_WALLET"
+                ? "Ví điện tử"
+                : "Ngân hàng",
+        rightText:
+          acc.type === "CREDIT_CARD"
+            ? `Nợ ${formatVNDMasked(acc.currentBalance, isPrivacyMode)}`
+            : formatVNDMasked(acc.currentBalance, isPrivacyMode),
+        icon: <Wallet className="w-4 h-4 text-blue-600 dark:text-blue-400" />,
+      })),
+    [accounts, isPrivacyMode]
+  );
+
+  const toAccountOptions: MobilePickerOption[] = useMemo(
+    () =>
+      accounts
+        .filter((a) => a.id !== accountId)
+        .map((acc) => ({
+          value: acc.id,
+          label: acc.name,
+          subtitle: "Tài khoản nhận",
+          rightText: formatVNDMasked(acc.currentBalance, isPrivacyMode),
+          icon: <ArrowLeftRight className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />,
+        })),
+    [accounts, accountId, isPrivacyMode]
+  );
+
+  const categoryOptions: MobilePickerOption[] = useMemo(
+    () =>
+      availableCategories.map((cat) => ({
+        value: cat.id,
+        label: cat.name,
+        icon: (
+          <span
+            className="w-5 h-5 rounded-md flex items-center justify-center"
+            style={{
+              backgroundColor: `${cat.color}20`,
+              color: cat.color,
+            }}
+          >
+            <CategoryIcon name={cat.icon} className="w-3.5 h-3.5" />
+          </span>
+        ),
+      })),
+    [availableCategories]
+  );
+
   const handleDigit = (digit: string) => {
     haptic.light();
+    if (error) setError(null);
     if (numericAmount === 0) {
       setNumericAmount(parseInt(digit, 10));
     } else {
@@ -156,6 +228,7 @@ export function MobileNumpadSheet({
 
   const handleAddQuick = (delta: number) => {
     haptic.light();
+    if (error) setError(null);
     setNumericAmount((prev) => prev + delta);
   };
 
@@ -209,113 +282,154 @@ export function MobileNumpadSheet({
         isOpen={isOpen}
         onClose={onClose}
         zIndexClass="z-[55]"
-        panelClassName="w-full max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-t-[28px] shadow-2xl border-t border-slate-200 dark:border-slate-800 px-4 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] space-y-2.5 max-h-[90dvh] overflow-y-auto flex flex-col select-none"
+        panelClassName="w-full max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-t-[28px] shadow-2xl border-t border-slate-200 dark:border-slate-800 px-4 pt-2.5 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-2.5 max-h-[94dvh] overflow-y-auto flex flex-col select-none"
         ariaLabel="Ghi chép giao dịch nhanh"
       >
         {/* Drag Handle */}
-        <div aria-hidden="true" className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto shrink-0" />
+        <div
+          aria-hidden="true"
+          className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto shrink-0"
+        />
 
-        {/* Header Bar */}
-        <div className="flex items-center justify-between gap-2 pb-1">
+        {/* Header Bar: Clear Hierarchy (Secondary Quét vs Single Primary Lưu GD) */}
+        <div className="flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="min-h-[44px] min-w-[44px] px-3 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors"
           >
             Hủy
           </button>
-          <div className="flex items-center gap-1.5 min-w-0">
-            <h3 className="text-sm sm:text-base font-bold text-[#0F172A] dark:text-slate-100 truncate">
+
+          <div className="flex items-center gap-2 min-w-0">
+            <h3 className="text-sm sm:text-base font-extrabold text-[#0F172A] dark:text-slate-100 truncate">
               Ghi Chép Nhanh
             </h3>
             <button
               type="button"
               onClick={() => setIsScannerOpen(true)}
-              className="min-h-[36px] flex items-center gap-1 px-2.5 py-1 bg-gradient-to-r from-indigo-500 to-blue-600 hover:from-indigo-600 hover:to-blue-700 active:scale-95 text-white rounded-lg text-xs font-bold shadow-xs transition-all cursor-pointer shrink-0"
+              className="min-h-[38px] inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 rounded-xl text-xs font-bold transition-all active:scale-95 cursor-pointer shrink-0"
               title="Quét hóa đơn bằng Gemini AI"
             >
               <Camera className="w-3.5 h-3.5" />
               <span>Quét</span>
             </button>
           </div>
+
           <button
             type="button"
             onClick={handleSave}
-            className="min-h-[40px] text-xs font-bold bg-[#2563EB] text-white px-3.5 py-1.5 rounded-lg shadow-xs hover:bg-blue-700 transition-all active:scale-95 cursor-pointer shrink-0"
+            className="min-h-[44px] text-xs font-extrabold bg-[#2563EB] text-white px-4 py-2 rounded-xl shadow-sm hover:bg-blue-700 transition-all active:scale-95 cursor-pointer shrink-0"
           >
             Lưu GD
           </button>
         </div>
 
         {error && (
-          <div className="p-2 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold rounded-lg flex items-center gap-1.5">
-            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          <div className="p-2.5 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold rounded-xl flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
-        {/* Member & Scope Chooser */}
-        <div className="grid grid-cols-4 gap-1.5 text-xs">
-          <button
-            type="button"
-            onClick={() => setMemberId("HUSBAND")}
-            className={`py-1.5 px-1.5 rounded-lg font-bold border transition-all flex items-center justify-center truncate cursor-pointer ${
-              memberId === "HUSBAND"
-                ? "bg-blue-50 dark:bg-blue-500/15 border-blue-600 text-blue-700 dark:text-blue-300"
-                : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
-            }`}
-          >
-            <MemberBadge member="HUSBAND" husbandName={settings.husbandName} size="xs" inheritColor={memberId === "HUSBAND"} />
-          </button>
+        {/* Member & Scope Separated Clearly (No "Chung | Chung" Ambiguity) */}
+        <div className="space-y-1.5">
+          <div className="grid grid-cols-3 gap-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setMemberId("HUSBAND")}
+              className={`min-h-[38px] py-1.5 px-2 rounded-xl font-bold border transition-all flex items-center justify-center truncate cursor-pointer ${
+                memberId === "HUSBAND"
+                  ? "bg-blue-50 dark:bg-blue-500/15 border-blue-600 text-blue-700 dark:text-blue-300"
+                  : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              <MemberBadge
+                member="HUSBAND"
+                husbandName={settings.husbandName}
+                size="xs"
+                inheritColor={memberId === "HUSBAND"}
+              />
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setMemberId("WIFE")}
-            className={`py-1.5 px-1.5 rounded-lg font-bold border transition-all flex items-center justify-center truncate cursor-pointer ${
-              memberId === "WIFE"
-                ? "bg-rose-50 dark:bg-rose-500/15 border-rose-500 text-rose-700 dark:text-rose-300"
-                : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
-            }`}
-          >
-            <MemberBadge member="WIFE" wifeName={settings.wifeName} size="xs" inheritColor={memberId === "WIFE"} />
-          </button>
+            <button
+              type="button"
+              onClick={() => setMemberId("WIFE")}
+              className={`min-h-[38px] py-1.5 px-2 rounded-xl font-bold border transition-all flex items-center justify-center truncate cursor-pointer ${
+                memberId === "WIFE"
+                  ? "bg-rose-50 dark:bg-rose-500/15 border-rose-500 text-rose-700 dark:text-rose-300"
+                  : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              <MemberBadge
+                member="WIFE"
+                wifeName={settings.wifeName}
+                size="xs"
+                inheritColor={memberId === "WIFE"}
+              />
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setMemberId("SHARED")}
-            className={`py-1.5 px-1.5 rounded-lg font-bold border transition-all flex items-center justify-center truncate cursor-pointer ${
-              memberId === "SHARED"
-                ? "bg-amber-50 dark:bg-amber-500/15 border-amber-500 text-amber-700 dark:text-amber-300"
-                : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
-            }`}
-          >
-            <MemberBadge member="SHARED" sharedLabel="Chung" size="xs" inheritColor={memberId === "SHARED"} />
-          </button>
+            <button
+              type="button"
+              onClick={() => setMemberId("SHARED")}
+              className={`min-h-[38px] py-1.5 px-2 rounded-xl font-bold border transition-all flex items-center justify-center truncate cursor-pointer ${
+                memberId === "SHARED"
+                  ? "bg-amber-50 dark:bg-amber-500/15 border-amber-500 text-amber-700 dark:text-amber-300"
+                  : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              <MemberBadge
+                member="SHARED"
+                sharedLabel="Cả hai"
+                size="xs"
+                inheritColor={memberId === "SHARED"}
+              />
+            </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setScope(scope === "FAMILY" ? "PERSONAL" : "FAMILY")}
-            className={`py-1.5 px-1.5 rounded-lg font-bold border transition-all flex items-center justify-center truncate cursor-pointer ${
-              scope === "FAMILY"
-                ? "bg-emerald-50 dark:bg-emerald-500/15 border-emerald-600 text-emerald-700 dark:text-emerald-300"
-                : "bg-purple-50 dark:bg-purple-500/15 border-purple-500 text-purple-700 dark:text-purple-300"
-            }`}
-          >
-            <ScopeBadge
-              scope={scope === "FAMILY" ? "SHARED" : "PRIVATE"}
-              label={scope === "FAMILY" ? "Chung" : "Riêng"}
-              size="xs"
-              inheritColor
-            />
-          </button>
+          <div className="grid grid-cols-2 gap-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setScope("FAMILY")}
+              className={`min-h-[36px] py-1 px-2.5 rounded-xl font-bold border transition-all flex items-center justify-center cursor-pointer ${
+                scope === "FAMILY"
+                  ? "bg-emerald-50 dark:bg-emerald-500/15 border-emerald-600 text-emerald-700 dark:text-emerald-300"
+                  : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              <ScopeBadge
+                scope="SHARED"
+                label="Quỹ chung"
+                size="xs"
+                inheritColor={scope === "FAMILY"}
+              />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setScope("PERSONAL")}
+              className={`min-h-[36px] py-1 px-2.5 rounded-xl font-bold border transition-all flex items-center justify-center cursor-pointer ${
+                scope === "PERSONAL"
+                  ? "bg-purple-50 dark:bg-purple-500/15 border-purple-500 text-purple-700 dark:text-purple-300"
+                  : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              <ScopeBadge
+                scope="PRIVATE"
+                label="Cá nhân"
+                size="xs"
+                inheritColor={scope === "PERSONAL"}
+              />
+            </button>
+          </div>
         </div>
 
         {/* Type Switcher */}
-        <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg text-xs font-bold">
+        <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-xs font-bold">
           <button
             type="button"
             onClick={() => setType("EXPENSE")}
-            className={`py-1 rounded-md transition-all cursor-pointer ${
+            className={`min-h-[36px] py-1.5 rounded-lg transition-all cursor-pointer ${
               type === "EXPENSE" ? "bg-rose-600 text-white shadow-xs" : "text-slate-600 dark:text-slate-300"
             }`}
           >
@@ -324,7 +438,7 @@ export function MobileNumpadSheet({
           <button
             type="button"
             onClick={() => setType("INCOME")}
-            className={`py-1 rounded-md transition-all cursor-pointer ${
+            className={`min-h-[36px] py-1.5 rounded-lg transition-all cursor-pointer ${
               type === "INCOME" ? "bg-emerald-600 text-white shadow-xs" : "text-slate-600 dark:text-slate-300"
             }`}
           >
@@ -333,7 +447,7 @@ export function MobileNumpadSheet({
           <button
             type="button"
             onClick={() => setType("TRANSFER")}
-            className={`py-1 rounded-md transition-all cursor-pointer ${
+            className={`min-h-[36px] py-1.5 rounded-lg transition-all cursor-pointer ${
               type === "TRANSFER" ? "bg-blue-600 text-white shadow-xs" : "text-slate-600 dark:text-slate-300"
             }`}
           >
@@ -341,13 +455,23 @@ export function MobileNumpadSheet({
           </button>
         </div>
 
-        {/* Large Amount Display */}
-        <div className="bg-[#F8FAFC] dark:bg-slate-800/80 border border-[#E2E8F0] dark:border-slate-700 rounded-xl p-3 text-center">
-          <span className="text-[10px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-widest block mb-0.5">
-            SỐ TIỀN GIAO DỊCH
+        {/* Amount Display (Tap while typing note to return to numpad) */}
+        <div
+          onClick={() => {
+            if (isNoteFocused) {
+              noteInputRef.current?.blur();
+              setIsNoteFocused(false);
+            }
+          }}
+          className={`bg-[#F8FAFC] dark:bg-slate-800/80 border border-[#E2E8F0] dark:border-slate-700 rounded-xl px-3 py-2.5 text-center ${
+            isNoteFocused ? "cursor-pointer" : ""
+          }`}
+        >
+          <span className="text-[10px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-widest block">
+            Số tiền giao dịch
           </span>
           <div
-            className={`text-3xl font-black tracking-tight ${
+            className={`text-2xl sm:text-3xl font-black tracking-tight tabular-nums ${
               isExpense ? "text-[#BE123C] dark:text-rose-400" : "text-[#047857] dark:text-emerald-400"
             }`}
           >
@@ -361,66 +485,53 @@ export function MobileNumpadSheet({
           </div>
         </div>
 
-        {/* Account & Category (or ToAccount) Quick Row */}
-        <div className="grid grid-cols-2 gap-2 text-xs">
-          <div>
-            <select
-              value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
-              className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 font-bold text-slate-800 dark:text-slate-100 text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none cursor-pointer"
-            >
-              {accounts.map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.name}
-                </option>
-              ))}
-            </select>
-          </div>
+        {/* Account & Category Custom Bottom Pickers (Zero Truncation) */}
+        <div className="grid grid-cols-2 gap-2">
+          <MobileBottomPicker
+            title={type === "TRANSFER" ? "Chọn ví nguồn" : "Chọn ví / thẻ thanh toán"}
+            value={accountId}
+            options={accountOptions}
+            onChange={(val) => setAccountId(val)}
+            placeholder="Chọn ví"
+            zIndexClass="z-[70]"
+          />
 
-          <div>
-            {type === "TRANSFER" ? (
-              <select
-                value={toAccountId}
-                onChange={(e) => setToAccountId(e.target.value)}
-                aria-label="Đến tài khoản"
-                className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 font-bold text-slate-800 dark:text-slate-100 text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none cursor-pointer"
-              >
-                {accounts
-                  .filter((a) => a.id !== accountId)
-                  .map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      → {acc.name}
-                    </option>
-                  ))}
-              </select>
-            ) : (
-              <select
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 font-bold text-slate-800 dark:text-slate-100 text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none cursor-pointer"
-              >
-                {availableCategories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
+          {type === "TRANSFER" ? (
+            <MobileBottomPicker
+              title="Chọn ví nhận"
+              value={toAccountId}
+              options={toAccountOptions}
+              onChange={(val) => setToAccountId(val)}
+              placeholder="Ví nhận"
+              zIndexClass="z-[70]"
+            />
+          ) : (
+            <MobileBottomPicker
+              title="Chọn danh mục"
+              value={categoryId}
+              options={categoryOptions}
+              onChange={(val) => setCategoryId(val)}
+              placeholder="Danh mục"
+              zIndexClass="z-[70]"
+            />
+          )}
         </div>
 
-        {/* Ghi chú hoặc nhập nhanh AI */}
-        <div className="flex gap-1.5">
+        {/* Note Input + AI Parse (16px font on mobile to prevent iOS zoom) */}
+        <div className="flex gap-1.5 items-center">
           <input
+            ref={noteInputRef}
             type="text"
             value={note}
+            onFocus={() => setIsNoteFocused(true)}
             onChange={(e) => setNote(e.target.value)}
             placeholder="Ghi chú nhanh (VD: Cafe 55k bằng ACB)..."
-            className="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
+            className="flex-1 min-w-0 min-h-[44px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-base sm:text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
           />
           <button
             type="button"
             disabled={isParsingAi || !note.trim()}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={async () => {
               if (!note.trim()) return;
               setIsParsingAi(true);
@@ -435,6 +546,8 @@ export function MobileNumpadSheet({
                   setAccountId(first.accountId);
                   setMemberId(first.memberId);
                   setScope(first.scope);
+                  noteInputRef.current?.blur();
+                  setIsNoteFocused(false);
                 } else {
                   setError("Chưa nhận diện được số tiền từ câu nhập. VD: 'Cafe 55k bằng ACB'");
                 }
@@ -449,93 +562,116 @@ export function MobileNumpadSheet({
                 setIsParsingAi(false);
               }
             }}
-            className="px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
+            className="min-h-[44px] px-3 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
           >
             {isParsingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
             <span>AI</span>
           </button>
         </div>
 
-        {/* Quick Amount Chips */}
-        <div className="grid grid-cols-5 gap-1.5">
-          <button
-            type="button"
-            onClick={handleAppendZeros}
-            className="h-9 rounded-lg bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/25 text-blue-700 dark:text-blue-300 text-xs font-black border border-blue-200 dark:border-blue-500/30 transition-colors cursor-pointer font-tabular"
-          >
-            +000
-          </button>
-          <button
-            type="button"
-            onClick={() => handleAddQuick(50000)}
-            className="h-9 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer font-tabular"
-          >
-            +50k
-          </button>
-          <button
-            type="button"
-            onClick={() => handleAddQuick(100000)}
-            className="h-9 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer font-tabular"
-          >
-            +100k
-          </button>
-          <button
-            type="button"
-            onClick={() => handleAddQuick(200000)}
-            className="h-9 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer font-tabular"
-          >
-            +200k
-          </button>
-          <button
-            type="button"
-            onClick={() => handleAddQuick(500000)}
-            className="h-9 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer font-tabular"
-          >
-            +500k
-          </button>
-        </div>
-
-        {/* 4x3 Ergonomic Numpad Grid (Thumb-Zone) */}
-        <div className="grid grid-cols-3 gap-1.5 pt-1">
-          {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((digit) => (
+        {/* Auto-collapse Numpad while OS keyboard is active for Note */}
+        {isNoteFocused ? (
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Đang nhập ghi chú — bàn phím số tạm thu gọn
+            </span>
             <button
-              key={digit}
               type="button"
-              onClick={() => handleDigit(digit)}
-              className="h-11 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:bg-slate-200 dark:active:bg-slate-600 active:scale-95 border border-slate-200/80 dark:border-slate-700 text-lg font-black text-[#172B4D] dark:text-slate-100 shadow-2xs transition-all flex items-center justify-center cursor-pointer"
+              onClick={() => {
+                noteInputRef.current?.blur();
+                setIsNoteFocused(false);
+              }}
+              className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
             >
-              {digit}
+              <Keyboard className="w-3.5 h-3.5" />
+              <span>Hiện phím số</span>
+              <ChevronUp className="w-3.5 h-3.5" />
             </button>
-          ))}
+          </div>
+        ) : (
+          <>
+            {/* Quick Amount Chips */}
+            <div className="grid grid-cols-5 gap-1.5">
+              <button
+                type="button"
+                onClick={handleAppendZeros}
+                className="h-10 rounded-xl bg-blue-50 dark:bg-blue-500/15 hover:bg-blue-100 dark:hover:bg-blue-500/25 text-blue-700 dark:text-blue-300 text-xs font-black border border-blue-200 dark:border-blue-500/30 transition-colors cursor-pointer tabular-nums"
+              >
+                +000
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAddQuick(50000)}
+                className="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer tabular-nums"
+              >
+                +50k
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAddQuick(100000)}
+                className="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer tabular-nums"
+              >
+                +100k
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAddQuick(200000)}
+                className="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer tabular-nums"
+              >
+                +200k
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAddQuick(500000)}
+                className="h-10 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer tabular-nums"
+              >
+                +500k
+              </button>
+            </div>
 
-          {/* Row 4: Clear, 0, Backspace */}
-          <button
-            type="button"
-            onClick={handleClear}
-            className="h-11 rounded-xl bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700 active:bg-slate-300 dark:active:bg-slate-600 active:scale-95 text-sm font-bold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-all flex items-center justify-center cursor-pointer"
-          >
-            C
-          </button>
+            {/* 4x3 Ergonomic Numpad Grid (Thumb-Zone) */}
+            <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+              {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((digit) => (
+                <button
+                  key={digit}
+                  type="button"
+                  onClick={() => handleDigit(digit)}
+                  className="h-11 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:bg-slate-200 dark:active:bg-slate-600 active:scale-95 border border-slate-200/80 dark:border-slate-700 text-lg font-black text-[#172B4D] dark:text-slate-100 shadow-2xs transition-all flex items-center justify-center cursor-pointer tabular-nums"
+                >
+                  {digit}
+                </button>
+              ))}
 
-          <button
-            type="button"
-            onClick={() => handleDigit("0")}
-            className="h-11 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:bg-slate-200 dark:active:bg-slate-600 active:scale-95 border border-slate-200/80 dark:border-slate-700 text-lg font-black text-[#172B4D] dark:text-slate-100 shadow-2xs transition-all flex items-center justify-center cursor-pointer"
-          >
-            0
-          </button>
+              <button
+                type="button"
+                onClick={handleClear}
+                aria-label="Xóa toàn bộ số tiền"
+                className="h-11 rounded-xl bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700 active:bg-slate-300 dark:active:bg-slate-600 active:scale-95 text-sm font-bold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-all flex items-center justify-center cursor-pointer"
+              >
+                C
+              </button>
 
-          <button
-            type="button"
-            onClick={handleBackspace}
-            className="h-11 rounded-xl bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700 active:bg-slate-300 dark:active:bg-slate-600 active:scale-95 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-all flex items-center justify-center cursor-pointer"
-          >
-            <Delete className="w-5 h-5" />
-          </button>
-        </div>
+              <button
+                type="button"
+                onClick={() => handleDigit("0")}
+                className="h-11 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 active:bg-slate-200 dark:active:bg-slate-600 active:scale-95 border border-slate-200/80 dark:border-slate-700 text-lg font-black text-[#172B4D] dark:text-slate-100 shadow-2xs transition-all flex items-center justify-center cursor-pointer tabular-nums"
+              >
+                0
+              </button>
+
+              <button
+                type="button"
+                onClick={handleBackspace}
+                aria-label="Xóa một chữ số"
+                className="h-11 rounded-xl bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700 active:bg-slate-300 dark:active:bg-slate-600 active:scale-95 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-all flex items-center justify-center cursor-pointer"
+              >
+                <Delete className="w-5 h-5" />
+              </button>
+            </div>
+          </>
+        )}
       </MotionSheet>
 
-      {/* Modal Quét Hóa Đơn Bằng Gemini AI (z-[60] nằm trên sheet z-[55]) */}
       <ReceiptScannerModal
         isOpen={isScannerOpen}
         onClose={() => setIsScannerOpen(false)}

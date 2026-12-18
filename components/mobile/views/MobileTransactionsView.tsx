@@ -92,7 +92,7 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Tìm theo ghi chú, danh mục, ví..."
-            className="w-full min-h-[40px] pl-9 pr-3 py-2 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 rounded-xl text-xs font-medium text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full min-h-[44px] pl-9 pr-3 py-2 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 rounded-xl text-base sm:text-xs font-medium text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
         <button
@@ -101,7 +101,7 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
             haptic.light();
             onOpenAddModal();
           }}
-          className="min-h-[40px] px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-xs shrink-0 transition-all active:scale-95 cursor-pointer"
+          className="min-h-[44px] px-3.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-xs shrink-0 transition-all active:scale-95 cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
           <span>Ghi 3s</span>
@@ -112,11 +112,11 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
       <MobileMonthSelector />
 
       {/* 2. KHỐI LỌC 4 VIÊN */}
-      <div className="grid grid-cols-4 gap-1.5 text-xs font-bold">
+      <div className="flex overflow-x-auto no-scrollbar sm:grid sm:grid-cols-4 gap-1.5 text-xs font-bold">
         <button
           type="button"
           onClick={() => setQuickFilter("ALL")}
-          className={`min-h-[40px] py-2 px-1 rounded-xl transition-all text-center border cursor-pointer tabular-nums truncate ${
+          className={`shrink-0 min-h-[40px] py-2 px-3 sm:px-1 rounded-xl transition-all text-center border cursor-pointer tabular-nums whitespace-nowrap ${
             quickFilter === "ALL"
               ? "bg-blue-600 border-blue-600 text-white shadow-xs"
               : "bg-white dark:bg-slate-900 border-[#DCE4EE] dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -128,7 +128,7 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
         <button
           type="button"
           onClick={() => setQuickFilter("HUSBAND")}
-          className={`min-h-[40px] py-2 px-1 rounded-xl transition-all text-center border cursor-pointer tabular-nums truncate ${
+          className={`shrink-0 min-h-[40px] py-2 px-3 sm:px-1 rounded-xl transition-all text-center border cursor-pointer tabular-nums whitespace-nowrap ${
             quickFilter === "HUSBAND"
               ? "bg-blue-600 border-blue-600 text-white shadow-xs"
               : "bg-white dark:bg-slate-900 border-[#DCE4EE] dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -140,7 +140,7 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
         <button
           type="button"
           onClick={() => setQuickFilter("WIFE")}
-          className={`min-h-[40px] py-2 px-1 rounded-xl transition-all text-center border cursor-pointer tabular-nums truncate ${
+          className={`shrink-0 min-h-[40px] py-2 px-3 sm:px-1 rounded-xl transition-all text-center border cursor-pointer tabular-nums whitespace-nowrap ${
             quickFilter === "WIFE"
               ? "bg-blue-600 border-blue-600 text-white shadow-xs"
               : "bg-white dark:bg-slate-900 border-[#DCE4EE] dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -152,13 +152,13 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
         <button
           type="button"
           onClick={() => setQuickFilter("FAMILY")}
-          className={`min-h-[40px] py-2 px-1 rounded-xl transition-all text-center border cursor-pointer tabular-nums truncate ${
+          className={`shrink-0 min-h-[40px] py-2 px-3 sm:px-1 rounded-xl transition-all text-center border cursor-pointer tabular-nums whitespace-nowrap ${
             quickFilter === "FAMILY"
               ? "bg-blue-600 border-blue-600 text-white shadow-xs"
               : "bg-white dark:bg-slate-900 border-[#DCE4EE] dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
           }`}
         >
-          Chung ({counts.family})
+          Quỹ chung ({counts.family})
         </button>
       </div>
 
@@ -269,7 +269,7 @@ export function MobileTransactionsView({ onOpenAddModal }: MobileTransactionsVie
                           : "bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30"
                       }`}
                     >
-                      {tx.scope === "FAMILY" ? "Chung" : "Riêng"}
+                      {tx.scope === "FAMILY" ? "Quỹ chung" : "Cá nhân"}
                     </span>
                   </div>
 

@@ -3,7 +3,7 @@
  * @description Modal quét bóc tách hóa đơn thông minh + tách danh mục qua Server-side Gemini AI
  */
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   Camera,
   Upload,
@@ -13,19 +13,23 @@ import {
   RefreshCw,
   AlertCircle,
   Split,
+  Maximize2,
+  Wallet,
 } from "lucide-react";
 import {
   parseReceiptWithGemini,
   ParsedReceiptResult,
 } from "@/lib/geminiReceiptService";
 import { assertAiUploadFileSize, resolveSupportedAiMimeType } from "@/lib/aiFetch";
-import { formatVND } from "@/lib/formatters";
+import { formatVND, formatVNDMasked } from "@/lib/formatters";
 import { useFinance, TransactionInput } from "@/context/FinanceContext";
 import { useActiveTasks } from "@/context/ActiveTaskContext";
 import { FamilyMember, ExpenseScope } from "@/types/finance";
 import { useHaptic } from "@/src/hooks/useHaptic";
 import { MotionDialog } from "@/components/common/MotionPrimitives";
 import { MemberBadge, ScopeBadge } from "@/components/common/MemberBadge";
+import { CategoryIcon } from "@/components/common/CategoryIcon";
+import { MobileBottomPicker, MobilePickerOption } from "@/components/common/MobileBottomPicker";
 
 interface ReceiptScannerModalProps {
   isOpen: boolean;
@@ -40,11 +44,12 @@ export function ReceiptScannerModal({
   onApplyReceipt,
   onApplyTransactions,
 }: ReceiptScannerModalProps) {
-  const { categories, accounts, activePerspective, settings } = useFinance();
+  const { categories, accounts, activePerspective, settings, isPrivacyMode } = useFinance();
   const { startTask, finishTask } = useActiveTasks();
   const haptic = useHaptic();
 
   const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [isImageZoomOpen, setIsImageZoomOpen] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
   const [scanResult, setScanResult] = useState<ParsedReceiptResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -62,7 +67,42 @@ export function ReceiptScannerModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const wasOpenRef = useRef(false);
 
-  const expenseCategories = categories.filter((c) => c.type === "EXPENSE" && !c.isHidden);
+  const expenseCategories = useMemo(
+    () => categories.filter((c) => c.type === "EXPENSE" && !c.isHidden),
+    [categories]
+  );
+
+  const categoryOptions: MobilePickerOption[] = useMemo(
+    () =>
+      expenseCategories.map((c) => ({
+        value: c.id,
+        label: c.name,
+        icon: (
+          <span
+            className="w-5 h-5 rounded-md flex items-center justify-center"
+            style={{ backgroundColor: `${c.color}20`, color: c.color }}
+          >
+            <CategoryIcon name={c.icon} className="w-3.5 h-3.5" />
+          </span>
+        ),
+      })),
+    [expenseCategories]
+  );
+
+  const accountOptions: MobilePickerOption[] = useMemo(
+    () =>
+      accounts.map((a) => ({
+        value: a.id,
+        label: a.name,
+        subtitle: a.type === "CREDIT_CARD" ? "Thẻ tín dụng" : "Tài khoản / Ví",
+        rightText:
+          a.type === "CREDIT_CARD"
+            ? `Nợ ${formatVNDMasked(a.currentBalance, isPrivacyMode)}`
+            : formatVNDMasked(a.currentBalance, isPrivacyMode),
+        icon: <Wallet className="w-4 h-4 text-blue-600 dark:text-blue-400" />,
+      })),
+    [accounts, isPrivacyMode]
+  );
 
   useEffect(() => {
     if (!isOpen) {
@@ -103,6 +143,7 @@ export function ReceiptScannerModal({
 
     setErrorMsg(null);
     setScanResult(null);
+    setIsImageZoomOpen(false);
 
     try {
       assertAiUploadFileSize(file);
@@ -145,6 +186,7 @@ export function ReceiptScannerModal({
 
   const handleReset = () => {
     setImagePreview(null);
+    setIsImageZoomOpen(false);
     setScanResult(null);
     setErrorMsg(null);
     setSplitByItems(false);
@@ -230,25 +272,27 @@ export function ReceiptScannerModal({
   };
 
   return (
-    <MotionDialog
-      isOpen={isOpen}
-      onClose={handleCloseModal}
-      zIndexClass="z-[60]"
-      backdropClassName="bg-slate-900/60 backdrop-blur-xs"
-      panelClassName="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[92dvh]"
-      ariaLabel="Quét hóa đơn thông minh"
-    >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-[#F6F8FB] dark:bg-slate-800/80">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 flex items-center justify-center text-white shadow-xs">
+    <>
+      <MotionDialog
+        isOpen={isOpen}
+        onClose={handleCloseModal}
+        zIndexClass="z-[60]"
+        mobileVariant="fullscreen"
+        backdropClassName="bg-slate-900/60 backdrop-blur-xs"
+        panelClassName="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[92dvh]"
+        ariaLabel="Quét hóa đơn thông minh"
+      >
+        {/* Header with Safe-Area Top */}
+        <div className="flex items-center justify-between px-4 sm:px-5 pt-[calc(0.875rem+env(safe-area-inset-top,0px))] sm:pt-4 pb-3.5 border-b border-slate-100 dark:border-slate-800 bg-[#F6F8FB] dark:bg-slate-800/80 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 flex items-center justify-center text-white shadow-xs shrink-0">
               <Sparkles className="w-5 h-5" />
             </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+            <div className="min-w-0">
+              <h3 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 truncate">
                 Quét Hóa Đơn Thông Minh
               </h3>
-              <p className="text-[11px] text-blue-600 dark:text-blue-400 font-semibold">
+              <p className="text-[11px] text-blue-600 dark:text-blue-400 font-semibold truncate">
                 Gemini Vision AI · Server-Side OCR
               </p>
             </div>
@@ -257,14 +301,14 @@ export function ReceiptScannerModal({
             type="button"
             onClick={handleCloseModal}
             aria-label="Đóng quét hóa đơn"
-            className="w-10 h-10 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+            className="w-11 h-11 rounded-xl flex items-center justify-center text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-4">
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {!imagePreview && (
             <div
               onClick={() => fileInputRef.current?.click()}
@@ -274,200 +318,254 @@ export function ReceiptScannerModal({
                 <Camera className="w-7 h-7" />
               </div>
               <div className="text-center">
-                <p className="text-xs font-bold text-slate-700 dark:text-slate-200">Chụp ảnh hoặc tải hóa đơn lên</p>
-                <p className="text-[11px] text-slate-400 dark:text-slate-400 mt-1">
+                <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                  Chụp ảnh hoặc tải hóa đơn lên
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                   Hỗ trợ bóc tách từng món hàng & tách danh mục tự động
                 </p>
               </div>
               <button
                 type="button"
-                className="mt-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all pointer-events-none"
+                className="mt-2 min-h-[44px] px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all pointer-events-none"
               >
-                <Upload className="w-3.5 h-3.5" />
+                <Upload className="w-4 h-4" />
                 Chọn ảnh hóa đơn
               </button>
             </div>
           )}
 
           {imagePreview && (
-            <div className="space-y-4">
-              <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-900 max-h-48 flex items-center justify-center">
-                <img
-                  src={imagePreview}
-                  alt="Hóa đơn"
-                  className="w-full h-auto object-contain max-h-48 opacity-90"
-                />
-                {isScanning && (
-                  <div className="absolute inset-0 bg-slate-950/70 backdrop-blur-2xs flex flex-col items-center justify-center text-white gap-2.5 p-4 text-center">
-                    <RefreshCw className="w-8 h-8 text-blue-400 animate-spin" />
-                    <p className="text-xs font-bold text-slate-100">
-                      Gemini Vision AI đang đọc hóa đơn...
-                    </p>
-                    <p className="text-[10px] text-slate-300">
-                      Đang nhận diện số tiền, cửa hàng & tách món hàng
-                    </p>
-                  </div>
-                )}
-              </div>
+            <div className="space-y-3.5">
+              {/* Compact Thumbnail Strip once OCR finishes; full preview while scanning or on error */}
+              {scanResult && !isScanning ? (
+                <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+                  <button
+                    type="button"
+                    onClick={() => setIsImageZoomOpen(true)}
+                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
+                  >
+                    <img
+                      src={imagePreview}
+                      alt="Ảnh hóa đơn thu gọn"
+                      className="w-12 h-12 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">
+                          {scanResult.isDemoFallback
+                            ? "Bóc tách mẫu offline"
+                            : "Bóc tách thành công bằng AI"}
+                        </span>
+                      </span>
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block mt-0.5 tabular-nums">
+                        Độ tin cậy {Math.round(scanResult.confidence * 100)}% · Chạm để xem ảnh gốc
+                      </span>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsImageZoomOpen(true)}
+                    className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    <span>Xem ảnh</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-900 max-h-52 flex items-center justify-center">
+                  <img
+                    src={imagePreview}
+                    alt="Hóa đơn"
+                    className="w-full h-auto object-contain max-h-52 opacity-90"
+                  />
+                  {isScanning && (
+                    <div className="absolute inset-0 bg-slate-950/70 backdrop-blur-2xs flex flex-col items-center justify-center text-white gap-2.5 p-4 text-center">
+                      <RefreshCw className="w-8 h-8 text-blue-400 animate-spin" />
+                      <p className="text-xs font-bold text-slate-100">
+                        Gemini Vision AI đang đọc hóa đơn...
+                      </p>
+                      <p className="text-[11px] text-slate-300">
+                        Đang nhận diện số tiền, cửa hàng & tách món hàng
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {errorMsg && (
-                <div className="p-3 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 rounded-xl flex items-center gap-2 text-rose-700 dark:text-rose-300 text-xs">
+                <div className="p-3 bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 rounded-xl flex items-center gap-2 text-rose-700 dark:text-rose-300 text-xs font-semibold">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{errorMsg}</span>
                 </div>
               )}
 
               {scanResult && !isScanning && (
-                <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border border-[#DCE4EE] dark:border-slate-700 rounded-xl space-y-3">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-700">
-                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                      {scanResult.isDemoFallback
-                        ? "Bóc tách mẫu offline (chưa gắn GEMINI_API_KEY)"
-                        : "Bóc tách thành công bằng AI"}
-                    </span>
-                    <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-500/20 px-2 py-0.5 rounded-full">
-                      Tin cậy {Math.round(scanResult.confidence * 100)}%
-                    </span>
-                  </div>
-
-                  {/* Review & Edit Fields */}
-                  <div className="grid grid-cols-2 gap-2.5 text-xs">
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block mb-1">
+                <div className="space-y-3.5">
+                  {/* Review & Edit Fields — 1-col on narrow mobile, 2-col on >= sm */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="min-w-0">
+                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
                         Tổng tiền (VNĐ)
                       </label>
                       <input
-                        type="number"
-                        value={editAmount}
-                        onChange={(e) => setEditAmount(Number(e.target.value) || 0)}
-                        className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-black text-rose-600 dark:text-rose-400 outline-none focus:border-blue-500"
+                        type="text"
+                        inputMode="numeric"
+                        value={editAmount > 0 ? editAmount.toLocaleString("vi-VN") : ""}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[^0-9]/g, "");
+                          setEditAmount(raw ? parseInt(raw, 10) : 0);
+                        }}
+                        placeholder="0"
+                        className="w-full min-w-0 min-h-[44px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-base sm:text-sm font-black tabular-nums text-rose-600 dark:text-rose-400 outline-none focus:border-blue-500"
                       />
                     </div>
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block mb-1">
+
+                    <div className="min-w-0">
+                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
                         Ngày phát sinh
                       </label>
                       <input
                         type="date"
                         value={editDate}
                         onChange={(e) => setEditDate(e.target.value)}
-                        className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-bold text-slate-700 dark:text-slate-100 outline-none focus:border-blue-500"
+                        className="w-full max-w-full min-w-0 min-h-[44px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-base sm:text-sm font-bold tabular-nums text-slate-700 dark:text-slate-100 dark:[color-scheme:dark] outline-none focus:border-blue-500"
                       />
                     </div>
-                    <div className="col-span-2">
-                      <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block mb-1">
+
+                    <div className="sm:col-span-2 min-w-0">
+                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
                         Cửa hàng / Nội dung
                       </label>
                       <input
                         type="text"
                         value={editMerchant}
                         onChange={(e) => setEditMerchant(e.target.value)}
-                        className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 font-bold text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
+                        className="w-full min-w-0 min-h-[44px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-base sm:text-sm font-bold text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
                       />
                     </div>
 
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block mb-1">
+                    <div className="min-w-0">
+                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
                         Danh mục chính
                       </label>
-                      <select
+                      <MobileBottomPicker
+                        title="Chọn danh mục chính"
                         value={editCategoryId}
-                        onChange={(e) => setEditCategoryId(e.target.value)}
-                        className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 font-semibold text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
-                      >
-                        {expenseCategories.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
+                        options={categoryOptions}
+                        onChange={(val) => setEditCategoryId(val)}
+                        zIndexClass="z-[70]"
+                      />
                     </div>
 
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block mb-1">
+                    <div className="min-w-0">
+                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
                         Ví / Thẻ thanh toán
                       </label>
-                      <select
+                      <MobileBottomPicker
+                        title="Chọn ví / thẻ thanh toán"
                         value={editAccountId}
-                        onChange={(e) => setEditAccountId(e.target.value)}
-                        className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 font-semibold text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500"
-                      >
-                        {accounts.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.name}
-                          </option>
-                        ))}
-                      </select>
+                        options={accountOptions}
+                        onChange={(val) => setEditAccountId(val)}
+                        zIndexClass="z-[70]"
+                      />
                     </div>
 
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block mb-1">
-                        Thành viên
+                    {/* Full-Width Member Selector (No Truncation) */}
+                    <div className="sm:col-span-2 min-w-0">
+                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                        Thành viên thực hiện
                       </label>
-                      <div className="grid grid-cols-3 gap-1">
+                      <div className="grid grid-cols-3 gap-2">
                         <button
                           type="button"
                           onClick={() => setEditMemberId("HUSBAND")}
-                          className={`py-1.5 rounded-lg font-bold border text-[11px] flex items-center justify-center px-1 cursor-pointer ${
+                          className={`min-h-[44px] py-2 rounded-xl font-bold border text-xs flex items-center justify-center px-2 cursor-pointer transition-colors ${
                             editMemberId === "HUSBAND"
                               ? "bg-blue-600 text-white border-blue-600"
-                              : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                              : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                           }`}
                         >
-                          <MemberBadge member="HUSBAND" husbandName={settings.husbandName} size="xs" inheritColor={editMemberId === "HUSBAND"} />
+                          <MemberBadge
+                            member="HUSBAND"
+                            husbandName={settings.husbandName}
+                            size="xs"
+                            inheritColor={editMemberId === "HUSBAND"}
+                          />
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditMemberId("WIFE")}
-                          className={`py-1.5 rounded-lg font-bold border text-[11px] flex items-center justify-center px-1 cursor-pointer ${
+                          className={`min-h-[44px] py-2 rounded-xl font-bold border text-xs flex items-center justify-center px-2 cursor-pointer transition-colors ${
                             editMemberId === "WIFE"
                               ? "bg-emerald-600 text-white border-emerald-600"
-                              : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                              : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                           }`}
                         >
-                          <MemberBadge member="WIFE" wifeName={settings.wifeName} size="xs" inheritColor={editMemberId === "WIFE"} />
+                          <MemberBadge
+                            member="WIFE"
+                            wifeName={settings.wifeName}
+                            size="xs"
+                            inheritColor={editMemberId === "WIFE"}
+                          />
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditMemberId("SHARED")}
-                          className={`py-1.5 rounded-lg font-bold border text-[11px] flex items-center justify-center px-1 cursor-pointer ${
+                          className={`min-h-[44px] py-2 rounded-xl font-bold border text-xs flex items-center justify-center px-2 cursor-pointer transition-colors ${
                             editMemberId === "SHARED"
                               ? "bg-amber-600 text-white border-amber-600"
-                              : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                              : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                           }`}
                         >
-                          <MemberBadge member="SHARED" sharedLabel="Chung" size="xs" inheritColor={editMemberId === "SHARED"} />
+                          <MemberBadge
+                            member="SHARED"
+                            sharedLabel="Cả hai"
+                            size="xs"
+                            inheritColor={editMemberId === "SHARED"}
+                          />
                         </button>
                       </div>
                     </div>
 
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block mb-1">
+                    {/* Full-Width Scope Selector */}
+                    <div className="sm:col-span-2 min-w-0">
+                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
                         Phạm vi chi
                       </label>
-                      <div className="grid grid-cols-2 gap-1">
+                      <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
                           onClick={() => setEditScope("FAMILY")}
-                          className={`py-1.5 rounded-lg font-bold border text-[11px] flex items-center justify-center cursor-pointer ${
+                          className={`min-h-[44px] py-2 rounded-xl font-bold border text-xs flex items-center justify-center px-2 cursor-pointer transition-colors ${
                             editScope === "FAMILY"
                               ? "bg-blue-50 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 border-blue-500"
-                              : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                              : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                           }`}
                         >
-                          <ScopeBadge scope="SHARED" label="Chung" size="xs" inheritColor={editScope === "FAMILY"} />
+                          <ScopeBadge
+                            scope="SHARED"
+                            label="Quỹ chung"
+                            size="xs"
+                            inheritColor={editScope === "FAMILY"}
+                          />
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditScope("PERSONAL")}
-                          className={`py-1.5 rounded-lg font-bold border text-[11px] flex items-center justify-center cursor-pointer ${
+                          className={`min-h-[44px] py-2 rounded-xl font-bold border text-xs flex items-center justify-center px-2 cursor-pointer transition-colors ${
                             editScope === "PERSONAL"
                               ? "bg-purple-50 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 border-purple-500"
-                              : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                              : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                           }`}
                         >
-                          <ScopeBadge scope="PRIVATE" label="Riêng" size="xs" inheritColor={editScope === "PERSONAL"} />
+                          <ScopeBadge
+                            scope="PRIVATE"
+                            label="Cá nhân"
+                            size="xs"
+                            inheritColor={editScope === "PERSONAL"}
+                          />
                         </button>
                       </div>
                     </div>
@@ -475,27 +573,27 @@ export function ReceiptScannerModal({
 
                   {/* Itemized Breakdown & Split Toggle */}
                   {scanResult.items && scanResult.items.length > 0 && (
-                    <div className="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    <div className="pt-3 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
                           Chi tiết món hàng ({scanResult.items.length})
                         </span>
                         {scanResult.items.length > 1 && onApplyTransactions && (
                           <button
                             type="button"
                             onClick={() => setSplitByItems((v) => !v)}
-                            className={`flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold border transition-colors cursor-pointer ${
+                            className={`min-h-[36px] flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
                               splitByItems
                                 ? "bg-indigo-600 text-white border-indigo-600"
                                 : "bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/40"
                             }`}
                           >
-                            <Split className="w-3 h-3" />
+                            <Split className="w-3.5 h-3.5" />
                             <span>{splitByItems ? "Đang tách từng GD" : "Tách theo món"}</span>
                           </button>
                         )}
                       </div>
-                      <div className="space-y-1 max-h-28 overflow-y-auto">
+                      <div className="space-y-1.5 max-h-36 overflow-y-auto">
                         {scanResult.items.map((item, idx) => {
                           const itemCat = categories.find(
                             (c) => c.id === (item.suggestedCategoryId || editCategoryId)
@@ -503,17 +601,17 @@ export function ReceiptScannerModal({
                           return (
                             <div
                               key={idx}
-                              className="flex items-center justify-between text-[11px] bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700"
+                              className="flex items-center justify-between gap-2 text-xs bg-slate-50 dark:bg-slate-800/70 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700"
                             >
-                              <span className="text-slate-700 dark:text-slate-200 font-medium truncate pr-2">
+                              <span className="text-slate-700 dark:text-slate-200 font-medium truncate">
                                 {item.name}
                                 {itemCat && (
-                                  <span className="ml-1.5 text-[10px] text-blue-600 dark:text-blue-400 font-semibold">
+                                  <span className="ml-1.5 text-[11px] text-blue-600 dark:text-blue-400 font-semibold">
                                     ({itemCat.name})
                                   </span>
                                 )}
                               </span>
-                              <span className="font-bold text-slate-800 dark:text-slate-100 shrink-0">
+                              <span className="font-bold text-slate-800 dark:text-slate-100 shrink-0 tabular-nums">
                                 {formatVND(item.price)}
                               </span>
                             </div>
@@ -537,15 +635,15 @@ export function ReceiptScannerModal({
           />
         </div>
 
-        {/* Footer */}
-        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+        {/* Sticky Footer with Safe-Area Bottom */}
+        <div className="px-4 sm:px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:pb-3.5 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2.5 shrink-0">
           {imagePreview ? (
             <>
               <button
                 type="button"
                 onClick={handleReset}
                 disabled={isScanning}
-                className="px-3.5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer"
+                className="min-h-[44px] px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer shrink-0 disabled:opacity-50"
               >
                 Chụp lại
               </button>
@@ -553,20 +651,51 @@ export function ReceiptScannerModal({
                 type="button"
                 onClick={handleConfirm}
                 disabled={!scanResult || isScanning}
-                className="flex-1 py-2.5 px-4 bg-blue-600 hover:bg-blue-700 active:scale-95 disabled:opacity-50 disabled:pointer-events-none text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 min-h-[44px] py-2.5 px-4 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none text-white text-xs sm:text-sm font-bold rounded-xl transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <CheckCircle2 className="w-4 h-4" />
-                {splitByItems && scanResult?.items && scanResult.items.length > 1
-                  ? `Lưu ${scanResult.items.length} giao dịch tách món`
-                  : "Xác nhận & Lưu giao dịch"}
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span className="truncate">
+                  {splitByItems && scanResult?.items && scanResult.items.length > 1
+                    ? `Lưu ${scanResult.items.length} giao dịch tách món`
+                    : "Xác nhận & Lưu giao dịch"}
+                </span>
               </button>
             </>
           ) : (
-            <p className="text-[11px] text-slate-400 dark:text-slate-400 mx-auto text-center">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mx-auto text-center">
               Chụp rõ hóa đơn có số tiền và tên cửa hàng để AI nhận diện chuẩn xác nhất.
             </p>
           )}
         </div>
-    </MotionDialog>
+      </MotionDialog>
+
+      {/* Lightbox xem ảnh gốc */}
+      {isImageZoomOpen && imagePreview && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Xem ảnh hóa đơn phóng to"
+          onClick={() => setIsImageZoomOpen(false)}
+          className="fixed inset-0 z-[80] bg-black/90 flex flex-col items-center justify-center p-4 pt-safe pb-safe"
+        >
+          <div className="w-full max-w-lg flex justify-end mb-2">
+            <button
+              type="button"
+              onClick={() => setIsImageZoomOpen(false)}
+              aria-label="Đóng xem ảnh phóng to"
+              className="w-11 h-11 rounded-full bg-white/15 text-white flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <img
+            src={imagePreview}
+            alt="Ảnh hóa đơn gốc"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[82dvh] object-contain rounded-xl"
+          />
+        </div>
+      )}
+    </>
   );
 }

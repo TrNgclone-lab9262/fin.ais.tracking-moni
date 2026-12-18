@@ -10,6 +10,7 @@ import {
   formatChiWeight,
 } from "@/lib/goldEngine";
 import { formatShortVNDMasked, formatVNDMasked } from "@/lib/formatters";
+import { MobileBottomPicker } from "@/components/common/MobileBottomPicker";
 import { GOLD_CATEGORIES } from "./goldConstants";
 
 interface GoldDcaTabProps {
@@ -95,16 +96,30 @@ export function GoldDcaTab({
           </h3>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
+            <div className="min-w-0">
               <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">
                 Loại vàng ưu tiên DCA
               </label>
+              <div className="sm:hidden">
+                <MobileBottomPicker
+                  title="Chọn loại vàng ưu tiên DCA"
+                  value={dcaPlan.targetCategory}
+                  options={GOLD_CATEGORIES.map((c) => ({
+                    value: c,
+                    label: GOLD_CATEGORY_META[c].label,
+                    subtitle: GOLD_CATEGORY_META[c].shortLabel,
+                  }))}
+                  onChange={(val) =>
+                    onUpdateDcaPlan({ targetCategory: val as GoldCategory })
+                  }
+                />
+              </div>
               <select
                 value={dcaPlan.targetCategory}
                 onChange={(e) =>
                   onUpdateDcaPlan({ targetCategory: e.target.value as GoldCategory })
                 }
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
+                className="hidden sm:block w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold"
               >
                 {GOLD_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
@@ -114,12 +129,13 @@ export function GoldDcaTab({
               </select>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">
                 Mục tiêu dự trữ 2027 (chỉ)
               </label>
               <input
                 type="number"
+                inputMode="decimal"
                 step="0.5"
                 min="1"
                 value={dcaPlan.targetReserveChiFor2027}
@@ -128,16 +144,17 @@ export function GoldDcaTab({
                     targetReserveChiFor2027: Math.max(1, Number(e.target.value) || 1),
                   })
                 }
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold tabular-nums"
+                className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-xl sm:rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs font-bold tabular-nums"
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">
                 Khối lượng mua / tháng (chỉ)
               </label>
               <input
                 type="number"
+                inputMode="decimal"
                 step="0.1"
                 min="0.1"
                 value={dcaPlan.monthlyTargetChi}
@@ -148,15 +165,15 @@ export function GoldDcaTab({
                     monthlyBudgetVnd: Math.round(chi * targetQuoteAsk),
                   });
                 }}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold tabular-nums"
+                className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-xl sm:rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs font-bold tabular-nums"
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="block font-bold text-slate-600 dark:text-slate-300 mb-1">
                 Ngân sách DCA dự kiến / tháng
               </label>
-              <div className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 font-black tabular-nums text-amber-800 dark:text-amber-300">
+              <div className="min-h-[44px] sm:min-h-[38px] flex items-center px-3 py-2 rounded-xl sm:rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 font-black tabular-nums text-amber-800 dark:text-amber-300">
                 {formatVNDMasked(
                   Math.round(dcaPlan.monthlyTargetChi * targetQuoteAsk),
                   isPrivacyMode

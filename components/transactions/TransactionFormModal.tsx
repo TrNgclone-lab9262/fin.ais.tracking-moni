@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   X,
   ArrowUpRight,
@@ -14,11 +14,14 @@ import {
   Sparkles,
   Loader2,
   Home,
+  Wallet,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { formatVND } from "@/lib/formatters";
 import { parseNaturalLanguageTransactions } from "@/lib/geminiReceiptService";
 import { DatePicker, SelectInput, TextInput } from "@/components/common/inputs";
+import { MobileBottomPicker } from "@/components/common/MobileBottomPicker";
+import { CategoryIcon } from "@/components/common/CategoryIcon";
 import { MemberBadge, ScopeBadge } from "@/components/common/MemberBadge";
 import { useHaptic } from "@/src/hooks/useHaptic";
 import { useIsFinePointer } from "@/src/hooks/useDialogA11y";
@@ -135,7 +138,7 @@ export function TransactionFormModal({
     }
   }, [isOpen, accounts, accountId, toAccountId]);
 
-  const availableCategories = React.useMemo(
+  const availableCategories = useMemo(
     () =>
       categories.filter(
         (c) =>
@@ -143,6 +146,54 @@ export function TransactionFormModal({
           (!c.isHidden || Boolean(editTransaction && c.id === editTransaction.categoryId))
       ),
     [categories, type, editTransaction]
+  );
+
+  const accountPickerOptions = useMemo(
+    () =>
+      accounts.map((acc) => ({
+        value: acc.id,
+        label: acc.name,
+        subtitle:
+          acc.type === "CREDIT_CARD"
+            ? "Thẻ tín dụng (Dư nợ)"
+            : acc.type === "CASH"
+            ? "Tiền mặt"
+            : "Tài khoản / Ví",
+        rightText: formatVND(acc.currentBalance),
+        icon: <CreditCard className="w-4 h-4 text-blue-600 dark:text-blue-400" />,
+      })),
+    [accounts]
+  );
+
+  const toAccountPickerOptions = useMemo(
+    () =>
+      accounts
+        .filter((a) => a.id !== accountId)
+        .map((acc) => ({
+          value: acc.id,
+          label: acc.name,
+          subtitle: acc.type === "CREDIT_CARD" ? "Thanh toán thẻ" : "Ví nhận",
+          rightText: formatVND(acc.currentBalance),
+          icon: <Wallet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+        })),
+    [accounts, accountId]
+  );
+
+  const categoryPickerOptions = useMemo(
+    () =>
+      availableCategories.map((cat) => ({
+        value: cat.id,
+        label: cat.name,
+        icon: (
+          <span
+            className="w-6 h-6 rounded-md flex items-center justify-center"
+            style={{ backgroundColor: `${cat.color}20`, color: cat.color }}
+          >
+            <CategoryIcon name={cat.icon} className="w-3.5 h-3.5" />
+          </span>
+        ),
+      })),
+    [availableCategories]
   );
 
   useEffect(() => {
@@ -272,18 +323,23 @@ export function TransactionFormModal({
     <MotionDialog
       isOpen={isOpen}
       onClose={onClose}
+      mobileVariant="sheet"
       ariaLabel={editTransaction ? "Chỉnh sửa giao dịch" : "Ghi chép giao dịch gia đình"}
       zIndexClass="z-[55]"
       backdropClassName="bg-black/60 backdrop-blur-xs"
-      panelClassName="w-full max-w-lg bg-white dark:bg-slate-900 rounded-xl shadow-2xl overflow-hidden border border-[#DCE4EE] dark:border-slate-800 flex flex-col max-h-[92dvh]"
+      panelClassName="w-full max-w-lg bg-white dark:bg-slate-900 rounded-t-[24px] sm:rounded-xl shadow-2xl overflow-hidden border border-[#DCE4EE] dark:border-slate-800 flex flex-col max-h-[92dvh]"
     >
+      <div
+        aria-hidden="true"
+        className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mt-2.5 mb-0.5 shrink-0 sm:hidden"
+      />
       {/* Header Modal */}
-      <div className="px-6 py-4 border-b border-[#E9EEF5] dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/70">
-        <div className="flex items-center gap-2">
+      <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-[#E9EEF5] dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/70 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
           <span className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0" aria-hidden="true">
             <Home className="w-4 h-4" />
           </span>
-          <h2 className="text-base sm:text-lg font-bold text-[#172B4D] dark:text-slate-100">
+          <h2 className="text-base sm:text-lg font-bold text-[#172B4D] dark:text-slate-100 truncate">
             {editTransaction ? "Chỉnh sửa giao dịch" : "Ghi chép giao dịch gia đình"}
           </h2>
         </div>
@@ -291,18 +347,18 @@ export function TransactionFormModal({
           type="button"
           onClick={onClose}
           aria-label="Đóng hộp thoại giao dịch"
-          className="w-9 h-9 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 flex items-center justify-center transition-colors cursor-pointer"
+          className="w-10 h-10 sm:w-9 sm:h-9 rounded-full sm:rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 flex items-center justify-center transition-colors cursor-pointer shrink-0"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-6 space-y-4 overflow-y-auto">
           {!editTransaction && (
-            <div className="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-500/15 border border-indigo-200/80 dark:border-indigo-500/30 space-y-1.5">
+            <div className="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-500/15 border border-indigo-200/80 dark:border-indigo-500/30 space-y-2">
               <label className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" />
-                Nhập nhanh bằng câu tự nhiên (VD: &quot;{settings.wifeName} đi WinMart 350k bằng BIDV Credit&quot;)
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>Nhập nhanh bằng câu tự nhiên (VD: &quot;{settings.wifeName} đi WinMart 350k bằng BIDV Credit&quot;)</span>
               </label>
               <div className="flex gap-2">
                 <input
@@ -316,13 +372,13 @@ export function TransactionFormModal({
                     }
                   }}
                   placeholder="Gõ mô tả giao dịch hoặc nhiều khoản cách nhau bằng 'và'..."
-                  className="flex-1 bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-500/40 rounded-lg px-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-indigo-500 placeholder:text-slate-400"
+                  className="flex-1 min-w-0 min-h-[44px] sm:min-h-[36px] bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-500/40 rounded-lg px-3 py-2 sm:py-1.5 text-base sm:text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-indigo-500 placeholder:text-slate-400"
                 />
                 <button
                   type="button"
                   onClick={handleSmartParse}
                   disabled={isParsingAI || !smartText.trim()}
-                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                  className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 sm:py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
                 >
                   {isParsingAI ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                   <span>Điền AI</span>
@@ -347,7 +403,7 @@ export function TransactionFormModal({
               <button
                 type="button"
                 onClick={() => setMemberId("HUSBAND")}
-                className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
+                className={`min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
                   memberId === "HUSBAND"
                     ? "bg-blue-50 dark:bg-blue-500/20 border-blue-600 text-blue-700 dark:text-blue-300 shadow-xs"
                     : "border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -358,7 +414,7 @@ export function TransactionFormModal({
               <button
                 type="button"
                 onClick={() => setMemberId("WIFE")}
-                className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
+                className={`min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
                   memberId === "WIFE"
                     ? "bg-emerald-50 dark:bg-emerald-500/20 border-emerald-600 text-emerald-700 dark:text-emerald-300 shadow-xs"
                     : "border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -369,13 +425,13 @@ export function TransactionFormModal({
               <button
                 type="button"
                 onClick={() => setMemberId("SHARED")}
-                className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-md text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
+                className={`min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
                   memberId === "SHARED"
                     ? "bg-amber-50 dark:bg-amber-500/20 border-amber-600 text-amber-700 dark:text-amber-300 shadow-xs"
                     : "border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                 }`}
               >
-                <MemberBadge member="SHARED" sharedLabel="Chung" size="sm" inheritColor={memberId === "SHARED"} />
+                <MemberBadge member="SHARED" sharedLabel="Quỹ chung" size="sm" inheritColor={memberId === "SHARED"} />
               </button>
             </div>
           </div>
@@ -385,7 +441,7 @@ export function TransactionFormModal({
             <button
               type="button"
               onClick={() => setType("EXPENSE")}
-              className={`flex items-center justify-center gap-1 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+              className={`min-h-[42px] sm:min-h-[36px] flex items-center justify-center gap-1 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
                 type === "EXPENSE"
                   ? "bg-rose-600 text-white shadow-xs"
                   : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
@@ -397,7 +453,7 @@ export function TransactionFormModal({
             <button
               type="button"
               onClick={() => setType("INCOME")}
-              className={`flex items-center justify-center gap-1 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+              className={`min-h-[42px] sm:min-h-[36px] flex items-center justify-center gap-1 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
                 type === "INCOME"
                   ? "bg-emerald-600 text-white shadow-xs"
                   : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
@@ -409,7 +465,7 @@ export function TransactionFormModal({
             <button
               type="button"
               onClick={() => setType("TRANSFER")}
-              className={`flex items-center justify-center gap-1 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+              className={`min-h-[42px] sm:min-h-[36px] flex items-center justify-center gap-1 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
                 type === "TRANSFER"
                   ? "bg-blue-600 text-white shadow-xs"
                   : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
@@ -443,115 +499,166 @@ export function TransactionFormModal({
               <button
                 type="button"
                 onClick={appendZeros}
-                className="px-2.5 py-1 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md text-xs font-black text-slate-700 dark:text-slate-200 shadow-2xs cursor-pointer"
+                className="min-h-[38px] sm:min-h-0 px-3 py-1.5 sm:py-1 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-xs font-black text-slate-700 dark:text-slate-200 shadow-2xs cursor-pointer tabular-nums"
               >
                 +000
               </button>
               <button
                 type="button"
                 onClick={() => addQuickAmount(50000)}
-                className="px-2.5 py-1 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md text-xs font-bold text-slate-700 dark:text-slate-200 shadow-2xs cursor-pointer"
+                className="min-h-[38px] sm:min-h-0 px-3 py-1.5 sm:py-1 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 shadow-2xs cursor-pointer tabular-nums"
               >
                 +50k
               </button>
               <button
                 type="button"
                 onClick={() => addQuickAmount(100000)}
-                className="px-2.5 py-1 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md text-xs font-bold text-slate-700 dark:text-slate-200 shadow-2xs cursor-pointer"
+                className="min-h-[38px] sm:min-h-0 px-3 py-1.5 sm:py-1 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 shadow-2xs cursor-pointer tabular-nums"
               >
                 +100k
               </button>
               <button
                 type="button"
                 onClick={() => addQuickAmount(200000)}
-                className="px-2.5 py-1 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md text-xs font-bold text-slate-700 dark:text-slate-200 shadow-2xs cursor-pointer"
+                className="min-h-[38px] sm:min-h-0 px-3 py-1.5 sm:py-1 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 shadow-2xs cursor-pointer tabular-nums"
               >
                 +200k
               </button>
               <button
                 type="button"
                 onClick={() => addQuickAmount(500000)}
-                className="px-2.5 py-1 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md text-xs font-bold text-slate-700 dark:text-slate-200 shadow-2xs cursor-pointer"
+                className="min-h-[38px] sm:min-h-0 px-3 py-1.5 sm:py-1 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 shadow-2xs cursor-pointer tabular-nums"
               >
                 +500k
               </button>
             </div>
           </div>
 
-          {/* 4. Mục đích chi tiêu */}
+          {/* 4. Phạm vi chi tiêu */}
           {type === "EXPENSE" && (
             <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800/80 p-2 rounded-lg border border-[#DCE4EE] dark:border-slate-700 text-xs">
-              <span className="font-bold text-slate-600 dark:text-slate-300 shrink-0">Mục đích:</span>
+              <span className="font-bold text-slate-600 dark:text-slate-300 shrink-0">Phạm vi:</span>
               <button
                 type="button"
                 onClick={() => setScope("FAMILY")}
-                className={`flex-1 py-1.5 px-2 rounded-md font-bold inline-flex items-center justify-center transition-all cursor-pointer ${
+                className={`min-h-[40px] flex-1 py-2 px-2 rounded-md font-bold inline-flex items-center justify-center transition-all cursor-pointer ${
                   scope === "FAMILY"
                     ? "bg-blue-600 text-white shadow-xs"
                     : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                 }`}
               >
-                <ScopeBadge scope="SHARED" label="Chung gia đình" size="xs" inheritColor={scope === "FAMILY"} />
+                <ScopeBadge scope="SHARED" label="Quỹ chung" size="xs" inheritColor={scope === "FAMILY"} />
               </button>
               <button
                 type="button"
                 onClick={() => setScope("PERSONAL")}
-                className={`flex-1 py-1.5 px-2 rounded-md font-bold inline-flex items-center justify-center transition-all cursor-pointer ${
+                className={`min-h-[40px] flex-1 py-2 px-2 rounded-md font-bold inline-flex items-center justify-center transition-all cursor-pointer ${
                   scope === "PERSONAL"
                     ? "bg-purple-600 text-white shadow-xs"
                     : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                 }`}
               >
-                <ScopeBadge scope="PRIVATE" label="Cá nhân riêng" size="xs" inheritColor={scope === "PERSONAL"} />
+                <ScopeBadge scope="PRIVATE" label="Cá nhân" size="xs" inheritColor={scope === "PERSONAL"} />
               </button>
             </div>
           )}
 
           {/* 5. Chọn Tài Khoản Nguồn */}
-          <SelectInput
-            label={
-              type === "TRANSFER"
+          <div className="sm:hidden space-y-1.5">
+            <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+              {type === "TRANSFER"
                 ? "Từ tài khoản (Nguồn)"
-                : "Tài khoản / Thẻ thanh toán"
-            }
-            value={accountId}
-            onChange={(val) => setAccountId(val)}
-            leadingIcon={<CreditCard className="w-3.5 h-3.5" />}
-            options={accounts.map((acc) => ({
-              value: acc.id,
-              label: `${acc.name} ${
-                acc.type === "CREDIT_CARD"
-                  ? `(Dư nợ: ${formatVND(acc.currentBalance)})`
-                  : `(Số dư: ${formatVND(acc.currentBalance)})`
-              }`,
-            }))}
-          />
+                : "Tài khoản / Thẻ thanh toán"}
+            </label>
+            <MobileBottomPicker
+              title={type === "TRANSFER" ? "Chọn tài khoản nguồn" : "Chọn tài khoản / thẻ"}
+              value={accountId}
+              onChange={(val) => setAccountId(val)}
+              options={accountPickerOptions}
+              leadingIcon={<CreditCard className="w-4 h-4" />}
+              zIndexClass="z-[75]"
+            />
+          </div>
+          <div className="hidden sm:block">
+            <SelectInput
+              label={
+                type === "TRANSFER"
+                  ? "Từ tài khoản (Nguồn)"
+                  : "Tài khoản / Thẻ thanh toán"
+              }
+              value={accountId}
+              onChange={(val) => setAccountId(val)}
+              leadingIcon={<CreditCard className="w-3.5 h-3.5" />}
+              options={accounts.map((acc) => ({
+                value: acc.id,
+                label: `${acc.name} ${
+                  acc.type === "CREDIT_CARD"
+                    ? `(Dư nợ: ${formatVND(acc.currentBalance)})`
+                    : `(Số dư: ${formatVND(acc.currentBalance)})`
+                }`,
+              }))}
+            />
+          </div>
 
           {/* Nếu là Chuyển Khoản -> Chọn Tài Khoản Nhận */}
           {type === "TRANSFER" ? (
-            <SelectInput
-              label="Đến tài khoản (Đích)"
-              value={toAccountId}
-              onChange={(val) => setToAccountId(val)}
-              leadingIcon={<CreditCard className="w-3.5 h-3.5" />}
-              options={accounts
-                .filter((a) => a.id !== accountId)
-                .map((acc) => ({
-                  value: acc.id,
-                  label: acc.name,
-                }))}
-            />
+            <>
+              <div className="sm:hidden space-y-1.5">
+                <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Đến tài khoản (Đích)
+                </label>
+                <MobileBottomPicker
+                  title="Chọn tài khoản nhận"
+                  value={toAccountId}
+                  onChange={(val) => setToAccountId(val)}
+                  options={toAccountPickerOptions}
+                  leadingIcon={<Wallet className="w-4 h-4" />}
+                  zIndexClass="z-[75]"
+                />
+              </div>
+              <div className="hidden sm:block">
+                <SelectInput
+                  label="Đến tài khoản (Đích)"
+                  value={toAccountId}
+                  onChange={(val) => setToAccountId(val)}
+                  leadingIcon={<CreditCard className="w-3.5 h-3.5" />}
+                  options={accounts
+                    .filter((a) => a.id !== accountId)
+                    .map((acc) => ({
+                      value: acc.id,
+                      label: acc.name,
+                    }))}
+                />
+              </div>
+            </>
           ) : (
-            <SelectInput
-              label="Chọn danh mục"
-              value={categoryId}
-              onChange={(val) => setCategoryId(val)}
-              leadingIcon={<Tag className="w-3.5 h-3.5" />}
-              options={availableCategories.map((cat) => ({
-                value: cat.id,
-                label: cat.name,
-              }))}
-            />
+            <>
+              <div className="sm:hidden space-y-1.5">
+                <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Chọn danh mục
+                </label>
+                <MobileBottomPicker
+                  title="Chọn danh mục"
+                  value={categoryId}
+                  onChange={(val) => setCategoryId(val)}
+                  options={categoryPickerOptions}
+                  leadingIcon={<Tag className="w-4 h-4" />}
+                  zIndexClass="z-[75]"
+                />
+              </div>
+              <div className="hidden sm:block">
+                <SelectInput
+                  label="Chọn danh mục"
+                  value={categoryId}
+                  onChange={(val) => setCategoryId(val)}
+                  leadingIcon={<Tag className="w-3.5 h-3.5" />}
+                  options={availableCategories.map((cat) => ({
+                    value: cat.id,
+                    label: cat.name,
+                  }))}
+                />
+              </div>
+            </>
           )}
 
           {/* Ngày Giao dịch & Ghi chú */}
@@ -574,13 +681,13 @@ export function TransactionFormModal({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-2.5 px-4 rounded-md text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+              className="flex-1 min-h-[46px] py-2.5 px-4 rounded-xl sm:rounded-md text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
             >
               Hủy
             </button>
             <button
               type="submit"
-              className={`flex-1 py-2.5 px-4 rounded-md text-xs sm:text-sm font-bold text-white shadow-xs transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer ${
+              className={`flex-1 min-h-[46px] py-2.5 px-4 rounded-xl sm:rounded-md text-xs sm:text-sm font-bold text-white shadow-xs transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer ${
                 type === "EXPENSE"
                   ? "bg-rose-600 hover:bg-rose-700"
                   : type === "INCOME"

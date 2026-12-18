@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { CreditCard, Plus, Pencil, Trash2, X, Eye, Banknote, Landmark } from "lucide-react";
+import { CreditCard, Plus, Pencil, Trash2, X, Eye, Banknote, Landmark, Wallet } from "lucide-react";
 import { useFinance, CreditCardInfo } from "@/context/FinanceContext";
 import { Account, AccountType, FamilyMember } from "@/types/finance";
 import { formatVNDMasked, formatDateVN } from "@/lib/formatters";
@@ -9,6 +9,7 @@ import { CreditCardRepaymentSheet } from "@/components/mobile/sheets/CreditCardR
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { MotionDialog, MotionSheet } from "@/components/common/MotionPrimitives";
 import { MemberBadge } from "@/components/common/MemberBadge";
+import { MobileBottomPicker } from "@/components/common/MobileBottomPicker";
 
 interface MobileAccountsViewProps {
   onOpenAddAccount?: () => void;
@@ -255,17 +256,19 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                   Sao kê: ngày {husbandCreditCard.statementDay} · Hạn trả:{" "}
                   <strong>{husbandCreditCard.dueDateDisplay}</strong>
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
+                    type="button"
                     onClick={() => setDetailAccountId(husbandCreditCard.account.id)}
                     aria-label="Xem sao kê thẻ"
-                    className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                    className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
                   >
-                    <Eye className="w-3.5 h-3.5" />
+                    <Eye className="w-4 h-4" />
                   </button>
                   <button
+                    type="button"
                     onClick={() => setRepayingCard(husbandCreditCard)}
-                    className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
                   >
                     Thanh toán
                   </button>
@@ -317,17 +320,19 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                   Sao kê: ngày {wifeCreditCard.statementDay} · Hạn trả:{" "}
                   <strong>{wifeCreditCard.dueDateDisplay}</strong>
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
+                    type="button"
                     onClick={() => setDetailAccountId(wifeCreditCard.account.id)}
                     aria-label="Xem sao kê thẻ vợ"
-                    className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                    className="w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
                   >
-                    <Eye className="w-3.5 h-3.5" />
+                    <Eye className="w-4 h-4" />
                   </button>
                   <button
+                    type="button"
                     onClick={() => setRepayingCard(wifeCreditCard)}
-                    className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
                   >
                     Thanh toán
                   </button>
@@ -343,8 +348,9 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
         <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200 px-0.5">
           <span>Tài Khoản & Tiền Mặt ({bankAndCashAccounts.length})</span>
           <button
+            type="button"
             onClick={openAdd}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-bold shadow-xs cursor-pointer"
+            className="min-h-[36px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shadow-xs cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Thêm ví/thẻ</span>
@@ -511,11 +517,16 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
       <MotionDialog
         isOpen={isAccountModalOpen}
         onClose={() => setIsAccountModalOpen(false)}
+        mobileVariant="sheet"
         ariaLabel={editingAccount ? "Sửa ví / thẻ" : "Thêm ví / thẻ mới"}
         zIndexClass="z-[55]"
         backdropClassName="bg-black/60 backdrop-blur-xs"
-        panelClassName="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl p-5 border border-[#DCE4EE] dark:border-slate-800 shadow-2xl space-y-3 max-h-[90dvh] overflow-y-auto"
+        panelClassName="w-full max-w-sm bg-white dark:bg-slate-900 rounded-t-[24px] sm:rounded-2xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-5 border border-[#DCE4EE] dark:border-slate-800 shadow-2xl space-y-3 max-h-[90dvh] overflow-y-auto"
       >
+        <div
+          aria-hidden="true"
+          className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 shrink-0 sm:hidden"
+        />
         <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
           <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
             {editingAccount ? "Sửa ví / thẻ" : "Thêm ví / thẻ mới"}
@@ -524,7 +535,7 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
             type="button"
             onClick={() => setIsAccountModalOpen(false)}
             aria-label="Đóng hộp thoại ví"
-            className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="w-10 h-10 rounded-full sm:rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 bg-slate-100 dark:bg-slate-800 sm:bg-transparent hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -544,7 +555,7 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                       key={m}
                       type="button"
                       onClick={() => setOwner(m)}
-                      className={`py-1.5 px-1.5 rounded-lg border flex items-center justify-center cursor-pointer ${
+                      className={`min-h-[44px] py-2 px-1.5 rounded-lg border flex items-center justify-center cursor-pointer ${
                         owner === m
                           ? "bg-blue-600 text-white border-blue-600"
                           : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
@@ -554,7 +565,7 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                         member={m}
                         husbandName={settings.husbandName}
                         wifeName={settings.wifeName}
-                        sharedLabel="Chung"
+                        sharedLabel="Quỹ chung"
                         size="xs"
                         inheritColor={owner === m}
                       />
@@ -570,17 +581,49 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 dark:text-slate-100"
+                  className="w-full min-h-[44px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl sm:rounded-lg px-3 py-2 text-base sm:text-sm font-semibold text-slate-800 dark:text-slate-100"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Loại</label>
+                <div className="sm:hidden">
+                  <MobileBottomPicker
+                    title="Chọn loại tài khoản"
+                    value={type}
+                    disabled={editingAccount !== null}
+                    onChange={(val) => setType(val as AccountType)}
+                    zIndexClass="z-[75]"
+                    leadingIcon={<Wallet className="w-4 h-4" />}
+                    options={[
+                      {
+                        value: "BANK",
+                        label: "Ngân hàng",
+                        icon: <Landmark className="w-4 h-4 text-blue-600 dark:text-blue-400" />,
+                      },
+                      {
+                        value: "CREDIT_CARD",
+                        label: "Thẻ tín dụng",
+                        icon: <CreditCard className="w-4 h-4 text-amber-600 dark:text-amber-400" />,
+                      },
+                      {
+                        value: "CASH",
+                        label: "Tiền mặt",
+                        icon: <Banknote className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+                      },
+                      {
+                        value: "E_WALLET",
+                        label: "Ví điện tử",
+                        icon: <Wallet className="w-4 h-4 text-purple-600 dark:text-purple-400" />,
+                      },
+                    ]}
+                  />
+                </div>
                 <select
                   disabled={editingAccount !== null}
                   value={type}
                   onChange={(e) => setType(e.target.value as AccountType)}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 dark:text-slate-100"
+                  className="hidden sm:block w-full min-h-[42px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 dark:text-slate-100"
                 >
                   <option value="BANK">Ngân hàng</option>
                   <option value="CREDIT_CARD">Thẻ tín dụng</option>
@@ -595,13 +638,14 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                     <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Hạn mức thẻ (VND)</label>
                     <input
                       type="text"
+                      inputMode="numeric"
                       required
                       value={creditLimit}
                       onChange={(e) => {
                         const raw = e.target.value.replace(/[^0-9]/g, "");
                         setCreditLimit(raw ? new Intl.NumberFormat("vi-VN").format(parseInt(raw, 10)) : "");
                       }}
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-slate-800 dark:text-slate-100"
+                      className="w-full min-h-[44px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl sm:rounded-lg px-3 py-2 text-base sm:text-sm font-bold text-slate-800 dark:text-slate-100 tabular-nums"
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -609,22 +653,24 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                       <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Ngày sao kê</label>
                       <input
                         type="number"
+                        inputMode="numeric"
                         min={1}
                         max={28}
                         value={statementDay}
                         onChange={(e) => setStatementDay(e.target.value)}
-                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-slate-800 dark:text-slate-100"
+                        className="w-full min-h-[44px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl sm:rounded-lg px-3 py-2 text-base sm:text-sm font-bold text-slate-800 dark:text-slate-100 tabular-nums"
                       />
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Ngày đáo hạn</label>
                       <input
                         type="number"
+                        inputMode="numeric"
                         min={1}
                         max={28}
                         value={dueDay}
                         onChange={(e) => setDueDay(e.target.value)}
-                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-slate-800 dark:text-slate-100"
+                        className="w-full min-h-[44px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl sm:rounded-lg px-3 py-2 text-base sm:text-sm font-bold text-slate-800 dark:text-slate-100 tabular-nums"
                       />
                     </div>
                   </div>
@@ -634,6 +680,7 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                   <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Số dư đầu kỳ (VND)</label>
                   <input
                     type="text"
+                    inputMode="numeric"
                     value={initialBalance}
                     onChange={(e) => {
                       const trimmed = e.target.value.trim();
@@ -646,7 +693,7 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                         setInitialBalance(isNeg ? `-${formatted}` : formatted);
                       }
                     }}
-                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-slate-800 dark:text-slate-100"
+                    className="w-full min-h-[44px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl sm:rounded-lg px-3 py-2 text-base sm:text-sm font-bold text-slate-800 dark:text-slate-100 tabular-nums"
                   />
                 </div>
               )}
@@ -655,13 +702,13 @@ export function MobileAccountsView({ onOpenAddAccount: _onOpenAddAccount }: Mobi
                 <button
                   type="button"
                   onClick={() => setIsAccountModalOpen(false)}
-                  className="flex-1 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                  className="flex-1 min-h-[44px] py-2 rounded-xl sm:rounded-lg bg-slate-100 dark:bg-slate-800 text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2 rounded-lg bg-blue-600 text-xs font-bold text-white cursor-pointer"
+                  className="flex-1 min-h-[44px] py-2 rounded-xl sm:rounded-lg bg-blue-600 hover:bg-blue-700 text-xs sm:text-sm font-bold text-white cursor-pointer"
                 >
                   Lưu
                 </button>

@@ -15,6 +15,7 @@ interface MotionDialogProps {
   backdropClassName?: string;
   panelClassName?: string;
   wrapperClassName?: string;
+  mobileVariant?: "dialog" | "sheet" | "fullscreen";
   closeOnBackdropClick?: boolean;
   closeOnEscape?: boolean;
   dataTestId?: string;
@@ -29,7 +30,8 @@ export function MotionDialog({
   zIndexClass = "z-[55]",
   backdropClassName = "bg-slate-950/60 backdrop-blur-xs",
   panelClassName = "w-full max-w-lg bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-[#DCE4EE] dark:border-slate-800 overflow-hidden",
-  wrapperClassName = "p-4 pt-safe pb-safe",
+  wrapperClassName,
+  mobileVariant = "dialog",
   closeOnBackdropClick = true,
   closeOnEscape = true,
   dataTestId,
@@ -45,6 +47,21 @@ export function MotionDialog({
     closeOnEscape,
   });
 
+  const resolvedWrapperClass =
+    wrapperClassName ??
+    (mobileVariant === "sheet"
+      ? "p-0 sm:p-4 pt-safe sm:pb-safe items-end sm:items-center"
+      : mobileVariant === "fullscreen"
+        ? "p-0 sm:p-4 items-stretch sm:items-center"
+        : "p-4 pt-safe pb-safe items-center");
+
+  const resolvedMobilePanelClass =
+    mobileVariant === "sheet"
+      ? "max-sm:rounded-t-[24px] max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:max-h-[94dvh]"
+      : mobileVariant === "fullscreen"
+        ? "max-sm:max-w-none max-sm:h-[100dvh] max-sm:max-h-[100dvh] max-sm:rounded-none max-sm:border-0"
+        : "";
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -54,7 +71,7 @@ export function MotionDialog({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: prefersReducedMotion ? 0 : 0.16, ease: EASE_STANDARD }}
-          className={`fixed inset-0 ${zIndexClass} flex items-center justify-center ${wrapperClassName} ${backdropClassName}`}
+          className={`fixed inset-0 ${zIndexClass} flex justify-center ${resolvedWrapperClass} ${backdropClassName}`}
           onClick={closeOnBackdropClick ? onClose : undefined}
           data-testid={dataTestId}
         >
@@ -68,16 +85,20 @@ export function MotionDialog({
             initial={
               prefersReducedMotion
                 ? { opacity: 0 }
-                : { opacity: 0, scale: 0.96, y: 8 }
+                : mobileVariant === "sheet"
+                  ? { opacity: 0, y: 24 }
+                  : { opacity: 0, scale: 0.96, y: 8 }
             }
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={
               prefersReducedMotion
                 ? { opacity: 0 }
-                : { opacity: 0, scale: 0.96, y: 6 }
+                : mobileVariant === "sheet"
+                  ? { opacity: 0, y: 24 }
+                  : { opacity: 0, scale: 0.96, y: 6 }
             }
             transition={{ duration: prefersReducedMotion ? 0 : 0.18, ease: EASE_STANDARD }}
-            className={`outline-none ${panelClassName}`}
+            className={`outline-none ${panelClassName} ${resolvedMobilePanelClass}`}
             onClick={(e) => e.stopPropagation()}
           >
             {children}

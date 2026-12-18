@@ -35,10 +35,11 @@ import {
   ConstructionMilestonesPlan,
   HandoverReadinessResult,
 } from "@/lib/interiorBoqEngine";
-import { formatDateVN, formatShortVNDMasked, formatVNDMasked } from "@/lib/formatters";
+import { formatDateVN, formatShortVNDMasked, formatVND, formatVNDMasked } from "@/lib/formatters";
 import { TableStickyFooter } from "@/components/common/table";
 import { MotionDialog } from "@/components/common/MotionPrimitives";
 import { ModalFooter } from "@/components/common/ModalFooter";
+import { MobileBottomPicker } from "@/components/common/MobileBottomPicker";
 import { GoldSellPrefill } from "./GoldSellModal";
 
 interface GoldSimulatorTabProps {
@@ -432,14 +433,14 @@ export function GoldSimulatorTab({
               Số tiền mặt cần huy động từ Kho Vàng (VNĐ)
             </label>
             <input
-              type="number"
-              step={5_000_000}
-              min={1_000_000}
-              value={simTargetVnd}
-              onChange={(e) =>
-                onChangeSimTargetVnd(Math.max(0, Number(e.target.value) || 0), null)
-              }
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-black tabular-nums"
+              type="text"
+              inputMode="numeric"
+              value={simTargetVnd > 0 ? simTargetVnd.toLocaleString("vi-VN") : ""}
+              onChange={(e) => {
+                const digits = e.target.value.replace(/[^\d]/g, "");
+                onChangeSimTargetVnd(digits ? Number(digits) : 0, null);
+              }}
+              className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-xl sm:rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-sm font-black tabular-nums"
             />
           </div>
 
@@ -877,37 +878,44 @@ export function GoldSimulatorTab({
       <MotionDialog
         isOpen={isBatchModalOpen}
         onClose={() => setIsBatchModalOpen(false)}
+        mobileVariant="sheet"
         zIndexClass="z-[55]"
         ariaLabelledBy="gold-batch-modal-title"
-        panelClassName="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-lg max-h-[90dvh] overflow-y-auto"
+        panelClassName="bg-white dark:bg-slate-900 rounded-t-[24px] sm:rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-lg max-h-[92dvh] sm:max-h-[90dvh] flex flex-col overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-          <div>
-            <h3 id="gold-batch-modal-title" className="text-base font-black text-slate-900 dark:text-slate-100">
-              Xác nhận chốt bán hàng loạt ({simulation.steps.length} lô)
-            </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Trừ đồng loạt {formatChiWeight(simulation.totalSellChi, isPrivacyMode)} theo đúng phương án tối ưu đã mô phỏng.
-            </p>
+        <div className="px-4 sm:px-5 pt-2.5 sm:pt-4 pb-3.5 sm:pb-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
+          <div
+            aria-hidden="true"
+            className="sm:hidden w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mb-2.5"
+          />
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h3 id="gold-batch-modal-title" className="text-base font-black text-slate-900 dark:text-slate-100">
+                Xác nhận chốt bán hàng loạt ({simulation.steps.length} lô)
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                Trừ đồng loạt {formatChiWeight(simulation.totalSellChi, isPrivacyMode)} theo đúng phương án tối ưu đã mô phỏng.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsBatchModalOpen(false)}
+              aria-label="Đóng hộp thoại chốt bán hàng loạt"
+              className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] p-1.5 rounded-full sm:rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsBatchModalOpen(false)}
-            aria-label="Đóng hộp thoại chốt bán hàng loạt"
-            className="min-w-[36px] min-h-[36px] p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
-        <form onSubmit={handleConfirmBatchSale} className="p-5 space-y-4 text-xs">
+        <form onSubmit={handleConfirmBatchSale} className="p-4 sm:p-5 space-y-4 text-xs overflow-y-auto flex-1 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
           {batchError && (
-            <p role="alert" className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-bold">
+            <p role="alert" className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-bold">
               {batchError}
             </p>
           )}
 
-          <div className="grid grid-cols-3 gap-2 tabular-nums">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 tabular-nums">
             <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
               <span className="text-[10.5px] text-slate-500 block">Tổng bán</span>
               <strong className="text-sm font-black text-slate-900 dark:text-white">
@@ -920,7 +928,7 @@ export function GoldSimulatorTab({
                 {formatShortVNDMasked(simulation.totalProceedsVnd, isPrivacyMode)}
               </strong>
             </div>
-            <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+            <div className="col-span-2 sm:col-span-1 p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
               <span className="text-[10.5px] text-slate-500 block">Lãi thực nhận</span>
               <strong
                 className={`text-sm font-black ${
@@ -935,7 +943,7 @@ export function GoldSimulatorTab({
             </div>
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 min-w-0">
             <label className="block font-bold text-slate-600 dark:text-slate-300">
               Ngày chốt bán
             </label>
@@ -944,18 +952,37 @@ export function GoldSimulatorTab({
               required
               value={batchSaleDate}
               onChange={(e) => setBatchSaleDate(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
+              className="w-full min-w-0 max-w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-xl sm:rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs font-semibold"
             />
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 min-w-0">
             <label className="block font-bold text-slate-600 dark:text-slate-300">
               Liên thông Sổ Thu Chi (nạp tổng tiền thu về vào ví)
             </label>
+            <div className="sm:hidden">
+              <MobileBottomPicker
+                title="Chọn ví nhận tiền chốt bán"
+                value={batchLinkAccountId}
+                options={[
+                  {
+                    value: "",
+                    label: "Chỉ ghi nhận trong Kho Vàng",
+                    subtitle: "Không cộng tiền vào ví Thu Chi",
+                  },
+                  ...nonCreditAccounts.map((acc) => ({
+                    value: acc.id,
+                    label: `Nạp tiền vào ví: ${acc.name}`,
+                    rightText: formatVND(acc.currentBalance),
+                  })),
+                ]}
+                onChange={setBatchLinkAccountId}
+              />
+            </div>
             <select
               value={batchLinkAccountId}
               onChange={(e) => setBatchLinkAccountId(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
+              className="hidden sm:block w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
             >
               <option value="">Chỉ ghi nhận trong Kho Vàng</option>
               {nonCreditAccounts.map((acc) => (

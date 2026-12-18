@@ -147,10 +147,11 @@ export function MobilePlanningView() {
   return (
     <div className="space-y-3.5">
       {/* 1. Header Switcher */}
-      <div className="grid grid-cols-4 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-[10px] sm:text-[11px] font-bold">
+      <div className="flex overflow-x-auto no-scrollbar sm:grid sm:grid-cols-4 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl text-xs sm:text-[11px] font-bold">
         <button
+          type="button"
           onClick={() => setActiveTab("GOALS")}
-          className={`min-h-[40px] px-1 py-1.5 rounded-lg transition-all text-center flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
+          className={`shrink-0 min-h-[42px] px-3 sm:px-1 py-1.5 rounded-lg transition-all text-center flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
             activeTab === "GOALS"
               ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs"
               : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
@@ -161,9 +162,10 @@ export function MobilePlanningView() {
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab("CHALLENGES")}
           data-testid="mobile-planning-tab-challenges"
-          className={`min-h-[40px] px-1 py-1.5 rounded-lg transition-all text-center flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
+          className={`shrink-0 min-h-[42px] px-3 sm:px-1 py-1.5 rounded-lg transition-all text-center flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
             activeTab === "CHALLENGES"
               ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs"
               : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
@@ -174,8 +176,9 @@ export function MobilePlanningView() {
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab("BUDGET")}
-          className={`min-h-[40px] px-1 py-1.5 rounded-lg transition-all text-center flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
+          className={`shrink-0 min-h-[42px] px-3 sm:px-1 py-1.5 rounded-lg transition-all text-center flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
             activeTab === "BUDGET"
               ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs"
               : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
@@ -189,7 +192,7 @@ export function MobilePlanningView() {
           type="button"
           data-testid="mobile-planning-tab-categories"
           onClick={() => setActiveTab("CATEGORIES")}
-          className={`min-h-[40px] px-1 py-1.5 rounded-lg transition-all text-center flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
+          className={`shrink-0 min-h-[42px] px-3 sm:px-1 py-1.5 rounded-lg transition-all text-center flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer ${
             activeTab === "CATEGORIES"
               ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-xs"
               : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
@@ -253,8 +256,9 @@ export function MobilePlanningView() {
           <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200 px-0.5">
             <span>Hũ Tích Lũy Tổ Ấm</span>
             <button
+              type="button"
               onClick={openCreateGoal}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-bold shadow-xs cursor-pointer"
+              className="min-h-[36px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shadow-xs cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Tạo hũ mới</span>
@@ -329,26 +333,29 @@ export function MobilePlanningView() {
                 </div>
 
                 <div className="pt-2 border-t border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-2">
                     <button
+                      type="button"
                       onClick={() => openEditGoal(g)}
                       aria-label={`Sửa mục tiêu ${g.name}`}
-                      className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+                      className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 flex items-center justify-center cursor-pointer"
                     >
-                      <Pencil className="w-3.5 h-3.5" />
+                      <Pencil className="w-4 h-4" />
                     </button>
                     <button
+                      type="button"
                       onClick={() => setDeleteGoalId(g.id)}
                       aria-label={`Xóa mục tiêu ${g.name}`}
-                      className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                      className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 flex items-center justify-center cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
 
                   <button
+                    type="button"
                     onClick={() => setDepositingGoal(g)}
-                    className={`px-3 py-1.5 rounded-lg text-white font-bold text-xs flex items-center gap-1 shadow-xs transition-colors cursor-pointer ${
+                    className={`min-h-[40px] px-3.5 py-2 rounded-xl text-white font-bold text-xs flex items-center gap-1 shadow-xs transition-colors cursor-pointer ${
                       isHome ? "bg-[#4F46E5] hover:bg-indigo-700" : "bg-blue-600 hover:bg-blue-700"
                     }`}
                   >
@@ -586,16 +593,26 @@ export function MobilePlanningView() {
       <MotionDialog
         isOpen={isGoalModalOpen}
         onClose={() => setIsGoalModalOpen(false)}
+        mobileVariant="sheet"
         zIndexClass="z-[55]"
         backdropClassName="bg-black/60 backdrop-blur-xs"
-        panelClassName="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl p-5 border border-[#DCE4EE] dark:border-slate-800 shadow-2xl space-y-3 max-h-[90dvh] overflow-y-auto"
+        panelClassName="w-full max-w-sm bg-white dark:bg-slate-900 rounded-t-[24px] sm:rounded-2xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-5 border border-[#DCE4EE] dark:border-slate-800 shadow-2xl space-y-3 max-h-[90dvh] overflow-y-auto"
         ariaLabel={editingGoal ? "Sửa hũ tích lũy" : "Tạo hũ tích lũy mới"}
       >
+            <div
+              aria-hidden="true"
+              className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 shrink-0 sm:hidden"
+            />
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
                 {editingGoal ? "Sửa hũ tích lũy" : "Tạo hũ tích lũy mới"}
               </h3>
-              <button onClick={() => setIsGoalModalOpen(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 cursor-pointer">
+              <button
+                type="button"
+                onClick={() => setIsGoalModalOpen(false)}
+                aria-label="Đóng hộp thoại hũ tích lũy"
+                className="w-10 h-10 rounded-full sm:rounded-lg bg-slate-100 dark:bg-slate-800 sm:bg-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 flex items-center justify-center cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -609,13 +626,14 @@ export function MobilePlanningView() {
                   value={goalName}
                   onChange={(e) => setGoalName(e.target.value)}
                   placeholder="VD: Quỹ du lịch Nhật Bản"
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 dark:text-slate-100"
+                  className="w-full min-h-[44px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl sm:rounded-lg px-3 py-2 text-base sm:text-sm font-semibold text-slate-800 dark:text-slate-100"
                 />
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Số tiền mục tiêu (VND)</label>
                 <input
                   type="text"
+                  inputMode="numeric"
                   required
                   value={goalTarget}
                   onChange={(e) => {
@@ -623,42 +641,43 @@ export function MobilePlanningView() {
                     setGoalTarget(raw ? new Intl.NumberFormat("vi-VN").format(parseInt(raw, 10)) : "");
                   }}
                   placeholder="50.000.000"
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-slate-800 dark:text-slate-100"
+                  className="w-full min-h-[44px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl sm:rounded-lg px-3 py-2 text-base sm:text-sm font-bold text-slate-800 dark:text-slate-100 tabular-nums"
                 />
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Số tiền đã có (VND)</label>
                 <input
                   type="text"
+                  inputMode="numeric"
                   value={goalCurrent}
                   onChange={(e) => {
                     const raw = e.target.value.replace(/[^0-9]/g, "");
                     setGoalCurrent(raw ? new Intl.NumberFormat("vi-VN").format(parseInt(raw, 10)) : "");
                   }}
                   placeholder="0"
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-slate-800 dark:text-slate-100"
+                  className="w-full min-h-[44px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl sm:rounded-lg px-3 py-2 text-base sm:text-sm font-bold text-slate-800 dark:text-slate-100 tabular-nums"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Hạn mục tiêu</label>
                 <input
                   type="date"
                   value={goalDeadline}
                   onChange={(e) => setGoalDeadline(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm font-semibold text-slate-800 dark:text-slate-100"
+                  className="w-full min-w-0 max-w-full min-h-[44px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl sm:rounded-lg px-3 py-2 text-base sm:text-sm font-semibold text-slate-800 dark:text-slate-100"
                 />
               </div>
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setIsGoalModalOpen(false)}
-                  className="flex-1 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                  className="flex-1 min-h-[44px] py-2 rounded-xl sm:rounded-lg bg-slate-100 dark:bg-slate-800 text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2 rounded-lg bg-blue-600 text-xs font-bold text-white cursor-pointer"
+                  className="flex-1 min-h-[44px] py-2 rounded-xl sm:rounded-lg bg-blue-600 hover:bg-blue-700 text-xs sm:text-sm font-bold text-white cursor-pointer"
                 >
                   Lưu mục tiêu
                 </button>
@@ -670,13 +689,18 @@ export function MobilePlanningView() {
       <MotionDialog
         isOpen={editingBudget !== null}
         onClose={() => setEditingBudget(null)}
+        mobileVariant="sheet"
         zIndexClass="z-[55]"
         backdropClassName="bg-black/60 backdrop-blur-xs"
-        panelClassName="w-full max-w-xs bg-white dark:bg-slate-900 rounded-2xl p-5 border border-[#DCE4EE] dark:border-slate-800 shadow-2xl space-y-3"
+        panelClassName="w-full max-w-xs bg-white dark:bg-slate-900 rounded-t-[24px] sm:rounded-2xl p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-5 border border-[#DCE4EE] dark:border-slate-800 shadow-2xl space-y-3"
         ariaLabel={editingBudget ? `Hạn mức ${editingBudget.categoryName}` : "Hạn mức danh mục"}
       >
         {editingBudget && (
           <>
+            <div
+              aria-hidden="true"
+              className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto -mt-1 shrink-0 sm:hidden"
+            />
             <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
               Hạn mức: {editingBudget.categoryName}
             </h3>
@@ -691,7 +715,7 @@ export function MobilePlanningView() {
                   const raw = e.target.value.replace(/[^0-9]/g, "");
                   setBudgetInput(raw ? new Intl.NumberFormat("vi-VN").format(parseInt(raw, 10)) : "");
                 }}
-                className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-right text-base font-black text-slate-800 dark:text-slate-100 tabular-nums"
+                className="w-full min-h-[44px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl sm:rounded-lg px-3 py-2 text-right text-base font-black text-slate-800 dark:text-slate-100 tabular-nums"
               />
               <div className="flex gap-2">
                 {editingBudget.hasExisting && (
@@ -701,7 +725,7 @@ export function MobilePlanningView() {
                       deleteBudget(editingBudget.categoryId, activeMonthKey);
                       setEditingBudget(null);
                     }}
-                    className="px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-xs font-bold text-rose-600 dark:text-rose-400 cursor-pointer"
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl sm:rounded-lg bg-rose-50 dark:bg-rose-500/15 text-xs sm:text-sm font-bold text-rose-600 dark:text-rose-400 cursor-pointer"
                   >
                     Xóa
                   </button>
@@ -709,13 +733,13 @@ export function MobilePlanningView() {
                 <button
                   type="button"
                   onClick={() => setEditingBudget(null)}
-                  className="flex-1 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                  className="flex-1 min-h-[44px] py-2 rounded-xl sm:rounded-lg bg-slate-100 dark:bg-slate-800 text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2 rounded-lg bg-blue-600 text-xs font-bold text-white cursor-pointer"
+                  className="flex-1 min-h-[44px] py-2 rounded-xl sm:rounded-lg bg-blue-600 hover:bg-blue-700 text-xs sm:text-sm font-bold text-white cursor-pointer"
                 >
                   Lưu
                 </button>
