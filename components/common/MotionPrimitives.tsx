@@ -222,7 +222,7 @@ export function MotionDrawer({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: prefersReducedMotion ? 0 : 0.18, ease: EASE_STANDARD }}
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+            className="fixed inset-0 z-0 bg-slate-950/65"
             onClick={onClose}
           />
           <motion.div

@@ -412,7 +412,8 @@ export function TransactionFormModal({
         </button>
       </div>
 
-        <form onSubmit={handleSubmit} className="p-4 sm:p-6 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-6 space-y-4 overflow-y-auto">
+        <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
           {!editTransaction && (
             <div className="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-500/15 border border-indigo-200/80 dark:border-indigo-500/30 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -818,7 +819,9 @@ export function TransactionFormModal({
             />
           </div>
 
-          <div className="pt-2 flex gap-3">
+          </div>
+
+          <div className="shrink-0 px-4 sm:px-6 py-3 sm:py-4 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:pb-4 border-t border-[#E9EEF5] dark:border-slate-800 bg-white dark:bg-slate-900 flex gap-3">
             <button
               type="button"
               onClick={onClose}

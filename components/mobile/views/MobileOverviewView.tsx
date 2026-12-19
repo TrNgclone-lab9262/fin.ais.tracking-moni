@@ -22,6 +22,8 @@ import {
   AlertCircle,
   Check,
   Users,
+  Bot,
+  ArrowRight,
 } from "lucide-react";
 import { useFinance, CreditCardInfo, OverviewSubTab } from "@/context/FinanceContext";
 import {
@@ -42,6 +44,7 @@ import { QuickAddCard } from "@/components/dashboard/QuickAddCard";
 import { FinancialCalendarCard } from "@/components/dashboard/FinancialCalendarCard";
 import { AdvancedAnalyticsSuite } from "@/components/dashboard/AdvancedAnalyticsSuite";
 import { UnifiedNetWorthBanner } from "@/components/dashboard/UnifiedNetWorthBanner";
+import { AiCfoAssistantCard } from "@/components/dashboard/AiCfoAssistantCard";
 import {
   HorizontalCardCarousel,
   MotionDirectionalTabPanel,
@@ -370,6 +373,31 @@ export function MobileOverviewView({
             {/* QUICK ADD NHẬP NHANH (Top 6 danh mục) */}
             <QuickAddCard compact onOpenFullForm={onOpenNumpad} />
 
+            {/* 1-TAP SHORTCUT TO AI CFO & WHAT-IF SIMULATOR */}
+            <button
+              type="button"
+              onClick={() => {
+                haptic.light();
+                setOverviewTab("ANALYTICS");
+              }}
+              className="w-full p-3 rounded-xl bg-gradient-to-r from-indigo-50 to-blue-50 dark:from-indigo-950/50 dark:to-blue-950/50 border border-indigo-200/80 dark:border-indigo-800/60 flex items-center justify-between gap-2.5 text-left tap-spring cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <Bot className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xs font-extrabold text-[#1E3A8A] dark:text-blue-200 block truncate">
+                    Hỏi AI CFO &amp; Mô phỏng What-if
+                  </span>
+                  <span className="text-[11px] text-slate-600 dark:text-slate-300 block truncate">
+                    Thử cắt chi tiêu, trả gốc SKYONE hoặc chốt vàng
+                  </span>
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-indigo-600 dark:text-indigo-300 shrink-0" />
+            </button>
+
             {/* DAILY ALLOWANCE MINI CARD */}
             <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 shadow-xs flex items-center justify-between gap-2">
               <div className="flex items-center gap-3 min-w-0">
@@ -573,6 +601,9 @@ export function MobileOverviewView({
 
         {overviewTab === "ANALYTICS" && (
           <div className="space-y-3.5">
+            {/* AI CFO Q&A + WHAT-IF SIMULATOR */}
+            <AiCfoAssistantCard compact />
+
             {/* AI MONTHLY DIGEST COMPACT CARD */}
             <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 shadow-xs space-y-2.5">
               <div className="flex items-center justify-between gap-2">

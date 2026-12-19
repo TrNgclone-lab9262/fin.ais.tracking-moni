@@ -486,7 +486,7 @@ export function HandoverChecklistTab() {
             <button
               type="button"
               onClick={() => setShowAddSnagForm(false)}
-              className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+              className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
               aria-label="Đóng biểu mẫu thêm lỗi"
             >
               <X className="w-4 h-4" />
@@ -714,7 +714,7 @@ export function HandoverChecklistTab() {
                   <div
                     role="group"
                     aria-label={`Trạng thái kiểm tra ${item.title}`}
-                    className="grid grid-cols-4 sm:inline-flex w-full sm:w-auto rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-800/70 p-0.5 gap-0.5"
+                    className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-800/70 p-0.5 gap-0.5"
                   >
                     {(
                       ["PENDING", "PASSED", "DEFECT_MINOR", "DEFECT_CRITICAL"] as HandoverChecklistStatus[]

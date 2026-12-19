@@ -474,3 +474,236 @@ export async function generateSpendingForecastInsights(
 
   return data.forecastInsights;
 }
+
+export interface CfoChatKeyMetric {
+  label: string;
+  value: string;
+  tone: 'positive' | 'warning' | 'neutral';
+}
+
+export interface CfoChatReply {
+  answer: string;
+  keyMetrics: CfoChatKeyMetric[];
+  actionSteps: string[];
+  followUpQuestions: string[];
+  source: 'gemini' | 'offline';
+}
+
+export interface CfoChatPayload {
+  question: string;
+  monthLabel: string;
+  perspectiveLabel: string;
+  history?: { role: 'user' | 'assistant'; text: string }[];
+  snapshot: {
+    totalHouseholdNetWorthVnd: number;
+    liquidCashVnd: number;
+    shortTermDebtVnd: number;
+    monthlyIncomeVnd: number;
+    monthlyExpenseVnd: number;
+    savingsRatePct: number;
+    topCategories: { name: string; amount: number; percentage: number }[];
+    goldTotalChi: number;
+    goldBidValueVnd: number;
+    goldUnrealizedPnlVnd: number;
+    skyoneProjectName: string;
+    skyoneRemainingDebtVnd: number;
+    skyoneCurrentRatePct: number;
+    skyoneFloatingRatePct: number;
+    skyoneRemainingMonths: number;
+    skyoneMonthlyPaymentVnd: number;
+    skyoneDtiPct: number;
+    interiorScenarioLabel: string;
+    interiorRemainingBudgetVnd: number;
+  };
+  whatIf?: {
+    expenseDeltaPct: number;
+    incomeDeltaVnd: number;
+    extraSkyOnePrepayVnd: number;
+    sellGoldChi: number;
+    floatingRateStressPct: number;
+    projectedMonthlySurplusVnd: number;
+    projectedSavingsRatePct: number;
+    skyoneAnnualInterestSavedVnd: number;
+    skyoneMonthsSavedEst: number;
+    interiorFundingCoveragePct: number;
+    summaryVerdict: string;
+  };
+}
+
+function fmtCompactVnd(vnd: number): string {
+  const abs = Math.abs(Math.round(vnd));
+  const sign = vnd < 0 ? '-' : '';
+  if (abs >= 1_000_000_000) {
+    return `${sign}${(abs / 1_000_000_000).toFixed(2).replace(/\.?0+$/, '')} tỷ`;
+  }
+  if (abs >= 1_000_000) {
+    return `${sign}${Math.round(abs / 1_000_000)} tr`;
+  }
+  return `${sign}${abs.toLocaleString('vi-VN')} đ`;
+}
+
+export function buildOfflineCfoReply(payload: CfoChatPayload): CfoChatReply {
+  const { question, snapshot, whatIf } = payload;
+  const qLower = question.toLowerCase();
+  const surplus = snapshot.monthlyIncomeVnd - snapshot.monthlyExpenseVnd;
+
+  if (whatIf && /(kịch bản|what-if|mô phỏng|trả trước|stress|cắt giảm)/i.test(qLower)) {
+    return {
+      answer: `${whatIf.summaryVerdict} Thặng dư dự kiến sau điều chỉnh đạt ${fmtCompactVnd(whatIf.projectedMonthlySurplusVnd)}/tháng (${whatIf.projectedSavingsRatePct}%), giúp giữ tỷ lệ phủ vốn Nội thất ở mức ${whatIf.interiorFundingCoveragePct}%.`,
+      keyMetrics: [
+        {
+          label: 'Thặng dư/tháng',
+          value: fmtCompactVnd(whatIf.projectedMonthlySurplusVnd),
+          tone: whatIf.projectedMonthlySurplusVnd >= 0 ? 'positive' : 'warning',
+        },
+        {
+          label: 'Tiết kiệm lãi/năm',
+          value: fmtCompactVnd(whatIf.skyoneAnnualInterestSavedVnd),
+          tone: whatIf.skyoneAnnualInterestSavedVnd > 0 ? 'positive' : 'neutral',
+        },
+        {
+          label: 'Phủ vốn Nội thất',
+          value: `${whatIf.interiorFundingCoveragePct}%`,
+          tone: whatIf.interiorFundingCoveragePct >= 90 ? 'positive' : 'warning',
+        },
+      ],
+      actionSteps: [
+        whatIf.extraSkyOnePrepayVnd > 0
+          ? `Giữ lại tối thiểu 60-80tr tiền mặt dự phòng trước khi giải ngân trả gốc ${fmtCompactVnd(whatIf.extraSkyOnePrepayVnd)}.`
+          : 'Duy trì nhịp trích quỹ hàng tháng cho mục tiêu gần nhất (Nội thất Q3/2027).',
+        'Theo dõi sát kỳ thả nổi SKYONE để điều chỉnh phần chi linh hoạt kịp thời.',
+      ],
+      followUpQuestions: [
+        'Có nên bán bớt vàng trả gốc SKYONE lúc này?',
+        'Quỹ dự phòng + Nội thất Q3/2027 đã đủ an toàn chưa?',
+      ],
+      source: 'offline',
+    };
+  }
+
+  if (/(vàng|gold|chỉ|chốt lời)/i.test(qLower)) {
+    const compareSpread = snapshot.skyoneFloatingRatePct - snapshot.skyoneCurrentRatePct;
+    return {
+      answer: `Kho vàng hiện có ${snapshot.goldTotalChi.toFixed(1)} chỉ (giá trị bán ngay ${fmtCompactVnd(snapshot.goldBidValueVnd)}, P&L ${snapshot.goldUnrealizedPnlVnd >= 0 ? '+' : ''}${fmtCompactVnd(snapshot.goldUnrealizedPnlVnd)}). Khi lãi vay ${snapshot.skyoneProjectName} hiện ở mức ${snapshot.skyoneCurrentRatePct}% (thấp hơn thả nổi ${compareSpread > 0 ? `+${compareSpread.toFixed(1)}%` : ''}), bạn nên ưu tiên giữ vàng làm phòng hộ hoặc chỉ chốt từng phần phục vụ bàn giao nội thất thay vì bán tháo trả nợ sớm đang lãi thấp.`,
+      keyMetrics: [
+        { label: 'Kho vàng Bid', value: fmtCompactVnd(snapshot.goldBidValueVnd), tone: 'positive' },
+        {
+          label: 'Lãi/lỗ tạm tính',
+          value: `${snapshot.goldUnrealizedPnlVnd >= 0 ? '+' : ''}${fmtCompactVnd(snapshot.goldUnrealizedPnlVnd)}`,
+          tone: snapshot.goldUnrealizedPnlVnd >= 0 ? 'positive' : 'warning',
+        },
+        {
+          label: 'Lãi vay hiện tại',
+          value: `${snapshot.skyoneCurrentRatePct}%/năm`,
+          tone: 'neutral',
+        },
+      ],
+      actionSteps: [
+        'Chỉ chốt lời vàng từng lô khi gần mốc thanh toán BOQ nội thất Q3/2027 hoặc khi lãi thả nổi vượt 10%/năm.',
+        'Cập nhật giá Bid/Ask định kỳ để kiểm soát biên spread dưới 2%.',
+      ],
+      followUpQuestions: [
+        'Quỹ dự phòng + Nội thất Q3/2027 đã đủ an toàn chưa?',
+        'Nếu lãi suất SKYONE lên 11.5% thì dòng tiền ra sao?',
+      ],
+      source: 'offline',
+    };
+  }
+
+  if (/(nội thất|interior|2027|bàn giao|dự phòng)/i.test(qLower)) {
+    const liquidBuffer = snapshot.liquidCashVnd + snapshot.goldBidValueVnd;
+    const gap = Math.max(0, snapshot.interiorRemainingBudgetVnd - liquidBuffer);
+    return {
+      answer: `Dự toán Nội thất (${snapshot.interiorScenarioLabel}) còn cần ${fmtCompactVnd(snapshot.interiorRemainingBudgetVnd)}, trong khi tổng tiền mặt + vàng Bid hiện đạt ${fmtCompactVnd(liquidBuffer)}. ${gap === 0 ? 'Thanh khoản hiện tại đã đủ bao phủ dự toán, nhưng cần khóa riêng phần dự phòng sinh hoạt 3 tháng.' : `Cần tích lũy thêm tối thiểu ${fmtCompactVnd(gap)} từ thặng dư hàng tháng từ nay tới Q3/2027.`}`,
+      keyMetrics: [
+        { label: 'Cần cho Nội thất', value: fmtCompactVnd(snapshot.interiorRemainingBudgetVnd), tone: 'neutral' },
+        { label: 'Tiền + Vàng hiện có', value: fmtCompactVnd(liquidBuffer), tone: 'positive' },
+        { label: gap === 0 ? 'Trạng thái' : 'Cần tích thêm', value: gap === 0 ? 'Đủ phủ' : fmtCompactVnd(gap), tone: gap === 0 ? 'positive' : 'warning' },
+      ],
+      actionSteps: [
+        'Tách riêng tài khoản hoặc hũ mục tiêu cho các đợt cọc 40% - giao hàng 40% - nghiệm thu 20%.',
+        'Rà soát nhóm nội thất ưu tiên thiết yếu trước để kiểm soát trượt giá BOQ.',
+      ],
+      followUpQuestions: [
+        'Tháng này chi tiêu & tiết kiệm có đạt chuẩn không?',
+        'Có nên bán bớt vàng trả gốc SKYONE lúc này?',
+      ],
+      source: 'offline',
+    };
+  }
+
+  if (/(skyone|lãi suất|thả nổi|trả nợ|dti|vay)/i.test(qLower)) {
+    return {
+      answer: `Khoản vay ${snapshot.skyoneProjectName} còn ${fmtCompactVnd(snapshot.skyoneRemainingDebtVnd)} (${snapshot.skyoneRemainingMonths} tháng), kỳ trả hiện tại ~${fmtCompactVnd(snapshot.skyoneMonthlyPaymentVnd)}/tháng với DTI ${snapshot.skyoneDtiPct.toFixed(1)}%. Chuyển sang Mô phỏng What-if để kéo thanh lãi thả nổi lên 11.5% và kiểm tra ngay mức tiền mặt dự phòng cần giữ.`,
+      keyMetrics: [
+        { label: 'Dư nợ SKYONE', value: fmtCompactVnd(snapshot.skyoneRemainingDebtVnd), tone: 'neutral' },
+        { label: 'Áp lực DTI', value: `${snapshot.skyoneDtiPct.toFixed(1)}%`, tone: snapshot.skyoneDtiPct > 40 ? 'warning' : 'positive' },
+        { label: 'Tiền mặt ròng', value: fmtCompactVnd(snapshot.liquidCashVnd), tone: 'positive' },
+      ],
+      actionSteps: [
+        'Duy trì quỹ đệm lãi suất SKYONE bằng 3-6 tháng trả góp trước thời điểm hết ưu đãi.',
+        'Ưu tiên thanh toán dư nợ thẻ tín dụng ngắn hạn nếu vượt 30% hạn mức.',
+      ],
+      followUpQuestions: [
+        'Có nên bán bớt vàng trả gốc SKYONE lúc này?',
+        'Quỹ dự phòng + Nội thất Q3/2027 đã đủ an toàn chưa?',
+      ],
+      source: 'offline',
+    };
+  }
+
+  const topCat = snapshot.topCategories[0];
+  return {
+    answer: `Tổng gia sản ròng hợp nhất hiện đạt ${fmtCompactVnd(snapshot.totalHouseholdNetWorthVnd)}. Trong ${payload.monthLabel}, 2 vợ chồng thu ${fmtCompactVnd(snapshot.monthlyIncomeVnd)}, chi ${fmtCompactVnd(snapshot.monthlyExpenseVnd)} và ${surplus >= 0 ? `dư ${fmtCompactVnd(surplus)}` : `thâm hụt ${fmtCompactVnd(Math.abs(surplus))}`} (tỷ lệ tiết kiệm ${snapshot.savingsRatePct}%).${topCat ? ` Nhóm chi lớn nhất là ${topCat.name} (${topCat.percentage}%).` : ''}`,
+    keyMetrics: [
+      { label: 'Tiết kiệm kỳ này', value: `${snapshot.savingsRatePct}%`, tone: snapshot.savingsRatePct >= 25 ? 'positive' : 'warning' },
+      { label: 'Tiền mặt & Ví', value: fmtCompactVnd(snapshot.liquidCashVnd), tone: 'positive' },
+      { label: 'Dư nợ thẻ', value: fmtCompactVnd(snapshot.shortTermDebtVnd), tone: snapshot.shortTermDebtVnd > 15_000_000 ? 'warning' : 'neutral' },
+    ],
+    actionSteps: [
+      snapshot.shortTermDebtVnd > 0
+        ? 'Kiểm tra và thanh toán phần dư nợ thẻ tín dụng trước ngày sao kê.'
+        : 'Chuyển phần thặng dư tháng vào Quỹ Nội thất hoặc Kho Tích sản.',
+      'Mở tab Mô phỏng What-if để thử cắt 10-15% nhóm chi linh hoạt xem tốc độ tăng tài sản cả năm.',
+    ],
+    followUpQuestions: [
+      'Có nên bán bớt vàng trả gốc SKYONE lúc này?',
+      'Quỹ dự phòng + Nội thất Q3/2027 đã đủ an toàn chưa?',
+    ],
+    source: 'offline',
+  };
+}
+
+export async function askAiCfoQuestion(payload: CfoChatPayload): Promise<CfoChatReply> {
+  const res = await postAiJson('/api/ai/cfo-chat', payload);
+
+  const data = (await res.json().catch(() => ({}))) as {
+    source?: string;
+    code?: string;
+    reason?: string;
+    message?: string;
+    error?: string;
+    reply?: Omit<CfoChatReply, 'source'>;
+  };
+
+  if (res.ok && data.source === 'gemini' && data.reply) {
+    return {
+      answer: data.reply.answer,
+      keyMetrics: Array.isArray(data.reply.keyMetrics) ? data.reply.keyMetrics : [],
+      actionSteps: Array.isArray(data.reply.actionSteps) ? data.reply.actionSteps : [],
+      followUpQuestions: Array.isArray(data.reply.followUpQuestions)
+        ? data.reply.followUpQuestions
+        : [],
+      source: 'gemini',
+    };
+  }
+
+  if (data.code === 'AI_NOT_CONFIGURED' || data.reason === 'GEMINI_API_KEY_NOT_CONFIGURED') {
+    return buildOfflineCfoReply(payload);
+  }
+
+  throw new Error(
+    data.message || data.error || 'Không thể kết nối AI CFO lúc này. Vui lòng thử lại sau.'
+  );
+}
+

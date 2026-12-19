@@ -353,6 +353,74 @@ export const GoldReferenceQuerySchema = z.object({
 });
 export type GoldReferenceQuery = z.infer<typeof GoldReferenceQuerySchema>;
 
+// 11. POST /api/ai/cfo-chat (AI CFO Q&A grounded in all 4 Sub-Apps + optional What-If simulation)
+export const CfoChatRequestSchema = z.object({
+  question: z
+    .string()
+    .trim()
+    .min(2, 'Câu hỏi cần ít nhất 2 ký tự.')
+    .max(600, 'Câu hỏi không được vượt quá 600 ký tự.'),
+  monthLabel: z.string().trim().max(80).optional().default('Tháng hiện tại'),
+  perspectiveLabel: z.string().trim().max(80).optional().default('Cả nhà'),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        text: z.string().trim().min(1).max(600),
+      })
+    )
+    .max(6)
+    .optional()
+    .default([]),
+  snapshot: z.object({
+    totalHouseholdNetWorthVnd: z.number().finite(),
+    liquidCashVnd: z.number().finite(),
+    shortTermDebtVnd: z.number().finite().min(0),
+    monthlyIncomeVnd: z.number().finite().min(0),
+    monthlyExpenseVnd: z.number().finite().min(0),
+    savingsRatePct: z.number().finite(),
+    topCategories: z
+      .array(
+        z.object({
+          name: z.string().trim().max(100),
+          amount: z.number().finite().min(0),
+          percentage: z.number().finite(),
+        })
+      )
+      .max(8)
+      .optional()
+      .default([]),
+    goldTotalChi: z.number().finite().min(0),
+    goldBidValueVnd: z.number().finite().min(0),
+    goldUnrealizedPnlVnd: z.number().finite(),
+    skyoneProjectName: z.string().trim().max(120).optional().default('SKYONE'),
+    skyoneRemainingDebtVnd: z.number().finite().min(0),
+    skyoneCurrentRatePct: z.number().finite().min(0).max(30),
+    skyoneFloatingRatePct: z.number().finite().min(0).max(30),
+    skyoneRemainingMonths: z.number().int().min(0).max(480),
+    skyoneMonthlyPaymentVnd: z.number().finite().min(0),
+    skyoneDtiPct: z.number().finite().min(0).max(200),
+    interiorScenarioLabel: z.string().trim().max(120).optional().default('Nội thất'),
+    interiorRemainingBudgetVnd: z.number().finite().min(0),
+  }),
+  whatIf: z
+    .object({
+      expenseDeltaPct: z.number().finite(),
+      incomeDeltaVnd: z.number().finite(),
+      extraSkyOnePrepayVnd: z.number().finite().min(0),
+      sellGoldChi: z.number().finite().min(0),
+      floatingRateStressPct: z.number().finite().min(0).max(30),
+      projectedMonthlySurplusVnd: z.number().finite(),
+      projectedSavingsRatePct: z.number().finite(),
+      skyoneAnnualInterestSavedVnd: z.number().finite().min(0),
+      skyoneMonthsSavedEst: z.number().int().min(0),
+      interiorFundingCoveragePct: z.number().finite().min(0).max(100),
+      summaryVerdict: z.string().trim().max(300),
+    })
+    .optional(),
+});
+export type CfoChatRequest = z.infer<typeof CfoChatRequestSchema>;
+
 // ---------------------------------------------------------------------------
 // Gemini Output Validation Schemas (Server-Side Guard)
 // ---------------------------------------------------------------------------
@@ -487,6 +555,23 @@ export const ScanBoqQuoteOutputSchema = z.object({
     )
     .max(30),
 });
+
+export const CfoChatOutputSchema = z.object({
+  answer: z.string().trim().min(1).max(1800),
+  keyMetrics: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1).max(80),
+        value: z.string().trim().min(1).max(80),
+        tone: z.enum(['positive', 'warning', 'neutral']).optional().default('neutral'),
+      })
+    )
+    .max(4)
+    .default([]),
+  actionSteps: z.array(z.string().trim().min(1).max(300)).min(1).max(4),
+  followUpQuestions: z.array(z.string().trim().min(1).max(160)).max(3).default([]),
+});
+export type CfoChatOutput = z.infer<typeof CfoChatOutputSchema>;
 
 // ---------------------------------------------------------------------------
 // Sliding-Window In-Memory Rate Limiter (Pure, Node-Testable)

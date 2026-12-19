@@ -642,7 +642,7 @@ export function BoqModals({
               <label className="text-xs font-bold text-slate-600 dark:text-slate-300">
                 Đợt thanh toán
               </label>
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {(["DEPOSIT", "DELIVERY", "ACCEPTANCE", "OTHER"] as InteriorBoqPaymentStage[]).map(
                   (st) => (
                     <button

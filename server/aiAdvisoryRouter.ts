@@ -1,6 +1,8 @@
 import { Type } from '@google/genai';
 import { Router } from 'express';
 import {
+  CfoChatOutputSchema,
+  CfoChatRequestSchema,
   FinancialInsightsRequestSchema,
   MonthlyDigestOutputSchema,
   MonthlyDigestRequestSchema,
@@ -711,6 +713,166 @@ Hãy phân tích rõ ràng, sắc bén bằng tiếng Việt và trả về JSON
       const mapped = mapGeminiUpstreamError(
         err,
         'Không thể tạo phân tích chiến lược SKYONE bằng Gemini AI lúc này.'
+      );
+      return res.status(mapped.status).json(mapped.body);
+    }
+  });
+
+  // 6. POST /cfo-chat — Grounded Household AI CFO Q&A (Interactions API)
+  router.post('/cfo-chat', async (req, res) => {
+    const parsedReq = CfoChatRequestSchema.safeParse(req.body);
+    if (!parsedReq.success) {
+      return res.status(400).json(formatZodApiError(parsedReq.error));
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        ...buildApiError(
+          'AI_NOT_CONFIGURED',
+          'Chưa cấu hình GEMINI_API_KEY, dùng bộ phân tích tài chính nội bộ.',
+          { fallbackAvailable: true }
+        ),
+        source: 'fallback',
+        reason: 'GEMINI_API_KEY_NOT_CONFIGURED',
+      });
+    }
+
+    try {
+      const { question, monthLabel, perspectiveLabel, history, snapshot, whatIf } =
+        parsedReq.data;
+
+      const historyLines =
+        history.length > 0
+          ? history
+              .map((h) => `${h.role === 'user' ? 'Gia đình' : 'AI CFO'}: ${h.text}`)
+              .join('\n')
+          : 'Chưa có lượt hỏi trước.';
+
+      const whatIfBlock = whatIf
+        ? `\nKịch bản What-if đang bật mô phỏng:
+- Điều chỉnh chi tiêu tháng: ${whatIf.expenseDeltaPct >= 0 ? '+' : ''}${whatIf.expenseDeltaPct}%
+- Thu nhập cộng/trừ thêm: ${whatIf.incomeDeltaVnd.toLocaleString('vi-VN')} đ/tháng
+- Trả trước gốc ${snapshot.skyoneProjectName}: ${whatIf.extraSkyOnePrepayVnd.toLocaleString('vi-VN')} đ
+- Chốt lời Vàng 9999: ${whatIf.sellGoldChi} chỉ
+- Stress lãi suất thả nổi: ${whatIf.floatingRateStressPct}%/năm
+- Thặng dư dự kiến sau mô phỏng: ${whatIf.projectedMonthlySurplusVnd.toLocaleString('vi-VN')} đ/tháng (${whatIf.projectedSavingsRatePct}%)
+- Lãi vay tiết kiệm ước tính/năm: ${whatIf.skyoneAnnualInterestSavedVnd.toLocaleString('vi-VN')} đ (rút ngắn ~${whatIf.skyoneMonthsSavedEst} tháng)
+- Độ phủ vốn Nội thất Q3/2027: ${whatIf.interiorFundingCoveragePct}%
+- Đánh giá hệ thống: ${whatIf.summaryVerdict}`
+        : '';
+
+      const prompt = `Ngữ cảnh tài chính thực tế của gia đình (${monthLabel} · Góc nhìn: ${perspectiveLabel}):
+1. TỔNG QUAN TÀI SẢN (4 Sub-App):
+- Tổng gia sản ròng hợp nhất: ${snapshot.totalHouseholdNetWorthVnd.toLocaleString('vi-VN')} đ
+- Tiền mặt & ví ròng (FINANCE): ${snapshot.liquidCashVnd.toLocaleString('vi-VN')} đ | Nợ thẻ/ngắn hạn: ${snapshot.shortTermDebtVnd.toLocaleString('vi-VN')} đ
+- Dòng tiền kỳ này: Thu ${snapshot.monthlyIncomeVnd.toLocaleString('vi-VN')} đ | Chi ${snapshot.monthlyExpenseVnd.toLocaleString('vi-VN')} đ | Tỷ lệ tiết kiệm ${snapshot.savingsRatePct}%
+- Top danh mục chi: ${snapshot.topCategories.map((c) => `${c.name} (${c.percentage}%, ${c.amount.toLocaleString('vi-VN')} đ)`).join(', ') || 'Chưa có'}
+
+2. KHO VÀNG 9999 (GOLD):
+- Tổng nắm giữ: ${snapshot.goldTotalChi.toFixed(2)} chỉ | Giá trị bán ngay (Bid): ${snapshot.goldBidValueVnd.toLocaleString('vi-VN')} đ | Lãi/lỗ chưa chốt: ${snapshot.goldUnrealizedPnlVnd.toLocaleString('vi-VN')} đ
+
+3. KHOẢN VAY BĐS (${snapshot.skyoneProjectName} - SKYONE):
+- Dư nợ còn lại: ${snapshot.skyoneRemainingDebtVnd.toLocaleString('vi-VN')} đ | Lãi hiện hành: ${snapshot.skyoneCurrentRatePct}% | Lãi thả nổi dự kiến: ${snapshot.skyoneFloatingRatePct}%
+- Còn ${snapshot.skyoneRemainingMonths} tháng | Kỳ đóng hàng tháng ~${snapshot.skyoneMonthlyPaymentVnd.toLocaleString('vi-VN')} đ | DTI: ${snapshot.skyoneDtiPct.toFixed(1)}%
+
+4. NỘI THẤT Q3/2027 (${snapshot.interiorScenarioLabel} - INTERIOR):
+- Dự toán còn cần chuẩn bị: ${snapshot.interiorRemainingBudgetVnd.toLocaleString('vi-VN')} đ${whatIfBlock}
+
+Lịch sử trao đổi gần đây:
+${historyLines}
+
+Câu hỏi mới của 2 vợ chồng:
+"${question}"`;
+
+      const interaction = await withAbortableTimeout(GEMINI_TEXT_TIMEOUT_MS, (abortSignal) =>
+        ai.interactions.create(
+          {
+            model: geminiModel,
+            input: prompt,
+            system_instruction:
+              'Bạn là AI CFO riêng của một cặp vợ chồng trẻ tại Việt Nam. Hãy trả lời súc tích, thân thiện, thực tế bằng tiếng Việt dựa chính xác trên số liệu 4 phân hệ được cung cấp. Tuyệt đối không bịa thêm tài sản hay số tiền không có trong ngữ cảnh. Trả về JSON đúng schema gồm: answer (2-4 câu súc tích đi thẳng trọng tâm), keyMetrics (2-3 thẻ số nổi bật ngắn gọn), actionSteps (1-3 bước hành động cụ thể trong 30 ngày tới), followUpQuestions (2 câu hỏi gợi ý tiếp theo).',
+            store: false,
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: {
+                type: 'object',
+                properties: {
+                  answer: { type: 'string' },
+                  keyMetrics: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        label: { type: 'string' },
+                        value: { type: 'string' },
+                        tone: { type: 'string', enum: ['positive', 'warning', 'neutral'] },
+                      },
+                      required: ['label', 'value'],
+                    },
+                  },
+                  actionSteps: {
+                    type: 'array',
+                    items: { type: 'string' },
+                  },
+                  followUpQuestions: {
+                    type: 'array',
+                    items: { type: 'string' },
+                  },
+                },
+                required: ['answer', 'keyMetrics', 'actionSteps', 'followUpQuestions'],
+              },
+            },
+          },
+          { signal: abortSignal }
+        )
+      );
+
+      const rawOutputText = interaction.output_text;
+      const parsed = safeParseGeminiJson<Record<string, unknown>>(rawOutputText);
+      const validated = CfoChatOutputSchema.safeParse({
+        answer: typeof parsed.answer === 'string' ? parsed.answer.trim() : '',
+        keyMetrics: Array.isArray(parsed.keyMetrics)
+          ? parsed.keyMetrics
+              .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object'))
+              .slice(0, 4)
+              .map((m) => ({
+                label: String(m.label || '').trim(),
+                value: String(m.value || '').trim(),
+                tone:
+                  m.tone === 'positive' || m.tone === 'warning' ? m.tone : ('neutral' as const),
+              }))
+              .filter((m) => m.label && m.value)
+          : [],
+        actionSteps: Array.isArray(parsed.actionSteps)
+          ? parsed.actionSteps
+              .map((s) => String(s || '').trim())
+              .filter(Boolean)
+              .slice(0, 4)
+          : [],
+        followUpQuestions: Array.isArray(parsed.followUpQuestions)
+          ? parsed.followUpQuestions
+              .map((q) => String(q || '').trim())
+              .filter(Boolean)
+              .slice(0, 3)
+          : [],
+      });
+
+      if (!validated.success) {
+        throw new GeminiInvalidJsonError('Phản hồi từ AI CFO chưa đầy đủ cấu trúc.');
+      }
+
+      return res.json({
+        ok: true,
+        source: 'gemini',
+        reply: validated.data,
+      });
+    } catch (err) {
+      console.error('[AI CFO Chat Error]', err);
+      const mapped = mapGeminiUpstreamError(
+        err,
+        'Không thể kết nối AI CFO lúc này. Vui lòng thử lại sau.'
       );
       return res.status(mapped.status).json(mapped.body);
     }

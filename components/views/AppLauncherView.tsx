@@ -17,6 +17,10 @@ import {
   LayoutGrid,
   Eye,
   EyeOff,
+  Zap,
+  Bot,
+  Coins,
+  ScanLine,
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import {
@@ -40,8 +44,11 @@ import { formatShortVNDMasked } from "@/lib/formatters";
 import { UnifiedNetWorthBanner } from "@/components/dashboard/UnifiedNetWorthBanner";
 import { useResponsive } from "@/src/hooks/useResponsive";
 
+export type LauncherQuickAction = "QUICK_ENTRY" | "AI_CFO" | "GOLD_PRICES" | "SCAN_RECEIPT";
+
 interface AppLauncherViewProps {
   onOpenBackupModal: () => void;
+  onQuickAction?: (action: LauncherQuickAction) => void;
 }
 
 const APP_ICON_MAP: Record<
@@ -99,7 +106,10 @@ const ACCENT_STYLES: Record<
   },
 };
 
-export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
+export function AppLauncherView({
+  onOpenBackupModal,
+  onQuickAction,
+}: AppLauncherViewProps) {
   const {
     settings,
     summary,
@@ -394,7 +404,7 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] flex flex-col transition-colors duration-200">
       {/* Top Utility Header (Mobile: tối giản · Desktop: đầy đủ) */}
-      <header className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-[var(--border-subtle)] sticky top-0 z-30 pt-safe">
+      <header className="bg-[#FFFFFF] dark:bg-[#0B1220] md:bg-white/95 md:dark:bg-slate-900/95 md:backdrop-blur-md border-b border-[var(--border-subtle)] sticky top-0 z-30 pt-safe">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#0F172A] dark:bg-blue-600 text-white flex items-center justify-center shrink-0">
@@ -534,6 +544,68 @@ export function AppLauncherView({ onOpenBackupModal }: AppLauncherViewProps) {
             showPrivacyToggle
             collapsibleBreakdownOnMobile
           />
+
+          {/* Thao tác nhanh 1 chạm */}
+          <section aria-label="Thao tác nhanh" className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {(
+              [
+                {
+                  id: "QUICK_ENTRY" as const,
+                  label: "Ghi nhanh 3s",
+                  icon: Zap,
+                  toneCls:
+                    "bg-blue-50/90 dark:bg-blue-950/50 border-blue-200/80 dark:border-blue-800/70 text-[#1E3A8A] dark:text-blue-200 hover:bg-blue-100/80 dark:hover:bg-blue-900/50",
+                  iconCls: "text-blue-600 dark:text-blue-400",
+                },
+                {
+                  id: "AI_CFO" as const,
+                  label: "Hỏi AI CFO",
+                  icon: Bot,
+                  toneCls:
+                    "bg-indigo-50/90 dark:bg-indigo-950/50 border-indigo-200/80 dark:border-indigo-800/70 text-[#312E81] dark:text-indigo-200 hover:bg-indigo-100/80 dark:hover:bg-indigo-900/50",
+                  iconCls: "text-indigo-600 dark:text-indigo-400",
+                },
+                {
+                  id: "GOLD_PRICES" as const,
+                  label: "Giá Vàng 9999",
+                  icon: Coins,
+                  toneCls:
+                    "bg-amber-50/90 dark:bg-amber-950/50 border-amber-200/80 dark:border-amber-800/70 text-amber-900 dark:text-amber-200 hover:bg-amber-100/80 dark:hover:bg-amber-900/50",
+                  iconCls: "text-amber-600 dark:text-amber-400",
+                },
+                {
+                  id: "SCAN_RECEIPT" as const,
+                  label: "Quét hóa đơn",
+                  icon: ScanLine,
+                  toneCls:
+                    "bg-emerald-50/90 dark:bg-emerald-950/50 border-emerald-200/80 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/50",
+                  iconCls: "text-emerald-600 dark:text-emerald-400",
+                },
+              ] as const
+            ).map((qa) => {
+              const QaIcon = qa.icon;
+              return (
+                <button
+                  key={qa.id}
+                  type="button"
+                  data-testid={`launcher-qa-${qa.id.toLowerCase()}`}
+                  onClick={() => {
+                    if (onQuickAction) {
+                      onQuickAction(qa.id);
+                    } else if (qa.id === "GOLD_PRICES") {
+                      switchSubApp("GOLD", { goldTab: "PRICES" });
+                    } else {
+                      switchSubApp("FINANCE", { financeTab: "overview" });
+                    }
+                  }}
+                  className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-extrabold inline-flex items-center justify-center gap-2 transition-colors tap-spring cursor-pointer ${qa.toneCls}`}
+                >
+                  <QaIcon className={`w-4 h-4 shrink-0 ${qa.iconCls}`} />
+                  <span className="truncate">{qa.label}</span>
+                </button>
+              );
+            })}
+          </section>
 
           {/* Unified Depth Peek Carousel Stage (Mobile & Desktop share identical visual language) */}
           <section

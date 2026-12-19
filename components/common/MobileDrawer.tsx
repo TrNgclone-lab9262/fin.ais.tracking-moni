@@ -199,39 +199,42 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
       isOpen={isOpen}
       onClose={onClose}
       ariaLabel={`Menu ${theme.brandTitle}`}
-      zIndexClass="z-[45]"
-      panelClassName={`relative w-full max-w-[320px] text-white h-full pt-safe pb-safe shadow-2xl flex flex-col justify-between z-10 select-none ${theme.drawerBg}`}
+      zIndexClass="z-[60]"
+      panelClassName={`relative w-full max-w-[320px] text-white h-full pb-safe shadow-2xl flex flex-col justify-between z-10 isolate select-none ${theme.drawerBg}`}
     >
-        <div className="overflow-y-auto flex-1">
-          {/* Brand Header */}
-          <div className="h-18 flex items-center justify-between px-4 border-b border-white/15">
-            <div className="flex items-center gap-3 min-w-0">
-              <div
-                className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${theme.sidebarIconBox}`}
-              >
-                <BrandIconSvg className="w-7 h-7" />
-              </div>
-              <div className="min-w-0">
-                <span className="font-display font-extrabold text-base tracking-tight block leading-tight truncate">
-                  {theme.brandTitle}
-                </span>
-                <span
-                  className={`text-[11px] font-semibold block truncate mt-0.5 ${theme.sidebarSubtitleText}`}
-                >
-                  {theme.brandSubtitle}
-                </span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Đóng menu"
-              className="w-11 h-11 rounded-lg text-white/80 hover:text-white hover:bg-white/15 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+        {/* Pinned Brand Header (tách khỏi vùng cuộn & có nền đặc tránh iOS top-edge blur) */}
+        <div
+          className={`shrink-0 pt-[max(0.875rem,calc(env(safe-area-inset-top,0px)+0.75rem))] pb-3.5 px-4 flex items-center justify-between border-b border-white/15 ${theme.drawerHeaderBg}`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${theme.sidebarIconBox}`}
             >
-              <X className="w-5 h-5" />
-            </button>
+              <BrandIconSvg className="w-7 h-7" />
+            </div>
+            <div className="min-w-0">
+              <span className="font-display font-extrabold text-base tracking-tight block leading-tight truncate">
+                {theme.brandTitle}
+              </span>
+              <span
+                className={`text-[11px] font-semibold block truncate mt-0.5 ${theme.sidebarSubtitleText}`}
+              >
+                {theme.brandSubtitle}
+              </span>
+            </div>
           </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng menu"
+            className="w-11 h-11 rounded-lg text-white/80 hover:text-white hover:bg-white/15 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="overflow-y-auto flex-1 overscroll-contain">
 
           {/* Family Mini Profile & Perspective Switcher */}
           <div className={`p-3.5 mx-3 my-3 rounded-xl space-y-2.5 ${theme.drawerCardBg}`}>

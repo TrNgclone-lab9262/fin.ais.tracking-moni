@@ -164,7 +164,7 @@ export function SkyOneStrategyChartPanel({
                   key={rate}
                   type="button"
                   onClick={() => setProjectedFloatingRate(rate)}
-                  className={`min-h-[34px] rounded-lg text-[11px] font-bold tabular-nums transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[38px] sm:min-h-[34px] rounded-lg text-[11px] font-bold tabular-nums transition-colors whitespace-nowrap cursor-pointer ${
                     Math.abs(projectedFloatingRate - rate) < 0.05
                       ? "bg-amber-500 text-slate-950"
                       : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"

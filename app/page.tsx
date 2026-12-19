@@ -178,6 +178,7 @@ export default function HomePage() {
     isAppLocked,
     hasPasscodeProtection,
     switchSubApp,
+    setOverviewTab,
     openAppLauncher,
     systemHubState,
     openSystemHub,
@@ -522,7 +523,33 @@ export default function HomePage() {
                   </div>
                 }
               >
-                <LazyAppLauncherView onOpenBackupModal={() => setIsBackupModalOpen(true)} />
+                <LazyAppLauncherView
+                  onOpenBackupModal={() => setIsBackupModalOpen(true)}
+                  onQuickAction={(action) => {
+                    if (action === "GOLD_PRICES") {
+                      switchSubApp("GOLD", { goldTab: "PRICES" });
+                      return;
+                    }
+                    if (action === "AI_CFO") {
+                      switchSubApp("FINANCE", { financeTab: "overview" });
+                      setOverviewTab("ANALYTICS");
+                      return;
+                    }
+                    if (action === "SCAN_RECEIPT") {
+                      switchSubApp("FINANCE", { financeTab: "overview" });
+                      setOverviewTab("CASHFLOW");
+                      setIsGlobalScannerOpen(true);
+                      return;
+                    }
+                    switchSubApp("FINANCE", { financeTab: "overview" });
+                    setOverviewTab("CASHFLOW");
+                    if (isMobileShell) {
+                      setIsMobileNumpadOpen(true);
+                    } else {
+                      openAddTransactionModal();
+                    }
+                  }}
+                />
               </Suspense>
             </ModuleChunkErrorBoundary>
           </div>

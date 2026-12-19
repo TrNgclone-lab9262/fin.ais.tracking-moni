@@ -74,6 +74,21 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"] {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  @media (max-width: 767px) {
+    input,
+    select,
+    textarea {
+      font-size: max(16px, 1rem);
+    }
+  }
+
   :focus-visible {
     outline: 2px solid #2563eb;
     outline-offset: 2px;
@@ -129,6 +144,11 @@ html.theme-transitioning *::after {
   ::view-transition-new(*) {
     animation: none !important;
   }
+
+  .tap-spring:active,
+  .tap-spring-sm:active {
+    transform: none !important;
+  }
 }
 
 @utility pt-safe {
@@ -151,8 +171,42 @@ html.theme-transitioning *::after {
   padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
 }
 
+@utility font-display {
+  font-family: var(--font-display);
+}
+
 @utility font-tabular {
   font-variant-numeric: tabular-nums;
+}
+
+@utility no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility tap-spring {
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    opacity 150ms ease;
+  &:active:not(:disabled) {
+    transform: scale(0.965);
+  }
+}
+
+@utility tap-spring-sm {
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    opacity 150ms ease;
+  &:active:not(:disabled) {
+    transform: scale(0.985);
+  }
 }
 
 /* Custom scrollbar */

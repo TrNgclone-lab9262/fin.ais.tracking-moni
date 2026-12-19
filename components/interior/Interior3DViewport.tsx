@@ -840,7 +840,7 @@ export const Interior3DViewport = forwardRef<Interior3DViewportHandle, Interior3
                         setAddingBookmark(false);
                         setBookmarkDraftLabel("");
                       }}
-                      className="p-0.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      className="p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                       aria-label="Hủy lưu góc nhìn"
                     >
                       <X className="w-3 h-3" />

@@ -36,6 +36,7 @@ import { AssetDebtGoalsWidgets } from "@/components/dashboard/AssetDebtGoalsWidg
 import { RecentActivitySection } from "@/components/dashboard/RecentActivitySection";
 import { AdvancedAnalyticsSuite } from "@/components/dashboard/AdvancedAnalyticsSuite";
 import { UnifiedNetWorthBanner } from "@/components/dashboard/UnifiedNetWorthBanner";
+import { AiCfoAssistantCard } from "@/components/dashboard/AiCfoAssistantCard";
 import { PageActionStrip } from "@/components/shell/KpiCards";
 
 interface OverviewViewProps {
@@ -370,6 +371,11 @@ export function OverviewView({ onOpenPdfReport, onOpenAddModal }: OverviewViewPr
             transition={{ duration: prefersReducedMotion ? 0 : 0.16, ease: [0.16, 1, 0.3, 1] }}
             className="space-y-6"
           >
+            {/* Trợ lý AI CFO & Mô phỏng What-if liên thông 4 phân hệ */}
+            <section aria-label="Trợ lý AI CFO và Mô phỏng What-if">
+              <AiCfoAssistantCard />
+            </section>
+
             {/* Tổng Kết Thông Minh AI */}
             <section aria-label="Tổng kết thông minh AI">
               <div className="bg-[var(--surface)] rounded-xl p-5 border border-[var(--border-subtle)] shadow-xs flex flex-col justify-between gap-3">

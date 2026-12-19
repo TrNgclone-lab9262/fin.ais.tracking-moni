@@ -36,6 +36,7 @@ export interface SubAppVisualTheme {
   sidebarFooterMuted: string;
   // Mobile Drawer
   drawerBg: string;
+  drawerHeaderBg: string;
   drawerCardBg: string;
   drawerNavActive: string;
   drawerNavInactive: string;
@@ -88,7 +89,8 @@ export const SUB_APP_THEMES: Record<EcosystemAppId, SubAppVisualTheme> = {
       "text-blue-100/90 hover:bg-white/10 hover:text-white dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white",
     sidebarFooterMuted: "text-blue-200/80 dark:text-slate-400",
     drawerBg:
-      "bg-gradient-to-b from-[#1E3A8A] via-[#1D4ED8] to-[#172554] dark:from-[#0F172A] dark:via-[#111827] dark:to-[#090F1D]",
+      "bg-[#1E3A8A] dark:bg-[#0F172A] bg-gradient-to-b from-[#1E3A8A] via-[#1D4ED8] to-[#172554] dark:from-[#0F172A] dark:via-[#111827] dark:to-[#090F1D]",
+    drawerHeaderBg: "bg-[#1E3A8A] dark:bg-[#0F172A]",
     drawerCardBg: "bg-blue-950/40 dark:bg-slate-900/70 border border-blue-700/40 dark:border-slate-800",
     drawerNavActive: "bg-white dark:bg-blue-600 text-blue-950 dark:text-white font-extrabold shadow-sm",
     drawerNavInactive: "text-blue-100 dark:text-slate-300 hover:bg-white/10 hover:text-white",
@@ -137,7 +139,8 @@ export const SUB_APP_THEMES: Record<EcosystemAppId, SubAppVisualTheme> = {
       "text-indigo-100/90 hover:bg-white/10 hover:text-white dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white",
     sidebarFooterMuted: "text-indigo-200/80 dark:text-slate-400",
     drawerBg:
-      "bg-gradient-to-b from-[#1E1B4B] via-[#312E81] to-[#0F172A] dark:from-[#0F172A] dark:via-[#111827] dark:to-[#090F1D]",
+      "bg-[#1E1B4B] dark:bg-[#0F172A] bg-gradient-to-b from-[#1E1B4B] via-[#312E81] to-[#0F172A] dark:from-[#0F172A] dark:via-[#111827] dark:to-[#090F1D]",
+    drawerHeaderBg: "bg-[#1E1B4B] dark:bg-[#0F172A]",
     drawerCardBg: "bg-indigo-950/45 dark:bg-slate-900/70 border border-indigo-700/40 dark:border-slate-800",
     drawerNavActive: "bg-white dark:bg-indigo-600 text-indigo-950 dark:text-white font-extrabold shadow-sm",
     drawerNavInactive: "text-indigo-100 dark:text-slate-300 hover:bg-white/10 hover:text-white",
@@ -186,7 +189,8 @@ export const SUB_APP_THEMES: Record<EcosystemAppId, SubAppVisualTheme> = {
       "text-stone-200/90 hover:bg-white/10 hover:text-white dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white",
     sidebarFooterMuted: "text-stone-400 dark:text-slate-400",
     drawerBg:
-      "bg-gradient-to-b from-[#451A03] via-[#78350F] to-[#1C1917] dark:from-[#0F172A] dark:via-[#111827] dark:to-[#090F1D]",
+      "bg-[#451A03] dark:bg-[#0F172A] bg-gradient-to-b from-[#451A03] via-[#78350F] to-[#1C1917] dark:from-[#0F172A] dark:via-[#111827] dark:to-[#090F1D]",
+    drawerHeaderBg: "bg-[#451A03] dark:bg-[#0F172A]",
     drawerCardBg: "bg-stone-950/55 dark:bg-slate-900/70 border border-amber-500/30 dark:border-slate-800",
     drawerNavActive: "bg-amber-400 text-stone-950 font-extrabold shadow-sm",
     drawerNavInactive: "text-amber-100/90 dark:text-slate-300 hover:bg-white/10 hover:text-white",
@@ -235,7 +239,8 @@ export const SUB_APP_THEMES: Record<EcosystemAppId, SubAppVisualTheme> = {
       "text-slate-200/90 hover:bg-white/10 hover:text-white dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white",
     sidebarFooterMuted: "text-teal-200/75 dark:text-slate-400",
     drawerBg:
-      "bg-gradient-to-b from-[#134E4A] via-[#115E59] to-[#0F172A] dark:from-[#0F172A] dark:via-[#111827] dark:to-[#090F1D]",
+      "bg-[#134E4A] dark:bg-[#0F172A] bg-gradient-to-b from-[#134E4A] via-[#115E59] to-[#0F172A] dark:from-[#0F172A] dark:via-[#111827] dark:to-[#090F1D]",
+    drawerHeaderBg: "bg-[#134E4A] dark:bg-[#0F172A]",
     drawerCardBg: "bg-teal-950/50 dark:bg-slate-900/70 border border-teal-500/30 dark:border-slate-800",
     drawerNavActive: "bg-teal-400 text-slate-950 font-extrabold shadow-sm",
     drawerNavInactive: "text-teal-100/90 dark:text-slate-300 hover:bg-white/10 hover:text-white",
