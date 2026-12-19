@@ -315,12 +315,12 @@ export function ScheduleViewToolbar({
       ref={toolbarRef}
       className="flex flex-wrap items-center justify-between gap-2"
     >
-      {/* Left: Search + Status Icon + Filter Icon + Sort Icon + Saved Views (0 default) + Add View Icon */}
+      {/* Left: Search + Status Icon + Filter Icon + Sort Icon + Saved Views (desktop) */}
       <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
         {viewMode === "MONTHLY" && (
           <>
             {/* Quick Search */}
-            <div className="relative w-44 sm:w-52 shrink-0">
+            <div className="relative flex-1 min-w-[140px] sm:flex-none sm:w-52">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 ref={searchInputRef}
@@ -329,23 +329,23 @@ export function ScheduleViewToolbar({
                 value={searchQuery}
                 onChange={(e) => onChangeSearchQuery(e.target.value)}
                 placeholder="Tìm #kỳ, ngày, ghi chú... (/)"
-                className="w-full h-[34px] pl-8 pr-7 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-blue-600"
+                className="w-full h-10 sm:h-[34px] pl-8 pr-7 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-base sm:text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-blue-600"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => onChangeSearchQuery("")}
                   aria-label="Xóa tìm kiếm"
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                 >
-                  <X className="w-3 h-3" />
+                  <X className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                 </button>
               )}
             </div>
 
-            {/* Status Filter Icon Toggle Dropdown */}
+            {/* Status Filter Icon Toggle Dropdown (Desktop — mobile uses 1-tap strip below) */}
             {totalRowsCount > 0 && (
-              <div className="relative shrink-0">
+              <div className="relative shrink-0 hidden md:block">
                 <ToolbarIconButton
                   icon={ListFilter}
                   tooltip={statusTooltip}
@@ -366,7 +366,7 @@ export function ScheduleViewToolbar({
                   <div
                     role="menu"
                     aria-label="Lọc theo trạng thái kỳ trả nợ"
-                    className="absolute left-0 top-full mt-1.5 z-40 w-56 rounded-xl border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1.5 text-xs"
+                    className="absolute left-0 top-full mt-1.5 z-40 w-56 max-w-[calc(100vw-2rem)] rounded-xl border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1.5 text-xs"
                   >
                     <div className="px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                       Trạng thái kỳ trả nợ
@@ -442,7 +442,7 @@ export function ScheduleViewToolbar({
                 <div
                   role="dialog"
                   aria-label="Bộ lọc nâng cao"
-                  className="absolute left-0 top-full mt-1.5 z-40 w-72 rounded-xl border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-3 space-y-2.5 text-xs"
+                  className="fixed sm:absolute left-4 right-4 sm:left-0 sm:right-auto top-auto sm:top-full mt-1.5 z-40 sm:w-72 rounded-xl border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-3 space-y-2.5 text-xs"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-slate-900 dark:text-slate-100">
@@ -552,7 +552,7 @@ export function ScheduleViewToolbar({
                 <div
                   role="menu"
                   aria-label="Sắp xếp lịch trả nợ"
-                  className="absolute left-0 top-full mt-1.5 z-40 w-60 rounded-xl border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-2 space-y-1 text-xs"
+                  className="fixed sm:absolute left-4 right-4 sm:left-0 sm:right-auto top-auto sm:top-full mt-1.5 z-40 sm:w-60 rounded-xl border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-2 space-y-1 text-xs"
                 >
                   <div className="px-2 py-1 text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center justify-between">
                     <span>Sắp xếp theo cột</span>
@@ -638,7 +638,8 @@ export function ScheduleViewToolbar({
           </>
         )}
 
-        {/* User-Created Saved View Tabs (0 by default) */}
+        {/* User-Created Saved View Tabs (Desktop only for cleaner mobile toolbar) */}
+        <div className="hidden md:flex flex-wrap items-center gap-1.5">
         {allViews.map((view) => {
           const isActive = view.id === activeViewId && viewMode === "MONTHLY";
           const isRenaming = renamingViewId === view.id;
@@ -879,6 +880,7 @@ export function ScheduleViewToolbar({
             </div>
           )}
         </div>
+        </div>
       </div>
 
       {/* Right: 2-Icon Mode Switcher + Display Popover Icon + Export CSV Icon + Expand Icon */}
@@ -921,8 +923,9 @@ export function ScheduleViewToolbar({
           </button>
         </div>
 
-        {/* Display Options Popover Icon (Group + Density + Columns + Shortcuts) */}
+        {/* Display Options Popover Icon (Desktop only) */}
         {viewMode === "MONTHLY" && totalRowsCount > 0 && (
+          <div className="hidden md:inline-flex items-center">
           <TableDisplayOptionsPopover
             accentTone="blue"
             tooltip="Tùy chỉnh hiển thị (Nhóm, Cột, Mật độ, Phím tắt)"
@@ -1083,6 +1086,7 @@ export function ScheduleViewToolbar({
               </div>
             }
           />
+          </div>
         )}
 
         {/* Export CSV Icon Button */}
@@ -1096,8 +1100,9 @@ export function ScheduleViewToolbar({
           />
         )}
 
-        {/* Expand / Collapse Icon Button */}
+        {/* Expand / Collapse Icon Button (Desktop only) */}
         {totalRowsCount > 0 && (
+          <div className="hidden md:inline-flex items-center">
           <ToolbarIconButton
             icon={isExpanded ? Minimize2 : Maximize2}
             tooltip={isExpanded ? "Thu gọn" : "Mở rộng"}
@@ -1106,8 +1111,44 @@ export function ScheduleViewToolbar({
             testId="schedule-expand-toggle-btn"
             onClick={onToggleExpand}
           />
+          </div>
         )}
       </div>
+
+      {/* Mobile 1-Tap Quick Status Strip */}
+      {viewMode === "MONTHLY" && totalRowsCount > 0 && (
+        <div
+          role="tablist"
+          aria-label="Lọc nhanh trạng thái kỳ trả nợ"
+          className="md:hidden w-full flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1"
+        >
+          {(
+            [
+              { id: "ALL", label: "Tất cả", count: statusCounts.ALL },
+              { id: "UPCOMING", label: "Chưa đến kỳ", count: statusCounts.UPCOMING },
+              { id: "PAID", label: "Đã đóng", count: statusCounts.PAID },
+            ] as const
+          ).map((item) => {
+            const active = activeQuickTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => onSelectQuickTab(item.id)}
+                className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap tabular-nums border tap-spring transition-colors cursor-pointer shrink-0 ${
+                  active
+                    ? "bg-blue-600 border-blue-600 text-white"
+                    : "bg-slate-50 dark:bg-slate-800 border-[#DCE4EE] dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                {item.label} ({item.count})
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

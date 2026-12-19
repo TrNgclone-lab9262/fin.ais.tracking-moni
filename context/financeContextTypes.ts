@@ -57,7 +57,9 @@ import type {
   SystemHubTabId,
   ThemeMode,
   Transaction,
+  TransactionCoupleReview,
   TransactionType,
+  TransactionValueTag,
 } from "@/types/finance";
 import type { MergeDiffPreview, MergeOptions, StoredAppStateV3 } from "@/lib/storage";
 import type {
@@ -129,6 +131,8 @@ export interface TransactionInput {
   scope: ExpenseScope;
   note?: string;
   tag?: "NORMAL" | "DEBT" | "INVESTMENT" | "RECURRING";
+  valueTag?: TransactionValueTag | null;
+  coupleReview?: TransactionCoupleReview | null;
 }
 
 export interface MonthlyTrendItem {

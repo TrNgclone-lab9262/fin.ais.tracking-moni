@@ -22,6 +22,7 @@ import {
 import { useFinance } from "@/context/FinanceContext";
 import { formatDateVN, formatVNDMasked } from "@/lib/formatters";
 import { getScopedStorageKey } from "@/lib/storage";
+import { COUPLE_REVIEW_META, VALUE_TAG_META } from "@/lib/transactionFeedback";
 import { Category, ExpenseScope, Transaction } from "@/types/finance";
 import {
   HighlightText,
@@ -662,6 +663,20 @@ export function TransactionList({
                                   {" · Riêng"}
                                 </span>
                               )}
+                              {tx.valueTag && (
+                                <span className={`font-bold ${VALUE_TAG_META[tx.valueTag].textClass}`}>
+                                  {" · "}
+                                  {VALUE_TAG_META[tx.valueTag].shortLabel}
+                                </span>
+                              )}
+                              {tx.coupleReview && (
+                                <span
+                                  className={`font-bold ${COUPLE_REVIEW_META[tx.coupleReview.status].textClass}`}
+                                >
+                                  {" · "}
+                                  {COUPLE_REVIEW_META[tx.coupleReview.status].shortLabel}
+                                </span>
+                              )}
                             </p>
                           )}
                           {skyoneLink && (
@@ -1089,6 +1104,20 @@ export function TransactionList({
                     <HighlightText text={memberLabel} query={searchQuery} /> ·{" "}
                     <HighlightText text={accountLabel} query={searchQuery} />
                     {tx.scope === "PERSONAL" ? " · Riêng" : ""}
+                    {tx.valueTag && (
+                      <span className={`font-bold ${VALUE_TAG_META[tx.valueTag].textClass}`}>
+                        {" · "}
+                        {VALUE_TAG_META[tx.valueTag].shortLabel}
+                      </span>
+                    )}
+                    {tx.coupleReview && (
+                      <span
+                        className={`font-bold ${COUPLE_REVIEW_META[tx.coupleReview.status].textClass}`}
+                      >
+                        {" · "}
+                        {COUPLE_REVIEW_META[tx.coupleReview.status].shortLabel}
+                      </span>
+                    )}
                   </span>
 
                   {showActions && (

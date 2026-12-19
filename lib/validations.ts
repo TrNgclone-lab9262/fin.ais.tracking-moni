@@ -26,6 +26,15 @@ export function optionalTrimmedString(maxLen: number) {
 export const FamilyMemberSchema = z.enum(["HUSBAND", "WIFE", "SHARED"]);
 export const ExpenseScopeSchema = z.enum(["FAMILY", "PERSONAL"]);
 
+export const TransactionValueTagSchema = z.enum(["WORTH_IT", "ESSENTIAL", "WASTEFUL"]);
+
+export const TransactionCoupleReviewSchema = z.object({
+  status: z.enum(["CONFIRMED", "DISCUSS"]),
+  comment: z.string().max(180).optional(),
+  updatedBy: FamilyMemberSchema.optional(),
+  updatedAt: z.string(),
+});
+
 export const TransactionInputSchema = z.object({
   amount: z
     .number()
@@ -42,6 +51,8 @@ export const TransactionInputSchema = z.object({
   scope: ExpenseScopeSchema,
   note: z.string().max(255, "Ghi chú không vượt quá 255 ký tự").optional(),
   tag: z.enum(["NORMAL", "DEBT", "INVESTMENT", "RECURRING"]).optional(),
+  valueTag: TransactionValueTagSchema.nullable().optional(),
+  coupleReview: TransactionCoupleReviewSchema.nullable().optional(),
 });
 
 export const CategorySchema = z.object({
@@ -82,6 +93,8 @@ export const TransactionSchema = z.object({
   scope: ExpenseScopeSchema,
   note: z.string().optional(),
   tag: z.enum(["NORMAL", "DEBT", "INVESTMENT", "RECURRING"]).optional(),
+  valueTag: TransactionValueTagSchema.optional(),
+  coupleReview: TransactionCoupleReviewSchema.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

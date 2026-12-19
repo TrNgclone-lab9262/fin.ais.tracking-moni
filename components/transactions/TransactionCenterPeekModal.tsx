@@ -21,9 +21,19 @@ import {
 } from "lucide-react";
 import { useFinance } from "@/context/FinanceContext";
 import { formatDateVN, formatVNDMasked } from "@/lib/formatters";
-import { ExpenseScope, FamilyMember, Transaction } from "@/types/finance";
+import {
+  CoupleReviewStatus,
+  ExpenseScope,
+  FamilyMember,
+  Transaction,
+  TransactionValueTag,
+} from "@/types/finance";
 import { MotionDialog } from "@/components/common/MotionPrimitives";
 import { useDialogA11y } from "@/src/hooks/useDialogA11y";
+import {
+  COUPLE_REVIEW_META,
+  VALUE_TAG_META,
+} from "@/lib/transactionFeedback";
 
 export type CenterPeekSaveAction = "UPDATED" | "DUPLICATED";
 
@@ -71,6 +81,7 @@ export function TransactionCenterPeekModal({
     getSkyOneLinkForTransaction,
     switchSubApp,
     settings,
+    activePerspective,
     isPrivacyMode,
   } = useFinance();
 
@@ -83,6 +94,9 @@ export function TransactionCenterPeekModal({
   const [memberId, setMemberId] = useState<FamilyMember>("HUSBAND");
   const [scope, setScope] = useState<ExpenseScope>("FAMILY");
   const [note, setNote] = useState("");
+  const [valueTag, setValueTag] = useState<TransactionValueTag | undefined>(undefined);
+  const [reviewStatus, setReviewStatus] = useState<CoupleReviewStatus | undefined>(undefined);
+  const [reviewComment, setReviewComment] = useState("");
   const [error, setError] = useState<string | null>(null);
   const sideDrawerRef = useRef<HTMLElement>(null);
   const detailPeekMode = settings.detailPeekMode ?? "CENTER";
@@ -104,6 +118,9 @@ export function TransactionCenterPeekModal({
     setMemberId(transaction.memberId || "HUSBAND");
     setScope(transaction.scope || "FAMILY");
     setNote(transaction.note || "");
+    setValueTag(transaction.valueTag);
+    setReviewStatus(transaction.coupleReview?.status);
+    setReviewComment(transaction.coupleReview?.comment || "");
     setError(null);
   }, [isOpen, transaction]);
 
@@ -127,7 +144,10 @@ export function TransactionCenterPeekModal({
         toAccountId !== (transaction.toAccountId || "")) ||
       memberId !== transaction.memberId ||
       scope !== transaction.scope ||
-      note.trim() !== (transaction.note || "").trim()
+      note.trim() !== (transaction.note || "").trim() ||
+      valueTag !== transaction.valueTag ||
+      reviewStatus !== transaction.coupleReview?.status ||
+      reviewComment.trim() !== (transaction.coupleReview?.comment || "").trim()
     );
   }, [
     transaction,
@@ -139,6 +159,9 @@ export function TransactionCenterPeekModal({
     memberId,
     scope,
     note,
+    valueTag,
+    reviewStatus,
+    reviewComment,
   ]);
 
   const isTransfer = transaction?.type === "TRANSFER";
@@ -184,6 +207,10 @@ export function TransactionCenterPeekModal({
       return;
     }
 
+    const nextStatus: CoupleReviewStatus | undefined =
+      reviewStatus || (reviewComment.trim() ? "CONFIRMED" : undefined);
+    const actor: FamilyMember = activePerspective === "WIFE" ? "WIFE" : "HUSBAND";
+
     updateTransaction(transaction.id, {
       amount: numericAmount,
       date,
@@ -194,6 +221,15 @@ export function TransactionCenterPeekModal({
       memberId,
       scope,
       note: note.trim(),
+      valueTag: valueTag ?? null,
+      coupleReview: nextStatus
+        ? {
+            status: nextStatus,
+            comment: reviewComment.trim() || undefined,
+            updatedBy: actor,
+            updatedAt: new Date().toISOString(),
+          }
+        : null,
     });
 
     onSaved?.(transaction.id, "UPDATED");
@@ -558,6 +594,90 @@ export function TransactionCenterPeekModal({
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Nhập ghi chú mô tả giao dịch..."
                 className="w-full px-3 py-2 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-950 font-medium text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 resize-none"
+              />
+            </div>
+
+            {/* Đánh giá giá trị chi tiêu */}
+            {isExpense && (
+              <div>
+                <span className="font-bold text-slate-700 dark:text-slate-200 block mb-1">
+                  Đánh giá khoản chi
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(["WORTH_IT", "ESSENTIAL", "WASTEFUL"] as const).map((tagKey) => {
+                    const meta = VALUE_TAG_META[tagKey];
+                    const active = valueTag === tagKey;
+                    return (
+                      <button
+                        key={tagKey}
+                        type="button"
+                        onClick={() =>
+                          setValueTag((prev) => (prev === tagKey ? undefined : tagKey))
+                        }
+                        className={`h-9 px-2 rounded-lg border font-bold transition-colors cursor-pointer ${
+                          active
+                            ? meta.activeClass
+                            : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+                        }`}
+                      >
+                        {meta.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Xác nhận & Phản hồi 2 vợ chồng */}
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-700 dark:text-slate-200">
+                  Xác nhận &amp; Bình luận vợ chồng
+                </span>
+                {reviewStatus && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReviewStatus(undefined);
+                      setReviewComment("");
+                    }}
+                    className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    Xóa phản hồi
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                {(["CONFIRMED", "DISCUSS"] as const).map((st) => {
+                  const meta = COUPLE_REVIEW_META[st];
+                  const active = reviewStatus === st;
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() =>
+                        setReviewStatus((prev) => (prev === st ? undefined : st))
+                      }
+                      className={`h-9 px-2.5 rounded-lg border font-bold transition-colors cursor-pointer ${
+                        active
+                          ? meta.activeClass
+                          : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+                      }`}
+                    >
+                      {meta.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <input
+                type="text"
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+                maxLength={180}
+                placeholder="Nhắn nhanh 1 câu cho bạn đời (vd: Hợp lý, Lần sau tiết chế)..."
+                className="w-full h-9 px-2.5 rounded-lg border border-[#DCE4EE] dark:border-slate-700 bg-white dark:bg-slate-950 font-medium text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
               />
             </div>
           </div>

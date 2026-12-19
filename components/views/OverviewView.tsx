@@ -37,6 +37,7 @@ import { RecentActivitySection } from "@/components/dashboard/RecentActivitySect
 import { AdvancedAnalyticsSuite } from "@/components/dashboard/AdvancedAnalyticsSuite";
 import { UnifiedNetWorthBanner } from "@/components/dashboard/UnifiedNetWorthBanner";
 import { AiCfoAssistantCard } from "@/components/dashboard/AiCfoAssistantCard";
+import { SpendVelocityBanner } from "@/components/dashboard/SpendVelocityBanner";
 import { PageActionStrip } from "@/components/shell/KpiCards";
 
 interface OverviewViewProps {
@@ -245,6 +246,11 @@ export function OverviewView({ onOpenPdfReport, onOpenAddModal }: OverviewViewPr
             {/* 3 Thẻ Chỉ Số Thu / Chi / Tiết Kiệm (ẩn thẻ Net Worth trùng lặp) */}
             <section aria-label="Thống kê thu chi kỳ hiện tại">
               <SummaryCards hideNetWorthHero />
+            </section>
+
+            {/* Cảnh Báo Tốc Độ Chi Tiêu Giữa Tháng */}
+            <section aria-label="Nhịp chi tiêu giữa tháng">
+              <SpendVelocityBanner />
             </section>
 
             {/* Ghi Nhanh 1 Chạm (Top 6 danh mục hay dùng) */}

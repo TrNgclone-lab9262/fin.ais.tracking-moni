@@ -112,60 +112,64 @@ export function ScheduleMobileCardList({
               key={row.period}
               ref={(el) => onRowRef(row.period, el)}
               onClick={(e) => onRowClickForPeek(e, row.period)}
-              className={`rounded-xl border p-3.5 space-y-2.5 bg-white dark:bg-slate-900 cursor-pointer ${
+              className={`rounded-xl border p-3 space-y-2 bg-white dark:bg-slate-900 cursor-pointer ${
                 isHighlighted
                   ? "border-blue-500 ring-2 ring-blue-200 dark:ring-blue-800"
-                  : "border-[#DCE4EE] dark:border-slate-800"
+                  : isChecked
+                    ? "border-blue-400 bg-blue-50/40 dark:bg-blue-950/25"
+                    : "border-[#DCE4EE] dark:border-slate-800"
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-1.5 min-w-0">
                   {row.status !== "PAID" && (
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={() => onTogglePeriodSelection(row.period)}
-                      aria-label={`Chọn kỳ ${row.period}`}
-                      className="w-4 h-4 accent-blue-600"
-                    />
+                    <label
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-8 h-8 -ml-1 -mt-0.5 flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => onTogglePeriodSelection(row.period)}
+                        aria-label={`Chọn kỳ ${row.period}`}
+                        className="w-4 h-4 accent-blue-600 cursor-pointer"
+                      />
+                    </label>
                   )}
-                  <div>
-                    <span className="text-sm font-black text-slate-900 dark:text-slate-100 tabular-nums">
+                  <div className="min-w-0">
+                    <div className="text-sm font-black text-slate-900 dark:text-slate-100 tabular-nums leading-snug">
                       Kỳ <HighlightText text={`#${row.period}`} query={searchQuery} /> ·{" "}
                       <HighlightText text={formatDateVN(row.dueDate)} query={searchQuery} />
-                    </span>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium tabular-nums truncate">
                       <HighlightText
                         text={row.stage === "FIXED" ? "Lãi cố định" : "Lãi thả nổi"}
                         query={searchQuery}
                       />{" "}
-                      · {row.appliedRate.toFixed(2)}%/năm
+                      · {row.appliedRate.toFixed(2)}%/năm · {row.dayCountUsed} ngày
                     </p>
                   </div>
                 </div>
-                {renderStatusLabel(row)}
+                <div className="shrink-0">{renderStatusLabel(row)}</div>
               </div>
 
               {row.disbursedInPeriod > 0 && (
-                <div className="text-[11px] font-bold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 rounded-lg px-2.5 py-1.5 tabular-nums">
-                  +Giải ngân trong kỳ: {formatVNDMasked(row.disbursedInPeriod, isPrivacyMode)}
-                </div>
+                <p className="text-[11px] font-bold text-blue-700 dark:text-blue-300 tabular-nums">
+                  +Giải ngân trong kỳ: {formatShortVNDMasked(row.disbursedInPeriod, isPrivacyMode)}
+                </p>
               )}
 
               <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
                 <div>
                   <span className="text-[10px] text-slate-400 block">Trả Gốc</span>
                   <span className="font-bold text-blue-700 dark:text-blue-400 tabular-nums">
-                    {formatVNDMasked(row.principal, isPrivacyMode)}
+                    {formatShortVNDMasked(row.principal, isPrivacyMode)}
                   </span>
                 </div>
                 <div title={buildInterestFormulaTooltip(row)}>
                   <span className="text-[10px] text-slate-400 block">Trả Lãi</span>
                   <span className="font-bold text-amber-700 dark:text-amber-300 tabular-nums">
-                    {formatVNDMasked(row.interest, isPrivacyMode)}
-                  </span>
-                  <span className="block text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
-                    {row.dayCountUsed} ngày
+                    {formatShortVNDMasked(row.interest, isPrivacyMode)}
                   </span>
                 </div>
                 <div className="text-right">
@@ -176,47 +180,69 @@ export function ScheduleMobileCardList({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 pt-1">
+              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800/70">
                 <button
                   type="button"
-                  onClick={() => onOpenPeekForPeriod(row.period)}
-                  className="text-[11px] font-semibold text-blue-700 dark:text-blue-400 inline-flex items-center gap-1 cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenPeekForPeriod(row.period);
+                  }}
+                  className="min-h-[36px] text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-300 inline-flex items-center gap-1 cursor-pointer tabular-nums"
                 >
-                  <PanelRightOpen className="w-3.5 h-3.5" />
+                  <PanelRightOpen className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                   <span>
-                    Chi tiết · Dư cuối {formatShortVNDMasked(row.closingBalance, isPrivacyMode)}
+                    Dư cuối {formatShortVNDMasked(row.closingBalance, isPrivacyMode)}
                   </span>
+                  {hasPersonalNote && (
+                    <FileText className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                  )}
                 </button>
-                <RowActionMenu
-                  autoInlineThreshold={0}
-                  menuAriaLabel={`Thao tác cho kỳ #${row.period}`}
-                  menuItems={[
-                    row.status === "PAID"
-                      ? {
-                          id: "mobile-undo-period",
-                          label: `Hoàn tác đóng kỳ #${row.period}`,
-                          icon: Undo2,
-                          tone: "default",
-                          onClick: () => onUndoPeriod(row.period),
-                        }
-                      : {
-                          id: "mobile-confirm-period",
-                          label: `Xác nhận đóng kỳ #${row.period}`,
-                          icon: CheckCircle2,
-                          tone: "blue",
-                          onClick: () => onOpenConfirmPeriods([row.period]),
-                        },
-                    {
-                      id: "mobile-edit-note",
-                      label: hasPersonalNote
-                        ? "Sửa ghi chú cá nhân"
-                        : "Thêm ghi chú cá nhân",
-                      icon: FileText,
-                      separatorBefore: true,
-                      onClick: () => onOpenPeekForPeriod(row.period, "note"),
-                    },
-                  ]}
-                />
+
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex items-center gap-1.5 shrink-0"
+                >
+                  {row.status !== "PAID" && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenConfirmPeriods([row.period])}
+                      className="min-h-[36px] px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1 tap-spring cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Đóng kỳ</span>
+                    </button>
+                  )}
+                  <RowActionMenu
+                    autoInlineThreshold={0}
+                    menuAriaLabel={`Thao tác cho kỳ #${row.period}`}
+                    menuItems={[
+                      row.status === "PAID"
+                        ? {
+                            id: "mobile-undo-period",
+                            label: `Hoàn tác đóng kỳ #${row.period}`,
+                            icon: Undo2,
+                            tone: "default",
+                            onClick: () => onUndoPeriod(row.period),
+                          }
+                        : {
+                            id: "mobile-confirm-period",
+                            label: `Xác nhận đóng kỳ #${row.period}`,
+                            icon: CheckCircle2,
+                            tone: "blue",
+                            onClick: () => onOpenConfirmPeriods([row.period]),
+                          },
+                      {
+                        id: "mobile-edit-note",
+                        label: hasPersonalNote
+                          ? "Sửa ghi chú cá nhân"
+                          : "Thêm ghi chú cá nhân",
+                        icon: FileText,
+                        separatorBefore: true,
+                        onClick: () => onOpenPeekForPeriod(row.period, "note"),
+                      },
+                    ]}
+                  />
+                </div>
               </div>
             </div>
           );

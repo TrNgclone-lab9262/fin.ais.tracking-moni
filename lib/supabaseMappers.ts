@@ -27,6 +27,7 @@ import {
   parseGoldPortfolioSafely,
 } from "@/lib/validations";
 import { createDefaultGoldPortfolio } from "@/lib/goldEngine";
+import { packNoteWithFeedback, unpackNoteWithFeedback } from "@/lib/transactionFeedback";
 
 export interface DbCategory {
   household_id: string;
@@ -140,6 +141,7 @@ export interface DbTransaction {
 }
 
 export function mapDbToTransaction(row: DbTransaction): Transaction {
+  const unpacked = unpackNoteWithFeedback(row.note);
   return {
     id: row.id,
     amount: Number(row.amount),
@@ -152,14 +154,17 @@ export function mapDbToTransaction(row: DbTransaction): Transaction {
     toAccountId: row.to_account_id || undefined,
     memberId: row.member_id as FamilyMember,
     scope: row.scope as ExpenseScope,
-    note: row.note || undefined,
+    note: unpacked.note,
     tag: (row.tag as Transaction["tag"]) || "NORMAL",
+    valueTag: unpacked.valueTag,
+    coupleReview: unpacked.coupleReview,
     createdAt: row.created_at || new Date().toISOString(),
     updatedAt: row.updated_at || new Date().toISOString(),
   };
 }
 
 export function mapTransactionToDb(tx: Transaction, householdId: string): DbTransaction {
+  const packedNote = packNoteWithFeedback(tx.note, tx.valueTag, tx.coupleReview);
   return {
     household_id: householdId,
     id: tx.id,
@@ -171,7 +176,7 @@ export function mapTransactionToDb(tx: Transaction, householdId: string): DbTran
     to_account_id: tx.toAccountId || null,
     member_id: tx.memberId,
     scope: tx.scope,
-    note: tx.note || null,
+    note: packedNote || null,
     tag: tx.tag || "NORMAL",
     created_at: tx.createdAt,
     updated_at: tx.updatedAt || new Date().toISOString(),

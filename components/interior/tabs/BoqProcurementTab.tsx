@@ -7,6 +7,8 @@ import {
   Check,
   CheckCircle2,
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
   ClipboardCopy,
   Copy,
   Download,
@@ -14,6 +16,7 @@ import {
   FileText,
   GitCompareArrows,
   History,
+  List,
   Lock,
   Plus,
   Search,
@@ -226,6 +229,8 @@ export function BoqProcurementTab({
   const [payError, setPayError] = useState<string | null>(null);
   const [extraError, setExtraError] = useState<string | null>(null);
   const [isMobileSelectMode, setIsMobileSelectMode] = useState<boolean>(false);
+  const [isMobileCompactBoq, setIsMobileCompactBoq] = useState<boolean>(true);
+  const [showMobileBoqOverview, setShowMobileBoqOverview] = useState<boolean>(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState<boolean>(false);
   const boqSearchInputRef = useRef<HTMLInputElement>(null);
   const noticeTimerRef = useRef<number | null>(null);
@@ -827,7 +832,65 @@ export function BoqProcurementTab({
       {/* AI OCR Báo giá Nhà thầu & Quyết toán Nội thất <-> FINANCE */}
       <InteriorBoqAiAndPaymentPanel />
 
-      {/* Scenario Comparison Strip */}
+      {/* Mobile Compact Scenario & VE Summary (< md) */}
+      <div className="md:hidden space-y-2">
+        <div className="grid grid-cols-2 gap-2">
+          {allScenarioBoqs.map(({ scenario: sc, boq }) => {
+            const isActive = sc.id === activeScenario.id;
+            return (
+              <button
+                key={`mobile-sc-${sc.id}`}
+                type="button"
+                onClick={() => setActiveInteriorScenario(sc.id)}
+                className={`text-left p-2.5 rounded-xl border transition-colors cursor-pointer ${
+                  isActive
+                    ? "bg-teal-50/70 dark:bg-teal-950/35 border-teal-500"
+                    : "bg-[var(--surface)] border-[var(--border-subtle)]"
+                }`}
+              >
+                <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
+                  {sc.shortLabel}
+                </p>
+                <p className="font-display text-sm font-black text-teal-700 dark:text-teal-300 tabular-nums mt-0.5">
+                  {formatShortVNDMasked(boq.grandTotalWithContingency, isPrivacyMode)}
+                </p>
+                <p className="text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                  Còn {formatShortVNDMasked(boq.remainingToPayVnd, isPrivacyMode)}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-2 text-[11px] tabular-nums">
+          <div className="min-w-0 truncate text-slate-600 dark:text-slate-300">
+            <span className="font-bold text-teal-700 dark:text-teal-300">
+              GĐ1 {formatShortVNDMasked(activeBoq.phase1GrandTotalWithContingency, isPrivacyMode)}
+            </span>
+            {activeBoq.phase2DeferredTotal > 0 && (
+              <span>
+                {" "}
+                · GĐ2 -{formatShortVNDMasked(activeBoq.phase2DeferredTotal, isPrivacyMode)}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowMobileBoqOverview((v) => !v)}
+            className="inline-flex items-center gap-1 font-bold text-teal-700 dark:text-teal-300 shrink-0 cursor-pointer"
+          >
+            <span>{showMobileBoqOverview ? "Thu gọn" : "Chi tiết PA"}</span>
+            {showMobileBoqOverview ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Scenario Comparison Strip & Value Engineering (always on md+, collapsible on mobile) */}
+      <div className={showMobileBoqOverview ? "space-y-4" : "hidden md:block space-y-4"}>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {allScenarioBoqs.map(({ scenario: sc, boq }) => {
           const isActive = sc.id === activeScenario.id;
@@ -942,9 +1005,10 @@ export function BoqProcurementTab({
           ))}
         </div>
       </div>
+      </div>
 
       {/* Action Bar & BOQ Table */}
-      <div className="bg-[var(--surface)] border border-[var(--border-subtle)] shadow-xs rounded-xl px-4 sm:px-5 pt-2 pb-4 sm:pb-5 space-y-3.5">
+      <div className="bg-[var(--surface)] border border-[var(--border-subtle)] shadow-xs rounded-xl px-3.5 sm:px-5 pt-2 pb-4 sm:pb-5 space-y-3">
         <QuickStatusTabs
           accentTone="teal"
           ariaLabel="Lọc nhanh hạng mục theo trạng thái mua sắm"
@@ -962,8 +1026,8 @@ export function BoqProcurementTab({
           ]}
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar md:flex-wrap pb-0.5 md:pb-0">
             {(
               ["ALL", "WOOD_FURNITURE", "APPLIANCES", "FINISHING_DECOR", "DEVELOPER_INCLUDED"] as const
             ).map((grp) => (
@@ -974,7 +1038,7 @@ export function BoqProcurementTab({
                   setBoqGroupFilter(grp);
                   setBoqPage(1);
                 }}
-                className={`min-h-[40px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-bold tap-spring transition-colors cursor-pointer ${
+                className={`min-h-[38px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 tap-spring transition-colors cursor-pointer ${
                   boqGroupFilter === grp
                     ? "bg-slate-900 dark:bg-teal-500 text-white dark:text-slate-950"
                     : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
@@ -985,7 +1049,7 @@ export function BoqProcurementTab({
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             {allScenarioBoqs.length >= 2 && (
               <button
                 type="button"
@@ -1044,29 +1108,44 @@ export function BoqProcurementTab({
             <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
               {filteredRows.length}/{activeBoq.rows.length} hạng mục
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                setIsMobileSelectMode((prev) => {
-                  const next = !prev;
-                  if (!next) clearBoqSelection();
-                  return next;
-                });
-              }}
-              aria-pressed={isMobileSelectMode}
-              className={`md:hidden ml-auto min-h-[40px] px-2.5 py-1 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap tap-spring cursor-pointer transition-colors ${
-                isMobileSelectMode
-                  ? "bg-teal-600 border-teal-600 text-white"
-                  : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
-              }`}
-            >
-              {isMobileSelectMode ? (
-                <CheckSquare className="w-3.5 h-3.5 shrink-0" />
-              ) : (
-                <Square className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span>{isMobileSelectMode ? "Xong" : "Chọn nhiều"}</span>
-            </button>
+            <div className="md:hidden ml-auto flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsMobileCompactBoq((v) => !v)}
+                aria-pressed={isMobileCompactBoq}
+                className={`min-h-[40px] px-2.5 py-1 rounded-lg border text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap tap-spring cursor-pointer transition-colors ${
+                  isMobileCompactBoq
+                    ? "bg-teal-50 dark:bg-teal-950/40 border-teal-300 dark:border-teal-700 text-teal-800 dark:text-teal-200"
+                    : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+                }`}
+              >
+                <List className="w-3.5 h-3.5 shrink-0" />
+                <span>{isMobileCompactBoq ? "Gọn" : "Đầy đủ"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileSelectMode((prev) => {
+                    const next = !prev;
+                    if (!next) clearBoqSelection();
+                    return next;
+                  });
+                }}
+                aria-pressed={isMobileSelectMode}
+                className={`min-h-[40px] px-2.5 py-1 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap tap-spring cursor-pointer transition-colors ${
+                  isMobileSelectMode
+                    ? "bg-teal-600 border-teal-600 text-white"
+                    : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+                }`}
+              >
+                {isMobileSelectMode ? (
+                  <CheckSquare className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <Square className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>{isMobileSelectMode ? "Xong" : "Chọn nhiều"}</span>
+              </button>
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -1117,6 +1196,7 @@ export function BoqProcurementTab({
 
         {/* Mobile BOQ Dual-View Card List (< md) */}
         <BoqMobileCardList
+          compactMode={isMobileCompactBoq}
           isMobileSelectMode={isMobileSelectMode}
           isScenarioLocked={isScenarioLocked}
           isFilteredBoq={isFilteredBoq}

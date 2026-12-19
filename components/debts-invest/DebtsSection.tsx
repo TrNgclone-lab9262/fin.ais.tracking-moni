@@ -5,6 +5,7 @@ import { Plus, Trash2, Pencil, X, Copy, ClipboardCopy, Search, Download } from "
 import { DebtItem } from "@/types/finance";
 import { formatVNDMasked, formatDateVN } from "@/lib/formatters";
 import { downloadUtf8Csv } from "@/lib/tableCsv";
+import { HorizontalCardCarousel } from "@/components/common/MotionPrimitives";
 import {
   ActiveFilterChipItem,
   ActiveFilterChips,
@@ -29,6 +30,34 @@ import {
   DEFAULT_DEBT_COLUMNS,
   DEFAULT_DEBT_COL_VISIBILITY,
 } from "./debtsInvestConfig";
+
+function getDueUrgencyInfo(dueDate?: string): { label: string; className: string } | null {
+  if (!dueDate) return null;
+  const due = new Date(`${dueDate}T00:00:00`);
+  if (Number.isNaN(due.getTime())) return null;
+  const now = new Date();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((due.getTime() - todayMidnight.getTime()) / 86_400_000);
+  if (diffDays < 0) {
+    return {
+      label: `Quá hạn ${Math.abs(diffDays)} ngày`,
+      className: "text-rose-600 dark:text-rose-400 font-bold",
+    };
+  }
+  if (diffDays === 0) {
+    return {
+      label: "Đến hạn hôm nay",
+      className: "text-amber-700 dark:text-amber-300 font-bold",
+    };
+  }
+  if (diffDays <= 14) {
+    return {
+      label: `Còn ${diffDays} ngày`,
+      className: "text-amber-700 dark:text-amber-300 font-semibold",
+    };
+  }
+  return null;
+}
 
 interface DebtsSectionProps {
   debts: DebtItem[];
@@ -287,29 +316,73 @@ export function DebtsSection({
 
   return (
     <section className="space-y-4">
-      <div className="bg-white dark:bg-slate-900 rounded-xl p-4 sm:p-6 border border-[#DCE4EE] dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-3.5 sm:gap-10">
-          <div>
-            <span className="text-[11px] sm:text-xs font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider block">
+      {/* Mobile KPI Carousel (< md) */}
+      <div className="md:hidden space-y-2.5">
+        <HorizontalCardCarousel
+          itemCount={3}
+          ariaLabel="Tóm tắt công nợ"
+          slideLabels={["Đi vay", "Cho vay", "Đã xử lý"]}
+        >
+          <div className="w-[78%] shrink-0 snap-center rounded-xl p-3.5 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 shadow-xs">
+            <span className="text-[11px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider block">
               Đi vay còn phải trả
             </span>
-            <span className="text-lg sm:text-2xl font-black text-rose-600 dark:text-rose-400 mt-0.5 block tabular-nums">
+            <span className="text-lg font-black text-rose-600 dark:text-rose-400 mt-1 block tabular-nums">
+              {formatVNDMasked(debtTotals.borrowRemaining, isPrivacyMode)}
+            </span>
+          </div>
+          <div className="w-[78%] shrink-0 snap-center rounded-xl p-3.5 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 shadow-xs">
+            <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider block">
+              Cho vay chờ thu hồi
+            </span>
+            <span className="text-lg font-black text-blue-600 dark:text-blue-400 mt-1 block tabular-nums">
+              {formatVNDMasked(debtTotals.lendRemaining, isPrivacyMode)}
+            </span>
+          </div>
+          <div className="w-[78%] shrink-0 snap-center rounded-xl p-3.5 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 shadow-xs">
+            <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">
+              Đã thanh toán / thu hồi
+            </span>
+            <span className="text-lg font-black text-emerald-600 dark:text-emerald-400 mt-1 block tabular-nums">
+              {formatVNDMasked(debtTotals.totalPaid, isPrivacyMode)}
+            </span>
+          </div>
+        </HorizontalCardCarousel>
+
+        <button
+          type="button"
+          onClick={onOpenAddDebt}
+          className="w-full min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs tap-spring transition-all cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Thêm khoản nợ</span>
+        </button>
+      </div>
+
+      {/* Desktop KPI Bar (md+) */}
+      <div className="hidden md:flex bg-white dark:bg-slate-900 rounded-xl p-6 border border-[#DCE4EE] dark:border-slate-800 shadow-xs items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-10">
+          <div>
+            <span className="text-xs font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider block">
+              Đi vay còn phải trả
+            </span>
+            <span className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-0.5 block tabular-nums">
               {formatVNDMasked(debtTotals.borrowRemaining, isPrivacyMode)}
             </span>
           </div>
           <div>
-            <span className="text-[11px] sm:text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider block">
+            <span className="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider block">
               Cho vay chờ thu hồi
             </span>
-            <span className="text-lg sm:text-2xl font-black text-blue-600 dark:text-blue-400 mt-0.5 block tabular-nums">
+            <span className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-0.5 block tabular-nums">
               {formatVNDMasked(debtTotals.lendRemaining, isPrivacyMode)}
             </span>
           </div>
-          <div className="col-span-2 sm:col-span-1 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800">
-            <span className="text-[11px] sm:text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">
+          <div>
+            <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">
               Đã thanh toán / thu hồi
             </span>
-            <span className="text-lg sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5 block tabular-nums">
+            <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5 block tabular-nums">
               {formatVNDMasked(debtTotals.totalPaid, isPrivacyMode)}
             </span>
           </div>
@@ -318,7 +391,7 @@ export function DebtsSection({
         <button
           type="button"
           onClick={onOpenAddDebt}
-          className="w-full sm:w-auto min-h-[44px] sm:min-h-0 flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl sm:rounded-md text-xs sm:text-sm font-bold shadow-xs tap-spring transition-all cursor-pointer"
+          className="flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-sm font-bold shadow-xs tap-spring transition-all cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Thêm khoản nợ</span>
@@ -399,6 +472,40 @@ export function DebtsSection({
               </div>
             </div>
           </div>
+          {/* Mobile Quick Sort Strip (< md) */}
+          <div className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+              Sắp xếp:
+            </span>
+            {(
+              [
+                { field: "dueDate", dir: "asc", label: "Đáo hạn gần nhất" },
+                { field: "remaining", dir: "desc", label: "Còn nợ nhiều" },
+                { field: "interestRate", dir: "desc", label: "Lãi cao" },
+                { field: "name", dir: "asc", label: "Tên A-Z" },
+              ] as const
+            ).map((opt) => {
+              const active = debtSortField === opt.field && debtSortDir === opt.dir;
+              return (
+                <button
+                  key={opt.field}
+                  type="button"
+                  onClick={() => {
+                    setDebtSortField(opt.field);
+                    setDebtSortDir(opt.dir);
+                    setDebtPage(1);
+                  }}
+                  className={`shrink-0 min-h-[34px] px-2.5 py-1 rounded-lg border text-[11px] font-bold whitespace-nowrap cursor-pointer ${
+                    active
+                      ? "bg-blue-600 border-blue-600 text-white"
+                      : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
           <ActiveFilterChips
             chips={debtActiveChips}
             onClearAll={handleResetDebtFilters}
@@ -439,6 +546,7 @@ export function DebtsSection({
                   d.totalAmount > 0
                     ? Math.min(100, Math.round((d.paidAmount / d.totalAmount) * 100))
                     : 0;
+                const urgency = !isPaid ? getDueUrgencyInfo(d.dueDate) : null;
 
                 return (
                   <article
@@ -463,15 +571,19 @@ export function DebtsSection({
                           {" · "}Đáo hạn {formatDateVN(d.dueDate)}
                           {d.interestRate > 0 ? ` · ${d.interestRate}%/năm` : ""}
                           {" · "}
-                          <span
-                            className={
-                              isPaid
-                                ? "text-emerald-600 dark:text-emerald-400 font-semibold"
-                                : "text-amber-700 dark:text-amber-400 font-semibold"
-                            }
-                          >
-                            {isPaid ? "Hoàn tất" : "Đang hiệu lực"}
-                          </span>
+                          {urgency ? (
+                            <span className={urgency.className}>{urgency.label}</span>
+                          ) : (
+                            <span
+                              className={
+                                isPaid
+                                  ? "text-emerald-600 dark:text-emerald-400 font-semibold"
+                                  : "text-amber-700 dark:text-amber-400 font-semibold"
+                              }
+                            >
+                              {isPaid ? "Hoàn tất" : "Đang hiệu lực"}
+                            </span>
+                          )}
                         </p>
                       </div>
 

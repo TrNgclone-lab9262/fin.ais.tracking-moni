@@ -32,6 +32,7 @@ const PROCUREMENT_PICKER_OPTIONS: MobilePickerOption[] = [
 ];
 
 interface BoqMobileCardListProps {
+  compactMode?: boolean;
   isMobileSelectMode: boolean;
   isScenarioLocked: boolean;
   isFilteredBoq: boolean;
@@ -63,6 +64,7 @@ interface BoqMobileCardListProps {
 }
 
 export function BoqMobileCardList({
+  compactMode = false,
   isMobileSelectMode,
   isScenarioLocked,
   isFilteredBoq,
@@ -134,8 +136,104 @@ export function BoqMobileCardList({
         </div>
       ) : (
         <>
-          {paginatedBoqRows.map((row) => {
-            const rowKey = `${row.origin}_${row.id}`;
+          {compactMode ? (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
+              {paginatedBoqRows.map((row) => {
+                const rowKey = `${row.origin}_${row.id}`;
+                const isRowSelected = selectedBoqKeys.has(rowKey);
+                const isRowPeeking = activePeekRowKey === rowKey;
+                const isRowFlashed = isBoqCellFlashed(createSavedFlashKey(rowKey, "peek"));
+                const statusMeta = PROCUREMENT_STATUS_META[row.procurementStatus];
+
+                return (
+                  <div
+                    key={`mobile-boq-compact-${rowKey}`}
+                    onClick={() => onOpenPeek(rowKey)}
+                    className={`px-3 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition-colors ${
+                      isRowFlashed
+                        ? "bg-emerald-50/70 dark:bg-emerald-950/30"
+                        : isRowPeeking || isRowSelected
+                          ? "bg-teal-50/70 dark:bg-teal-950/35"
+                          : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      {isMobileSelectMode && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleBoqRow(rowKey, e.shiftKey);
+                          }}
+                          aria-label={`Chọn hạng mục ${row.name}`}
+                          aria-pressed={isRowSelected}
+                          className="w-8 h-8 -ml-1 rounded-lg flex items-center justify-center text-teal-600 dark:text-teal-400 cursor-pointer shrink-0"
+                        >
+                          {isRowSelected ? (
+                            <CheckSquare className="w-4 h-4" />
+                          ) : (
+                            <Square className="w-4 h-4 text-slate-400" />
+                          )}
+                        </button>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[13px] font-bold text-slate-900 dark:text-white truncate leading-snug">
+                          <HighlightText text={row.name} query={boqSearch} />
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate tabular-nums mt-0.5">
+                          <span>{BOQ_GROUP_META[row.boqGroup].shortLabel}</span>
+                          {" · "}
+                          <span className={`font-semibold ${statusMeta.colorClass}`}>
+                            {statusMeta.label}
+                          </span>
+                          {row.source !== "DEVELOPER_INCLUDED" && (
+                            <> · {EXECUTION_PHASE_META[row.executionPhase].shortLabel}</>
+                          )}
+                          {row.paidAmountVnd > 0 && (
+                            <>
+                              {" · "}
+                              <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                                Đã chi {formatShortVNDMasked(row.paidAmountVnd, isPrivacyMode)}
+                              </span>
+                            </>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="text-right tabular-nums">
+                        <p className="text-[13px] font-black text-slate-900 dark:text-white">
+                          {row.totalPriceVnd === 0
+                            ? "0 đ"
+                            : formatShortVNDMasked(row.totalPriceVnd, isPrivacyMode)}
+                        </p>
+                        {row.paidAmountVnd > 0 && row.remainingAmountVnd > 0 && (
+                          <p className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                            Còn {formatShortVNDMasked(row.remainingAmountVnd, isPrivacyMode)}
+                          </p>
+                        )}
+                      </div>
+                      {row.totalPriceVnd > 0 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenPayModal(row);
+                          }}
+                          className="min-h-[34px] px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-bold tap-spring cursor-pointer"
+                        >
+                          {row.payments.length > 0 ? "+ Đợt" : "Chi"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            paginatedBoqRows.map((row) => {
+              const rowKey = `${row.origin}_${row.id}`;
             const isRowSelected = selectedBoqKeys.has(rowKey);
             const isRowPeeking = activePeekRowKey === rowKey;
             const isRowFlashed = isBoqCellFlashed(createSavedFlashKey(rowKey, "peek"));
@@ -306,7 +404,8 @@ export function BoqMobileCardList({
                 )}
               </article>
             );
-          })}
+          })
+          )}
 
           <div className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3.5 flex items-center justify-between gap-3 text-xs tabular-nums">
             <div className="space-y-0.5">

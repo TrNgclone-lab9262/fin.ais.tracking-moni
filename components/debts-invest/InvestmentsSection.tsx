@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Plus, Trash2, Pencil, X, Copy, ClipboardCopy, Search, Download } from "lucide-react";
+import { Plus, Trash2, Pencil, X, Copy, ClipboardCopy, Search, Download, Check } from "lucide-react";
 import { InvestmentItem } from "@/types/finance";
 import { formatVNDMasked, formatDateVN } from "@/lib/formatters";
 import { downloadUtf8Csv } from "@/lib/tableCsv";
+import { HorizontalCardCarousel } from "@/components/common/MotionPrimitives";
 import {
   ActiveFilterChipItem,
   ActiveFilterChips,
@@ -77,6 +78,8 @@ export function InvestmentsSection({
   const [investSearch, setInvestSearch] = useState("");
   const [investSortField, setInvestSortField] = useState<InvestSortField>("startDate");
   const [investSortDir, setInvestSortDir] = useState<SortDirection>("desc");
+  const [editingMobileValueId, setEditingMobileValueId] = useState<string | null>(null);
+  const [mobileValueInput, setMobileValueInput] = useState("");
 
   const investTotals = useMemo(() => {
     const active = investments.filter((i) => i.status === "ACTIVE");
@@ -260,30 +263,81 @@ export function InvestmentsSection({
 
   return (
     <section className="space-y-4">
-      <div className="bg-white dark:bg-slate-900 rounded-xl p-4 sm:p-6 border border-[#DCE4EE] dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-3.5 sm:gap-10">
-          <div>
-            <span className="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider block">
+      {/* Mobile KPI Carousel (< md) */}
+      <div className="md:hidden space-y-2.5">
+        <HorizontalCardCarousel
+          itemCount={3}
+          ariaLabel="Tóm tắt danh mục đầu tư"
+          slideLabels={["Giá trị hiện tại", "Vốn nắm giữ", "Lãi/Lỗ ROI"]}
+        >
+          <div className="w-[78%] shrink-0 snap-center rounded-xl p-3.5 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 shadow-xs">
+            <span className="text-[11px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider block">
+              Giá trị hiện tại
+            </span>
+            <span className="text-lg font-black text-blue-600 dark:text-blue-400 mt-1 block tabular-nums">
+              {formatVNDMasked(investTotals.totalMarketValue, isPrivacyMode)}
+            </span>
+          </div>
+          <div className="w-[78%] shrink-0 snap-center rounded-xl p-3.5 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 shadow-xs">
+            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
               Vốn đang nắm giữ
             </span>
-            <span className="text-lg sm:text-2xl font-black text-slate-700 dark:text-slate-100 mt-0.5 block tabular-nums">
+            <span className="text-lg font-black text-slate-700 dark:text-slate-100 mt-1 block tabular-nums">
+              {formatVNDMasked(investTotals.totalInvested, isPrivacyMode)}
+            </span>
+          </div>
+          <div className="w-[78%] shrink-0 snap-center rounded-xl p-3.5 bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 shadow-xs">
+            <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">
+              Lãi/Lỗ tạm tính (ROI)
+            </span>
+            <span
+              className={`text-lg font-black mt-1 block tabular-nums ${
+                investTotals.totalGain >= 0
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-rose-600 dark:text-rose-400"
+              }`}
+            >
+              {investTotals.totalGain >= 0 ? "+" : ""}
+              {formatVNDMasked(investTotals.totalGain, isPrivacyMode)} ({investTotals.roiPct}%)
+            </span>
+          </div>
+        </HorizontalCardCarousel>
+
+        <button
+          type="button"
+          onClick={onOpenAddInvest}
+          className="w-full min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs tap-spring transition-all cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Thêm khoản đầu tư</span>
+        </button>
+      </div>
+
+      {/* Desktop KPI Bar (md+) */}
+      <div className="hidden md:flex bg-white dark:bg-slate-900 rounded-xl p-6 border border-[#DCE4EE] dark:border-slate-800 shadow-xs items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-10">
+          <div>
+            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
+              Vốn đang nắm giữ
+            </span>
+            <span className="text-2xl font-black text-slate-700 dark:text-slate-100 mt-0.5 block tabular-nums">
               {formatVNDMasked(investTotals.totalInvested, isPrivacyMode)}
             </span>
           </div>
           <div>
-            <span className="text-[11px] sm:text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider block">
+            <span className="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider block">
               Giá trị hiện tại
             </span>
-            <span className="text-lg sm:text-2xl font-black text-blue-600 dark:text-blue-400 mt-0.5 block tabular-nums">
+            <span className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-0.5 block tabular-nums">
               {formatVNDMasked(investTotals.totalMarketValue, isPrivacyMode)}
             </span>
           </div>
-          <div className="col-span-2 sm:col-span-1 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-slate-800">
-            <span className="text-[11px] sm:text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">
+          <div>
+            <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">
               Lãi/Lỗ tạm tính (ROI)
             </span>
             <span
-              className={`text-lg sm:text-2xl font-black mt-0.5 block tabular-nums ${
+              className={`text-2xl font-black mt-0.5 block tabular-nums ${
                 investTotals.totalGain >= 0
                   ? "text-emerald-600 dark:text-emerald-400"
                   : "text-rose-600 dark:text-rose-400"
@@ -298,7 +352,7 @@ export function InvestmentsSection({
         <button
           type="button"
           onClick={onOpenAddInvest}
-          className="w-full sm:w-auto min-h-[44px] sm:min-h-0 flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl sm:rounded-md text-xs sm:text-sm font-bold shadow-xs tap-spring transition-all cursor-pointer"
+          className="flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-sm font-bold shadow-xs tap-spring transition-all cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Thêm khoản đầu tư</span>
@@ -376,6 +430,40 @@ export function InvestmentsSection({
               </div>
             </div>
           </div>
+          {/* Mobile Quick Sort Strip (< md) */}
+          <div className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+              Sắp xếp:
+            </span>
+            {(
+              [
+                { field: "startDate", dir: "desc", label: "Mới nhất" },
+                { field: "roi", dir: "desc", label: "ROI cao nhất" },
+                { field: "currentValue", dir: "desc", label: "Giá trị lớn" },
+                { field: "name", dir: "asc", label: "Tên A-Z" },
+              ] as const
+            ).map((opt) => {
+              const active = investSortField === opt.field && investSortDir === opt.dir;
+              return (
+                <button
+                  key={opt.field}
+                  type="button"
+                  onClick={() => {
+                    setInvestSortField(opt.field);
+                    setInvestSortDir(opt.dir);
+                    setInvestPage(1);
+                  }}
+                  className={`shrink-0 min-h-[34px] px-2.5 py-1 rounded-lg border text-[11px] font-bold whitespace-nowrap cursor-pointer ${
+                    active
+                      ? "bg-blue-600 border-blue-600 text-white"
+                      : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
           <ActiveFilterChips
             chips={investActiveChips}
             onClearAll={handleResetInvestFilters}
@@ -416,6 +504,7 @@ export function InvestmentsSection({
                 const roi =
                   i.amount > 0 ? Math.round(((curVal - i.amount) / i.amount) * 1000) / 10 : 0;
                 const typeLabel = getInvestmentTypeLabel(i.type);
+                const isEditingValue = editingMobileValueId === i.id;
 
                 return (
                   <article
@@ -444,9 +533,17 @@ export function InvestmentsSection({
                       </div>
 
                       <div className="text-right shrink-0 tabular-nums space-y-0.5">
-                        <p className="text-sm font-black text-blue-700 dark:text-blue-400">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingMobileValueId(i.id);
+                            setMobileValueInput(new Intl.NumberFormat("vi-VN").format(curVal));
+                          }}
+                          title="Chạm để cập nhật nhanh giá trị hiện tại"
+                          className="text-sm font-black text-blue-700 dark:text-blue-400 underline decoration-dotted underline-offset-2 cursor-pointer"
+                        >
                           {formatVNDMasked(curVal, isPrivacyMode)}
-                        </p>
+                        </button>
                         <p
                           className={`text-[11px] font-extrabold ${
                             roi >= 0
@@ -459,6 +556,47 @@ export function InvestmentsSection({
                         </p>
                       </div>
                     </div>
+
+                    {isEditingValue && (
+                      <div className="flex items-center gap-1.5 pt-1">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={mobileValueInput}
+                          onChange={(e) => {
+                            const raw = e.target.value.replace(/[^0-9]/g, "");
+                            setMobileValueInput(
+                              raw ? new Intl.NumberFormat("vi-VN").format(parseInt(raw, 10)) : ""
+                            );
+                          }}
+                          placeholder="Giá trị hiện tại (VND)"
+                          className="flex-1 min-h-[40px] px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-blue-400 dark:border-blue-500 text-base font-bold text-slate-900 dark:text-white tabular-nums outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const parsed = parseInt(mobileValueInput.replace(/[^0-9]/g, ""), 10);
+                            if (Number.isFinite(parsed) && parsed >= 0) {
+                              onUpdateInvestment(i.id, { currentValue: parsed });
+                              onFlashNotice(`Đã cập nhật giá trị "${i.name}" ✓`);
+                            }
+                            setEditingMobileValueId(null);
+                          }}
+                          aria-label="Lưu giá trị mới"
+                          className="min-w-[40px] min-h-[40px] rounded-lg bg-emerald-600 text-white flex items-center justify-center cursor-pointer"
+                        >
+                          <Check className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingMobileValueId(null)}
+                          aria-label="Hủy cập nhật"
+                          className="min-w-[40px] min-h-[40px] rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    )}
 
                     <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 text-xs tabular-nums">
                       <span className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -482,6 +620,15 @@ export function InvestmentsSection({
                         }}
                         menuAriaLabel={`Thao tác khác cho ${i.name}`}
                         menuItems={[
+                          {
+                            id: "quick-val",
+                            label: "Cập nhật giá trị hiện tại",
+                            icon: Check,
+                            onClick: () => {
+                              setEditingMobileValueId(i.id);
+                              setMobileValueInput(new Intl.NumberFormat("vi-VN").format(curVal));
+                            },
+                          },
                           {
                             id: "edit",
                             label: "Chỉnh sửa khoản đầu tư",

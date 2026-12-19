@@ -237,6 +237,33 @@ export function DebtAndInvestModals({
                   placeholder="0"
                   className="w-full min-h-[44px] sm:min-h-0 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl sm:rounded-lg px-3.5 py-2 text-base sm:text-sm font-bold text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500 tabular-nums"
                 />
+                {(() => {
+                  const rem = Math.max(0, payTargetDebt.totalAmount - payTargetDebt.paidAmount);
+                  if (rem <= 0) return null;
+                  return (
+                    <div className="grid grid-cols-3 gap-1.5 mt-2">
+                      {(
+                        [
+                          { pct: 0.25, label: "25%" },
+                          { pct: 0.5, label: "50%" },
+                          { pct: 1, label: "100% còn lại" },
+                        ] as const
+                      ).map((q) => (
+                        <button
+                          key={q.label}
+                          type="button"
+                          onClick={() => {
+                            const val = Math.round(rem * q.pct);
+                            onChangePayAmount(new Intl.NumberFormat("vi-VN").format(val));
+                          }}
+                          className="min-h-[36px] px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                        >
+                          {q.label}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
 
               <div>

@@ -42,6 +42,17 @@ export interface Account {
   color?: string;
 }
 
+export type TransactionValueTag = 'WORTH_IT' | 'ESSENTIAL' | 'WASTEFUL';
+
+export type CoupleReviewStatus = 'CONFIRMED' | 'DISCUSS';
+
+export interface TransactionCoupleReview {
+  status: CoupleReviewStatus;
+  comment?: string;
+  updatedBy?: FamilyMember;
+  updatedAt: string;
+}
+
 export interface Transaction {
   id: string;
   amount: number;
@@ -54,6 +65,8 @@ export interface Transaction {
   scope: ExpenseScope;        // Chi cho việc chung gia đình hay cá nhân
   note?: string;
   tag?: 'NORMAL' | 'DEBT' | 'INVESTMENT' | 'RECURRING';
+  valueTag?: TransactionValueTag;
+  coupleReview?: TransactionCoupleReview;
   createdAt: string;
   updatedAt: string;
 }

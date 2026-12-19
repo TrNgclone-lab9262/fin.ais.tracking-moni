@@ -297,6 +297,8 @@ export function useFinanceLedgerDomain(params: UseFinanceLedgerDomainParams) {
         scope: input.scope,
         note: input.note?.trim() || "",
         tag: input.tag || "NORMAL",
+        valueTag: input.valueTag || undefined,
+        coupleReview: input.coupleReview || undefined,
         createdAt: now,
         updatedAt: now,
       };
@@ -345,6 +347,8 @@ export function useFinanceLedgerDomain(params: UseFinanceLedgerDomainParams) {
         scope: input.scope,
         note: input.note?.trim() || "",
         tag: input.tag || "NORMAL",
+        valueTag: input.valueTag || undefined,
+        coupleReview: input.coupleReview || undefined,
         createdAt: now,
         updatedAt: now,
       }));
@@ -385,6 +389,18 @@ export function useFinanceLedgerDomain(params: UseFinanceLedgerDomainParams) {
       const nextTransactions = stateSnapshotRef.current.transactions.map((tx) => {
         if (tx.id !== id) return tx;
         oldTx = tx;
+        const nextValueTag =
+          input.valueTag === null
+            ? undefined
+            : input.valueTag !== undefined
+              ? input.valueTag
+              : tx.valueTag;
+        const nextCoupleReview =
+          input.coupleReview === null
+            ? undefined
+            : input.coupleReview !== undefined
+              ? input.coupleReview
+              : tx.coupleReview;
         updatedTx = {
           ...tx,
           amount: input.amount !== undefined ? Math.abs(input.amount) : tx.amount,
@@ -397,6 +413,8 @@ export function useFinanceLedgerDomain(params: UseFinanceLedgerDomainParams) {
           scope: input.scope !== undefined ? input.scope : tx.scope,
           note: input.note !== undefined ? input.note.trim() : tx.note,
           tag: input.tag !== undefined ? input.tag : tx.tag,
+          valueTag: nextValueTag,
+          coupleReview: nextCoupleReview,
           updatedAt: new Date().toISOString(),
         };
         return updatedTx;

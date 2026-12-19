@@ -45,6 +45,7 @@ import { FinancialCalendarCard } from "@/components/dashboard/FinancialCalendarC
 import { AdvancedAnalyticsSuite } from "@/components/dashboard/AdvancedAnalyticsSuite";
 import { UnifiedNetWorthBanner } from "@/components/dashboard/UnifiedNetWorthBanner";
 import { AiCfoAssistantCard } from "@/components/dashboard/AiCfoAssistantCard";
+import { SpendVelocityBanner } from "@/components/dashboard/SpendVelocityBanner";
 import {
   HorizontalCardCarousel,
   MotionDirectionalTabPanel,
@@ -93,7 +94,9 @@ export function MobileOverviewView({
     overviewTab,
     setOverviewTab,
     openEditTransactionModal,
+    updateTransaction,
     deleteTransaction,
+    activePerspective,
     unreadCoupleActivityEvents,
     markNotificationRead,
   } = useFinance();
@@ -398,6 +401,9 @@ export function MobileOverviewView({
               <ArrowRight className="w-4 h-4 text-indigo-600 dark:text-indigo-300 shrink-0" />
             </button>
 
+            {/* CẢNH BÁO TỐC ĐỘ CHI TIÊU GIỮA THÁNG */}
+            <SpendVelocityBanner compact />
+
             {/* DAILY ALLOWANCE MINI CARD */}
             <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DCE4EE] dark:border-slate-800 shadow-xs flex items-center justify-between gap-2">
               <div className="flex items-center gap-3 min-w-0">
@@ -482,17 +488,38 @@ export function MobileOverviewView({
                         </p>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          markNotificationRead(ev.alertId);
-                          haptic.light();
-                        }}
-                        aria-label="Đánh dấu đã xem"
-                        className="min-w-[38px] min-h-[38px] rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-500/20 text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 flex items-center justify-center tap-spring cursor-pointer shrink-0"
-                      >
-                        <Check className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const actor = activePerspective === "WIFE" ? "WIFE" : "HUSBAND";
+                            updateTransaction(ev.tx.id, {
+                              coupleReview: {
+                                status: "CONFIRMED",
+                                comment: ev.tx.coupleReview?.comment,
+                                updatedBy: actor,
+                                updatedAt: new Date().toISOString(),
+                              },
+                            });
+                            markNotificationRead(ev.alertId);
+                            haptic.success();
+                          }}
+                          className="min-h-[36px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold tap-spring cursor-pointer whitespace-nowrap"
+                        >
+                          OK
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            markNotificationRead(ev.alertId);
+                            haptic.light();
+                          }}
+                          aria-label="Đánh dấu đã xem"
+                          className="min-w-[36px] min-h-[36px] rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 flex items-center justify-center tap-spring cursor-pointer"
+                        >
+                          <Check className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
